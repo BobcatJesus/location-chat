@@ -184,6 +184,7 @@ import {
   flaggedNoticeMessage,
   flaggedSummaryMessage,
   sortFlaggedSummaryRooms,
+  collectFlaggedNotesAllRooms,
 } from '../src/village/noteState.js';
 // sq-notes-moderation-v1: the Perspective content check lives in
 // the pure module ./perspectiveCheck.js so it stays
@@ -3727,8 +3728,15 @@ io.on('connection', (socket) => {
   // cannot claim one. The broadcast carries the result.
   socket.on('note_delete', async ({ roomId, noteId } = {}) => {
     if (!roomId) return;
-    if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
     const userId = socketUserMap[socket.id] || socket.id;
+    // Notes Global Flagged Review v1
+    // (`sq-notes-global-flagged-v1`): a moderator can act on a
+    // note in ANY room he can manage without standing in it —
+    // the review panel is global now. A non-moderator still has
+    // to be in the room, and removeNote below still enforces
+    // author-or-moderator, so a bad client cannot delete what is
+    // not theirs from anywhere.
+    if (!getVenuePermissions(roomId, userId).canManage && (!rooms[roomId] || !rooms[roomId][socket.id])) return;
     const rate = checkRateLimit(userId);
     if (!rate.allowed) {
       socket.emit('note_delete_result', { noteId, ok: false, reason: 'rate-limited' });
@@ -3835,6 +3843,77 @@ io.on('connection', (socket) => {
     });
   });
 
+  // NOTES MODERATION — FLAGGED LIST, ALL ROOMS
+  // (`sq-notes-global-flagged-v1`): a moderator should not have
+  // to travel to the room a note is in — the review panel is
+  // global now, so this is the all-rooms answer to the per-room
+  // `note_flagged_list` above (which stays exactly as-is for the
+  // "This room" view). Moderator-only, and the list includes
+  // ONLY rooms this user can manage: a global moderator sees
+  // flagged notes in ALL rooms; a venue-only moderator sees
+  // only rooms where getVenuePermissions(...).canManage is true.
+  // A regular player or guest is refused with not-allowed, the
+  // same answer as the per-room list. Each entry carries the
+  // usual fields plus roomId and roomName, so the panel can
+  // label where the note is.
+  //
+  // The rooms come from ONE direct query over room_notes_state
+  // (one row per room, JSONB) — the login-summary kit's pattern
+  // (`sq-flagged-login-summary-v1`). Rooms already loaded in
+  // memory this session overlay the DB rows (the live truth,
+  // pruned first). parseNoteState repairs each row, so expired
+  // notes never count. If the pool is unavailable, only the
+  // in-memory rooms are scanned — never a crash, never a
+  // half-answer the client mistakes for empty.
+  socket.on('note_flagged_list_all', async () => {
+    const userId = socketUserMap[socket.id] || socket.id;
+    if (!userId || userId === 'guest' || String(userId).endsWith('@side.quest')) {
+      socket.emit('note_flagged_list_all_result', { ok: false, reason: 'not-allowed' });
+      return;
+    }
+    const isMod = isGlobalModerator(userId)
+      || getAllRooms().some((r) => getVenuePermissions(r.id, userId).canManage);
+    if (!isMod) {
+      socket.emit('note_flagged_list_all_result', { ok: false, reason: 'not-allowed' });
+      return;
+    }
+    const states = new Map(); // roomId -> note state
+    if (pool) {
+      try {
+        const { rows } = await pool.query('SELECT room_id, data FROM room_notes_state');
+        for (const row of rows || []) {
+          const roomId = String(row?.room_id || '');
+          if (!roomId) continue;
+          states.set(roomId, parseNoteState(row.data));
+        }
+      } catch (e) {
+        console.warn('⚠️ flagged list (all rooms) query failed:', e && e.message);
+      }
+    }
+    // Rooms loaded in memory this session are the live truth —
+    // overlay them (pruned first, like the per-room list).
+    for (const roomId of [...noteRoomsLoaded]) {
+      try { pruneNotes(roomId); } catch {}
+      states.set(roomId, noteRoom(roomId).state);
+    }
+    const rooms = [];
+    for (const [roomId, state] of states) {
+      if (!isGlobalModerator(userId) && !getVenuePermissions(roomId, userId).canManage) continue;
+      rooms.push({ roomId, roomName: roomDisplayName(roomId), state });
+    }
+    const authors = [...new Set(rooms.flatMap(({ state }) =>
+      (state.notes || []).map((n) => String(n.authorId || '')).filter(Boolean)))];
+    const strikeCounts = {};
+    for (const authorId of authors) {
+      await ensureStrikesLoaded(authorId);
+      strikeCounts[authorId] = noteMuteFor(authorId).activeCount;
+    }
+    const notes = collectFlaggedNotesAllRooms(rooms, strikeCounts);
+    socket.emit('note_flagged_list_all_result', {
+      ok: true, notes, count: notes.length, now: Date.now(),
+    });
+  });
+
   // NOTES MODERATION — RESTORE (`sq-notes-moderation-v1`): a
   // moderator puts a flagged/hidden note back on the floor. Its
   // flags are cleared, so it can be flagged again from scratch
@@ -3844,8 +3923,15 @@ io.on('connection', (socket) => {
   // note_delete path (moderators can delete any note).
   socket.on('note_restore', async ({ roomId, noteId } = {}) => {
     if (!roomId) return;
-    if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
     const userId = socketUserMap[socket.id] || socket.id;
+    // Notes Global Flagged Review v1
+    // (`sq-notes-global-flagged-v1`): same moderator-anywhere
+    // gate as note_delete — a moderator can restore a note in
+    // any room he can manage without standing in it.
+    // restoreNote below still requires a moderator, so a
+    // non-moderator in the room is refused there, and a
+    // non-moderator outside the room never reaches it.
+    if (!getVenuePermissions(roomId, userId).canManage && (!rooms[roomId] || !rooms[roomId][socket.id])) return;
     const rate = checkRateLimit(userId);
     if (!rate.allowed) {
       socket.emit('note_restore_result', { noteId, ok: false, reason: 'rate-limited' });
@@ -3881,8 +3967,14 @@ io.on('connection', (socket) => {
   // the caller is not a moderator ('not-allowed').
   socket.on('note_strike', async ({ roomId, noteId } = {}) => {
     if (!roomId) return;
-    if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
     const userId = socketUserMap[socket.id] || socket.id;
+    // Notes Global Flagged Review v1
+    // (`sq-notes-global-flagged-v1`): same moderator-anywhere
+    // gate as note_delete — a moderator can strike a note in
+    // any room he can manage without standing in it. The
+    // canManage check below still refuses non-moderators, and
+    // the own-note / remove-first rules below are untouched.
+    if (!getVenuePermissions(roomId, userId).canManage && (!rooms[roomId] || !rooms[roomId][socket.id])) return;
     const rate = checkRateLimit(userId);
     if (!rate.allowed) {
       socket.emit('note_strike_result', { noteId, ok: false, reason: 'rate-limited' });

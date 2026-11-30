@@ -2874,6 +2874,14 @@ export class VillageScene extends Phaser.Scene {
       this.noteSystem?.onFlaggedListResult(payload);
     });
 
+    // Notes Global Flagged Review v1
+    // (`sq-notes-global-flagged-v1`): the all-rooms flagged-list
+    // answer — every flagged note in every room this moderator
+    // can manage, so the review panel works from anywhere.
+    socket.on('note_flagged_list_all_result', (payload = {}) => {
+      this.noteSystem?.onFlaggedListAllResult(payload);
+    });
+
     socket.on('note_restore_result', (payload = {}) => {
       this.noteSystem?.onRestoreResult(payload);
     });

@@ -327,7 +327,10 @@ describe('note moderation: flagged list and restore through NoteSystem', () => {
   it('requestFlaggedList emits, and the answer is kept out of the floor state', () => {
     const emits = [];
     const notes = new NoteSystem(makeNoteScene({ emits }));
-    const res = notes.requestFlaggedList();
+    // Notes Global Flagged Review v1
+    // (`sq-notes-global-flagged-v1`): the default scope is now
+    // 'all', so the per-room list is asked for explicitly here.
+    const res = notes.requestFlaggedList('room');
     expect(res).toEqual({ ok: true, pending: true });
     expect(emits).toEqual([['note_flagged_list', { roomId: 'agora-houston' }]]);
     notes.onFlaggedListResult({
@@ -350,7 +353,10 @@ describe('note moderation: flagged list and restore through NoteSystem', () => {
     expect(emits).toEqual([['note_restore', { roomId: 'agora-houston', noteId: 'note-1' }]]);
     notes.onRestoreResult({ noteId: 'note-1', ok: true });
     expect(emits).toHaveLength(2);
-    expect(emits[1][0]).toBe('note_flagged_list');
+    // Notes Global Flagged Review v1
+    // (`sq-notes-global-flagged-v1`): the re-request follows the
+    // current scope, which defaults to 'all'.
+    expect(emits[1][0]).toBe('note_flagged_list_all');
     expect(notices).toEqual(['🚩 Note restored — it’s back on the floor.']);
   });
 

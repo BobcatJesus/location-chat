@@ -233,7 +233,10 @@ describe('NoteSystem: strike and clear round-trips', () => {
     notes.onStrikeResult({ noteId: 'note-1', ok: true, strikeCount: 2, muted: true, mutedUntil: NOW + DAY });
     expect(notices.join(' ')).toMatch(/strike 2/);
     expect(notices.join(' ')).toMatch(/24 hours/);
-    expect(emits.some((e) => e[0] === 'note_flagged_list')).toBe(true);
+    // Notes Global Flagged Review v1
+    // (`sq-notes-global-flagged-v1`): the re-request follows the
+    // current scope, which defaults to 'all'.
+    expect(emits.some((e) => e[0] === 'note_flagged_list_all')).toBe(true);
   });
 
   it('a refused strike says why (not a moderator / own note / already gone)', () => {
@@ -253,7 +256,10 @@ describe('NoteSystem: strike and clear round-trips', () => {
     expect(emits).toEqual([['note_clear_strikes', { playerId: TROLL }]]);
     notes.onClearStrikesResult({ playerId: TROLL, ok: true, cleared: 2 });
     expect(notices.join(' ')).toMatch(/Strikes cleared/);
-    expect(emits.some((e) => e[0] === 'note_flagged_list')).toBe(true);
+    // Notes Global Flagged Review v1
+    // (`sq-notes-global-flagged-v1`): the re-request follows the
+    // current scope, which defaults to 'all'.
+    expect(emits.some((e) => e[0] === 'note_flagged_list_all')).toBe(true);
   });
 
   it('the strike notice shows the server’s exact words and refreshes my status', () => {

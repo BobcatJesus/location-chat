@@ -65,6 +65,7 @@ export const NOTE_STRIKES_MARKER = 'sq-notes-strikes-v1';
 export const NOTE_MOD_ALERTS_MARKER = 'sq-notes-mod-alerts-v1';
 // sq-flagged-login-summary-v1 — marker for the flagged-login-summary landing check.
 export const NOTE_FLAGGED_LOGIN_SUMMARY_MARKER = 'sq-flagged-login-summary-v1';
+export const NOTE_GLOBAL_FLAGGED_MARKER = 'sq-notes-global-flagged-v1';
 // sq-notes-guest-block-v1 — marker for the guest-block landing check.
 export const NOTE_GUEST_BLOCK_MARKER = 'sq-notes-guest-block-v1';
 // Notes Guest Block v1 (`sq-notes-guest-block-v1`): guests cannot
@@ -350,6 +351,31 @@ export function serializeFlaggedNotes(state, roomId, strikeCountsByAuthor = {}) 
     }))
     .sort((a, b) => (b.flagCount - a.flagCount) || (a.createdAt - b.createdAt));
   return { roomId: String(roomId || ''), notes: flagged, count: flagged.length };
+}
+
+// Notes Global Flagged Review v1 (`sq-notes-global-flagged-v1`):
+// merge the per-room flagged lists into ONE all-rooms list for
+// the moderator review panel, so he can see and act on a note
+// from ANY room without traveling to it. Each entry is the usual
+// flagged shape (id, text, authorId, flagCount, hidden,
+// strikeCount, x, y, createdAt, expiresAt) PLUS the room it came
+// from. Sorted the same way as the per-room list: most-flagged
+// first, then earliest createdAt. `rooms` is [{ roomId, roomName,
+// state }] — the caller (server) has already filtered to rooms
+// this moderator can manage and pruned/parsed each state, so
+// expired notes never reach here.
+export function collectFlaggedNotesAllRooms(rooms, strikeCountsByAuthor = {}) {
+  const out = [];
+  for (const entry of rooms || []) {
+    const roomId = String(entry?.roomId || '');
+    const roomName = String(entry?.roomName || roomId || '');
+    const listed = serializeFlaggedNotes(entry?.state, roomId, strikeCountsByAuthor).notes || [];
+    for (const note of listed) {
+      out.push({ ...note, roomId, roomName });
+    }
+  }
+  out.sort((a, b) => (b.flagCount - a.flagCount) || (a.createdAt - b.createdAt));
+  return out;
 }
 
 /** Notes Moderation Alerts v1 (`sq-notes-mod-alerts-v1`): the

@@ -2,10 +2,14 @@
 // pick-up notes (`sq-notes-moderation-v1`).
 //
 // Opens from the menu's "🚩 Flagged" button (VillageCanvas,
-// moderators only). It lists every note in THIS room that has
-// been flagged at least once, or is hidden — most-flagged first.
-// Each row shows the note text, the room, the flag count, and
-// the author id. The author id is shown to moderators ONLY:
+// moderators only). It lists every note that has been flagged
+// at least once, or is hidden — most-flagged first. "All rooms"
+// is the default scope: every flagged note in every room this
+// moderator can manage, each row labeled with its room, so he
+// can review and act without traveling to the note's room
+// (`sq-notes-global-flagged-v1`). "This room" is the old
+// per-room list. Each row shows the note text, the room, the
+// flag count, and the author id. The author id is shown to moderators ONLY:
 // the whole panel is moderator-only, and the list comes from the
 // server's moderator-gated note_flagged_list answer — the wire
 // state never carries it, and a non-moderator can never open
@@ -30,40 +34,51 @@
 // someone else just flagged shows up without reopening.
 //
 // Props:
-//   getState() — () => { notes, count, roomId, roomName }
-//     (NoteSystem.getFlaggedState)
-//   onRefresh() — re-asks the server for the list
+//   getState() — () => { notes, count, roomId, roomName, scope, currentRoomId }
+//     (NoteSystem.getFlaggedState — scope-aware)
+//   onRefresh(scope) — re-asks the server for the list in that scope
 //     (NoteSystem.requestFlaggedList)
-//   onRestore(noteId) — returns { ok, reason? }
-//     (NoteSystem.restoreFlaggedNote)
-//   onDelete(noteId) — returns { ok, reason? }
-//     (NoteSystem.deleteNote)
-//   onStrike(noteId) — returns { ok, reason? }
-//     (NoteSystem.strikeNote; `sq-notes-strikes-v1`)
+//   onRestore(noteId, roomId) — returns { ok, reason? }
+//     (NoteSystem.restoreFlaggedNote; roomId is the NOTE's room —
+//     in "All rooms" mode that may be a room the moderator is
+//     not standing in, and the server allows it)
+//   onDelete(noteId, roomId) — returns { ok, reason? }
+//     (NoteSystem.deleteNote — same roomId rule)
+//   onStrike(noteId, roomId) — returns { ok, reason? }
+//     (NoteSystem.strikeNote; `sq-notes-strikes-v1` — same rule)
 //   onClearStrikes(playerId) — returns { ok, reason? }
 //     (NoteSystem.clearStrikes; `sq-notes-strikes-v1`)
 //   onLocate(noteId) — center the camera on a still-on-floor
 //     note and pulse a ring at its spot
 //     (NoteSystem.locateFlaggedNote;
 //     `sq-notes-mod-alerts-v1`). Only offered for notes still
-//     on the floor — a hidden note has nothing to find.
-//   roomName — the room this list is for
+//     on the floor in THIS room — a hidden note has nothing to
+//     find, and an other-room note is not on this floor.
+//   roomName — the room this list is for ("This room" mode)
+//   roomId — the moderator's CURRENT room id (the "📍 Find it"
+//     comparison: Find it only shows when the note is in this room)
 //   onClose()
 
 import React, { useEffect, useState } from 'react';
 
-export default function FlaggedNotesPanel({ getState, onRefresh, onRestore, onDelete, onStrike, onClearStrikes, onLocate, roomName, onClose }) {
+export default function FlaggedNotesPanel({ getState, onRefresh, onRestore, onDelete, onStrike, onClearStrikes, onLocate, roomName, roomId, onClose }) {
   const [state, setState] = useState(() => {
     try { return getState ? getState() : null; } catch { return null; }
   });
   const [notice, setNotice] = useState('');
+  // Notes Global Flagged Review v1
+  // (`sq-notes-global-flagged-v1`): which list the panel shows.
+  // "All rooms" is the DEFAULT — the moderator reviews wherever
+  // he is, without traveling to the note's room. "This room" is
+  // the old per-room list.
+  const [scope, setScope] = useState('all');
   // sq-notes-strikes-v1: the note id whose strike button is
   // armed — a strike is a real consequence, so the button asks
   // twice (first tap arms it, second tap strikes).
   const [confirmStrikeId, setConfirmStrikeId] = useState(null);
 
   useEffect(() => {
-    try { onRefresh?.(); } catch {}
+    try { onRefresh?.(scope); } catch {}
     const poll = setInterval(() => {
       try {
         const next = getState ? getState() : null;
@@ -73,11 +88,13 @@ export default function FlaggedNotesPanel({ getState, onRefresh, onRestore, onDe
     // Re-ask the server every few seconds while open, so a row
     // disappears at once after a restore or a delete, and a note
     // someone else just flagged shows up without reopening.
+    // The refetch asks for the CURRENT scope, not always the
+    // per-room list (`sq-notes-global-flagged-v1`).
     const refetch = setInterval(() => {
-      try { onRefresh?.(); } catch {}
+      try { onRefresh?.(scope); } catch {}
     }, 3000);
     return () => { clearInterval(poll); clearInterval(refetch); };
-  }, [getState, onRefresh]);
+  }, [getState, onRefresh, scope]);
 
   const refresh = () => {
     try {
@@ -86,9 +103,9 @@ export default function FlaggedNotesPanel({ getState, onRefresh, onRestore, onDe
     } catch {}
   };
 
-  const runRestore = (noteId) => {
+  const runRestore = (noteId, noteRoomId) => {
     let res = { ok: false, reason: 'error' };
-    try { res = onRestore ? onRestore(noteId) : res; } catch { res = { ok: false, reason: 'error' }; }
+    try { res = onRestore ? onRestore(noteId, noteRoomId) : res; } catch { res = { ok: false, reason: 'error' }; }
     if (res && res.ok) {
       setNotice('Restoring it — it will be back on the floor.');
       refresh();
@@ -100,9 +117,9 @@ export default function FlaggedNotesPanel({ getState, onRefresh, onRestore, onDe
     refresh();
   };
 
-  const runDelete = (noteId) => {
+  const runDelete = (noteId, noteRoomId) => {
     let res = { ok: false, reason: 'error' };
-    try { res = onDelete ? onDelete(noteId) : res; } catch { res = { ok: false, reason: 'error' }; }
+    try { res = onDelete ? onDelete(noteId, noteRoomId) : res; } catch { res = { ok: false, reason: 'error' }; }
     if (res && res.ok) {
       setNotice('Taking it down…');
       refresh();
@@ -119,7 +136,7 @@ export default function FlaggedNotesPanel({ getState, onRefresh, onRestore, onDe
   // note-writing for 24h, strike 3+ for 7 days. The server
   // removes the note first, so a strike can never land on a note
   // that is already gone, and refuses striking yourself.
-  const runStrike = (noteId) => {
+  const runStrike = (noteId, strikeRoomId) => {
     if (confirmStrikeId !== noteId) {
       setConfirmStrikeId(noteId);
       setNotice('Tap again to strike — this takes the note down and records a strike against its author.');
@@ -127,7 +144,7 @@ export default function FlaggedNotesPanel({ getState, onRefresh, onRestore, onDe
     }
     setConfirmStrikeId(null);
     let res = { ok: false, reason: 'error' };
-    try { res = onStrike ? onStrike(noteId) : res; } catch { res = { ok: false, reason: 'error' }; }
+    try { res = onStrike ? onStrike(noteId, strikeRoomId) : res; } catch { res = { ok: false, reason: 'error' }; }
     if (res && res.ok) {
       setNotice('Taking it down and recording the strike…');
       refresh();
@@ -195,12 +212,45 @@ export default function FlaggedNotesPanel({ getState, onRefresh, onRestore, onDe
           </button>
         </div>
         <div style={{ fontSize: 12.5, color: '#3d6a8a', marginTop: 4 }}>
-          {roomName ? `Room: ${roomName}` : 'This room'} · moderators only
+          {scope === 'all'
+            ? `All rooms · ${notes.length} flagged · moderators only`
+            : `${roomName ? `Room: ${roomName}` : 'This room'} · moderators only`}
+        </div>
+        {/* Notes Global Flagged Review v1
+            (`sq-notes-global-flagged-v1`): scope toggle — "All
+            rooms" is the default, so the moderator reviews
+            wherever he is, without traveling to the note's room.
+            "This room" is the old per-room list. */}
+        <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
+          <button
+            onClick={() => setScope('all')}
+            style={{
+              ...btnStyle,
+              background: scope === 'all' ? '#1a4971' : 'transparent',
+              color: scope === 'all' ? '#fff' : '#1a4971',
+              border: '1px solid #1a4971',
+            }}
+          >
+            All rooms
+          </button>
+          <button
+            onClick={() => setScope('room')}
+            style={{
+              ...btnStyle,
+              background: scope === 'room' ? '#1a4971' : 'transparent',
+              color: scope === 'room' ? '#fff' : '#1a4971',
+              border: '1px solid #1a4971',
+            }}
+          >
+            This room
+          </button>
         </div>
 
         {notes.length === 0 ? (
           <div style={{ fontSize: 13, color: '#3d6a8a', marginTop: 12 }}>
-            No flagged notes in this room — nothing to review.
+            {scope === 'all'
+              ? 'No flagged notes anywhere — nothing to review.'
+              : 'No flagged notes in this room — nothing to review.'}
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12 }}>
@@ -219,6 +269,14 @@ export default function FlaggedNotesPanel({ getState, onRefresh, onRestore, onDe
                   {note.text}
                 </div>
                 <div style={{ fontSize: 12, color: '#64748b', marginTop: 6 }}>
+                  {/* Notes Global Flagged Review v1
+                      (`sq-notes-global-flagged-v1`): in All rooms
+                      mode the row says where the note is — the
+                      room name IS the location, and the moderator
+                      acts from this panel, no travel needed. */}
+                  {scope === 'all' && (note.roomName || note.roomId) && (
+                    <>📍 {note.roomName || note.roomId} · </>
+                  )}
                   🚩 {note.flagCount} {note.flagCount === 1 ? 'flag' : 'flags'}
                   {note.hidden ? ' · hidden from the floor' : ' · still on the floor'}
                   {' · by: '}{note.authorId || '(unknown)'}
@@ -230,17 +288,17 @@ export default function FlaggedNotesPanel({ getState, onRefresh, onRestore, onDe
                   )}
                 </div>
                 <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
-                  <button onClick={() => runRestore(note.id)} style={btnStyle}>
+                  <button onClick={() => runRestore(note.id, note.roomId)} style={btnStyle}>
                     Restore
                   </button>
                   <button
-                    onClick={() => runDelete(note.id)}
+                    onClick={() => runDelete(note.id, note.roomId)}
                     style={{ ...btnStyle, background: 'transparent', color: '#92400e', border: '1px solid #92400e' }}
                   >
                     Take down
                   </button>
                   <button
-                    onClick={() => runStrike(note.id)}
+                    onClick={() => runStrike(note.id, note.roomId)}
                     style={{
                       ...btnStyle,
                       background: confirmStrikeId === note.id ? '#92400e' : 'transparent',
@@ -257,8 +315,15 @@ export default function FlaggedNotesPanel({ getState, onRefresh, onRestore, onDe
                       hidden rows never render this. Tapping it
                       closes this panel and centers the camera on
                       the note with a pulsing ring, so the moderator
-                      can see it even when it was far off-screen. */}
-                  {!note.hidden && (
+                      can see it even when it was far off-screen.
+                      Notes Global Flagged Review v1
+                      (`sq-notes-global-flagged-v1`): Find it also
+                      needs the note to be in THIS room — an
+                      other-room row has nothing to find in the
+                      room the moderator is standing in. In the
+                      per-room list a note carries no roomId, so
+                      the room check passes there by construction. */}
+                  {!note.hidden && (!note.roomId || note.roomId === roomId) && (
                     <button
                       onClick={() => { try { onLocate?.(note.id); } catch {} onClose?.(); }}
                       style={{ ...btnStyle, background: 'transparent', color: '#1a4971', border: '1px solid #1a4971' }}

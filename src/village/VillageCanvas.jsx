@@ -1275,26 +1275,37 @@ export default function VillageCanvas({ room, profile, onLeave, onReturnHome, lo
         />
       )}
       {/* Notes Moderation v1 (`sq-notes-moderation-v1`): the
-          moderator-only flagged-notes review list for this room.
-          Restore puts a note back on the floor, Take down uses
-          the same moderator-gated delete as the read popup.
+          moderator-only flagged-notes review list. Restore puts
+          a note back on the floor, Take down uses the same
+          moderator-gated delete as the read popup.
           Notes Strike System v1 (`sq-notes-strikes-v1`): Take
           down + strike records a strike against the note's
           author, and Clear strikes forgives them all.
           Notes Moderation Alerts v1 (`sq-notes-mod-alerts-v1`):
           "📍 Find it" (onLocate) centers the camera on a
           still-on-floor flagged note and pulses a ring at its
-          spot. */}
+          spot.
+          Notes Global Flagged Review v1
+          (`sq-notes-global-flagged-v1`): the panel defaults to
+          "All rooms" — every flagged note in every room this
+          moderator can manage, each row labeled with its room.
+          onRefresh takes the scope; onRestore / onDelete /
+          onStrike take the NOTE's roomId, so a moderator can act
+          on a note in a room he is not standing in. The read
+          popup (NotePanel above) still calls deleteNote /
+          strikeNote with no roomId — same-room behavior there is
+          unchanged. */}
       {openFlaggedNotes && (
         <FlaggedNotesPanel
           getState={() => gameRef.current?.scene?.getScene('VillageScene')?.noteSystem?.getFlaggedState?.()}
-          onRefresh={() => gameRef.current?.scene?.getScene('VillageScene')?.noteSystem?.requestFlaggedList?.() || { ok: false, reason: 'error' }}
-          onRestore={(noteId) => gameRef.current?.scene?.getScene('VillageScene')?.noteSystem?.restoreFlaggedNote?.(noteId) || { ok: false, reason: 'error' }}
-          onDelete={(noteId) => gameRef.current?.scene?.getScene('VillageScene')?.noteSystem?.deleteNote?.(noteId) || { ok: false, reason: 'error' }}
-          onStrike={(noteId) => gameRef.current?.scene?.getScene('VillageScene')?.noteSystem?.strikeNote?.(noteId) || { ok: false, reason: 'error' }}
+          onRefresh={(scope) => gameRef.current?.scene?.getScene('VillageScene')?.noteSystem?.requestFlaggedList?.(scope) || { ok: false, reason: 'error' }}
+          onRestore={(noteId, roomId) => gameRef.current?.scene?.getScene('VillageScene')?.noteSystem?.restoreFlaggedNote?.(noteId, roomId) || { ok: false, reason: 'error' }}
+          onDelete={(noteId, roomId) => gameRef.current?.scene?.getScene('VillageScene')?.noteSystem?.deleteNote?.(noteId, roomId) || { ok: false, reason: 'error' }}
+          onStrike={(noteId, roomId) => gameRef.current?.scene?.getScene('VillageScene')?.noteSystem?.strikeNote?.(noteId, roomId) || { ok: false, reason: 'error' }}
           onClearStrikes={(playerId) => gameRef.current?.scene?.getScene('VillageScene')?.noteSystem?.clearStrikes?.(playerId) || { ok: false, reason: 'error' }}
           onLocate={(noteId) => gameRef.current?.scene?.getScene('VillageScene')?.noteSystem?.locateFlaggedNote?.(noteId) || { ok: false, reason: 'error' }}
           roomName={normalizedRoom?.name || roomId}
+          roomId={roomId}
           onClose={() => setOpenFlaggedNotes(false)}
         />
       )}

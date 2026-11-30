@@ -123,6 +123,13 @@ export class NoteSystem {
     this._reportedIds = new Set();
     this._flaggedList = []; // moderator-only review list for this room
     this._flaggedRoomId = '';
+    // Notes Global Flagged Review v1
+    // (`sq-notes-global-flagged-v1`): the all-rooms review list,
+    // and which scope the panel is showing. "All rooms" is the
+    // default — the moderator reviews wherever he is, without
+    // traveling to the note's room.
+    this._flaggedListAll = []; // moderator-only review list, all rooms
+    this._flaggedScope = 'all';
     // Notes Strike System v1 (`sq-notes-strikes-v1`): my own
     // mute state, from the server's get_my_note_status answer —
     // null until the first answer. The write form reads it
@@ -409,16 +416,25 @@ export class NoteSystem {
 
   /** Take a note down — yours, or any note if you are a
    * moderator. The server re-validates ownership / moderator
-   * status, so a bad client cannot remove what is not theirs. */
-  deleteNote(noteId) {
+   * status, so a bad client cannot remove what is not theirs.
+   * `roomId` is optional: the read popup omits it (same-room
+   * note, looked up on the floor first); the global review
+   * panel passes the NOTE's roomId, so a moderator can take a
+   * note down in a room he is not standing in — the server's
+   * moderator-anywhere gate (`sq-notes-global-flagged-v1`)
+   * allows that, and still refuses everyone else. */
+  deleteNote(noteId, roomId) {
     if (!this.enabled) return { ok: false, reason: 'not-available' };
-    const note = (this.state.notes || []).find((n) => n.id === String(noteId));
-    if (!note) return { ok: false, reason: 'not-found' };
+    const targetRoomId = String(roomId || this.scene.roomId || '');
+    if (!roomId) {
+      const note = (this.state.notes || []).find((n) => n.id === String(noteId));
+      if (!note) return { ok: false, reason: 'not-found' };
+    }
     if (!this.scene?.socket?.connected) return { ok: false, reason: 'offline' };
     if (this.scene?.isRoomJoined?.() === false) return { ok: false, reason: 'not-joined' };
-    this._pendingRemoval = { noteId: note.id };
+    this._pendingRemoval = { noteId: String(noteId) };
     try {
-      this.scene.socket.emit('note_delete', { roomId: this.scene.roomId, noteId: note.id });
+      this.scene.socket.emit('note_delete', { roomId: targetRoomId, noteId: String(noteId) });
     } catch {
       this._pendingRemoval = null;
       return { ok: false, reason: 'error' };
@@ -435,7 +451,16 @@ export class NoteSystem {
     const noteId = String(payload.noteId || '');
     if (!noteId || !this._pendingRemoval || this._pendingRemoval.noteId !== noteId) return;
     this._pendingRemoval = null;
-    if (payload.ok) return; // the broadcast confirms the removal
+    if (payload.ok) {
+      // Notes Global Flagged Review v1
+      // (`sq-notes-global-flagged-v1`): a cross-room delete is
+      // confirmed by the server, not by a broadcast — the
+      // broadcast goes to the note's room, not the moderator's.
+      // Re-request the current scope so the row disappears at
+      // once in the open review panel.
+      this.requestFlaggedList();
+      return;
+    }
     this._setNoteNotice(payload.reason === 'not-allowed'
       ? '📝 You can only take down your own notes.'
       : '📝 That note is already gone.');
@@ -488,19 +513,42 @@ export class NoteSystem {
       : '🚩 Reported — a moderator will take a look.');
   }
 
-  /** Ask the server for this room's flagged/hidden notes
-   * (moderator-only). The answer lands in onFlaggedListResult
-   * and is read by getFlaggedState (the review panel polls it).
-   * A non-moderator's request is refused by the server. */
-  requestFlaggedList() {
+  /** Ask the server for flagged/hidden notes (moderator-only).
+   * The scope decides which list: 'all' (the default) asks for
+   * every flagged note in every room this moderator can manage
+   * (`note_flagged_list_all`); 'room' asks for this room only
+   * (`note_flagged_list`). The answer lands in
+   * onFlaggedListAllResult / onFlaggedListResult and is read by
+   * getFlaggedState (the review panel polls it). A
+   * non-moderator's request is refused by the server. */
+  requestFlaggedList(scope) {
+    if (scope === 'all' || scope === 'room') this._flaggedScope = scope;
     if (!this.enabled) return { ok: false, reason: 'not-available' };
     if (!this.scene?.socket?.connected) return { ok: false, reason: 'offline' };
     try {
-      this.scene.socket.emit('note_flagged_list', { roomId: this.scene.roomId });
+      if (this._flaggedScope === 'all') {
+        // Notes Global Flagged Review v1
+        // (`sq-notes-global-flagged-v1`): no roomId — the server
+        // answers with every manageable room's flagged notes.
+        this.scene.socket.emit('note_flagged_list_all', {});
+      } else {
+        this.scene.socket.emit('note_flagged_list', { roomId: this.scene.roomId });
+      }
     } catch {
       return { ok: false, reason: 'error' };
     }
     return { ok: true, pending: true };
+  }
+
+  /** The server answered an all-rooms flagged-list request. The
+   * list is moderator-only data (it carries author ids and room
+   * names) and is kept here, never merged into the floor state. */
+  onFlaggedListAllResult(payload = {}) {
+    if (!payload.ok) {
+      this._flaggedListAll = [];
+      return;
+    }
+    this._flaggedListAll = Array.isArray(payload.notes) ? payload.notes : [];
   }
 
   /** The server answered a flagged-list request. The list is
@@ -519,26 +567,43 @@ export class NoteSystem {
    * while open). Each entry carries the text, the room, the flag
    * count, and the author id — moderators only, by construction:
    * only a moderator can open the panel, and only the server's
-   * moderator-gated answer ever fills this list. */
+   * moderator-gated answer ever fills this list. In 'all' scope
+   * every entry also carries roomId + roomName; in 'room' scope
+   * the list is this room only. */
   getFlaggedState() {
+    if (this._flaggedScope === 'all') {
+      return {
+        notes: this._flaggedListAll.map((n) => ({ ...n })),
+        count: this._flaggedListAll.length,
+        roomId: '',
+        roomName: '',
+        scope: 'all',
+        currentRoomId: this.scene?.roomId || '',
+      };
+    }
     return {
       notes: this._flaggedList.map((n) => ({ ...n })),
       count: this._flaggedList.length,
       roomId: this._flaggedRoomId,
       roomName: this.scene?.roomId || '',
+      scope: 'room',
+      currentRoomId: this.scene?.roomId || '',
     };
   }
 
   /** Restore a flagged/hidden note (moderator-only, from the
    * review panel). Its flags are cleared and it is back on the
    * floor; the broadcast confirms it. Returns { ok, pending?,
-   * reason? }. */
-  restoreFlaggedNote(noteId) {
+   * reason? }. `roomId` is optional: omitted, it is this room;
+   * the global review panel passes the NOTE's roomId, so a
+   * moderator can restore a note in a room he is not standing
+   * in (`sq-notes-global-flagged-v1`). */
+  restoreFlaggedNote(noteId, roomId) {
     if (!this.enabled) return { ok: false, reason: 'not-available' };
     if (!this.scene?.socket?.connected) return { ok: false, reason: 'offline' };
     if (this.scene?.isRoomJoined?.() === false) return { ok: false, reason: 'not-joined' };
     try {
-      this.scene.socket.emit('note_restore', { roomId: this.scene.roomId, noteId: String(noteId) });
+      this.scene.socket.emit('note_restore', { roomId: String(roomId || this.scene.roomId || ''), noteId: String(noteId) });
     } catch {
       return { ok: false, reason: 'error' };
     }
@@ -615,13 +680,16 @@ export class NoteSystem {
    * the note first — a strike can never be recorded against a
    * note that is already gone — then records the strike and
    * tells the struck player if they are online. Returns
-   * { ok, pending?, reason? }. */
-  strikeNote(noteId) {
+   * { ok, pending?, reason? }. `roomId` is optional: omitted,
+   * it is this room; the global review panel passes the NOTE's
+   * roomId, so a moderator can strike a note in a room he is
+   * not standing in (`sq-notes-global-flagged-v1`). */
+  strikeNote(noteId, roomId) {
     if (!this.enabled) return { ok: false, reason: 'not-available' };
     if (!this.scene?.socket?.connected) return { ok: false, reason: 'offline' };
     if (this.scene?.isRoomJoined?.() === false) return { ok: false, reason: 'not-joined' };
     try {
-      this.scene.socket.emit('note_strike', { roomId: this.scene.roomId, noteId: String(noteId) });
+      this.scene.socket.emit('note_strike', { roomId: String(roomId || this.scene.roomId || ''), noteId: String(noteId) });
     } catch {
       return { ok: false, reason: 'error' };
     }
@@ -718,7 +786,14 @@ export class NoteSystem {
    * button for them anyway. Returns { ok, reason? }. */
   locateFlaggedNote(noteId) {
     if (!this.enabled) return { ok: false, reason: 'not-available' };
-    const note = (this._flaggedList || []).find((n) => n.id === String(noteId));
+    // Notes Global Flagged Review v1
+    // (`sq-notes-global-flagged-v1`): the note may be in the
+    // all-rooms list (the panel's default scope) or the
+    // per-room list — search both. Find it only ever shows for
+    // a same-room note, so the camera target is always in this
+    // room either way.
+    const note = (this._flaggedListAll || []).find((n) => n.id === String(noteId))
+      || (this._flaggedList || []).find((n) => n.id === String(noteId));
     if (!note) return { ok: false, reason: 'not-found' };
     if (note.hidden) return { ok: false, reason: 'hidden' };
     const x = Number(note.x);
@@ -836,6 +911,7 @@ export class NoteSystem {
     this._reportedIds = new Set();
     this._flaggedList = [];
     this._flaggedRoomId = '';
+    this._flaggedListAll = [];
     // sq-notes-strikes-v1: my mute state is server data — a
     // stale one must never linger after a room switch.
     this._myNoteStatus = null;
