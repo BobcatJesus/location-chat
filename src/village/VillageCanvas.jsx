@@ -1280,7 +1280,11 @@ export default function VillageCanvas({ room, profile, onLeave, onReturnHome, lo
           the same moderator-gated delete as the read popup.
           Notes Strike System v1 (`sq-notes-strikes-v1`): Take
           down + strike records a strike against the note's
-          author, and Clear strikes forgives them all. */}
+          author, and Clear strikes forgives them all.
+          Notes Moderation Alerts v1 (`sq-notes-mod-alerts-v1`):
+          "📍 Find it" (onLocate) centers the camera on a
+          still-on-floor flagged note and pulses a ring at its
+          spot. */}
       {openFlaggedNotes && (
         <FlaggedNotesPanel
           getState={() => gameRef.current?.scene?.getScene('VillageScene')?.noteSystem?.getFlaggedState?.()}
@@ -1289,6 +1293,7 @@ export default function VillageCanvas({ room, profile, onLeave, onReturnHome, lo
           onDelete={(noteId) => gameRef.current?.scene?.getScene('VillageScene')?.noteSystem?.deleteNote?.(noteId) || { ok: false, reason: 'error' }}
           onStrike={(noteId) => gameRef.current?.scene?.getScene('VillageScene')?.noteSystem?.strikeNote?.(noteId) || { ok: false, reason: 'error' }}
           onClearStrikes={(playerId) => gameRef.current?.scene?.getScene('VillageScene')?.noteSystem?.clearStrikes?.(playerId) || { ok: false, reason: 'error' }}
+          onLocate={(noteId) => gameRef.current?.scene?.getScene('VillageScene')?.noteSystem?.locateFlaggedNote?.(noteId) || { ok: false, reason: 'error' }}
           roomName={normalizedRoom?.name || roomId}
           onClose={() => setOpenFlaggedNotes(false)}
         />

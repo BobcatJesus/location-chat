@@ -168,6 +168,7 @@ import {
 // flagged list, and a Perspective content check on every drop.
 import {
   NOTE_TEXT_MAX,
+  NOTE_FLAG_HIDE_THRESHOLD,
   GUEST_NOTE_MESSAGE,
   createNoteState,
   dropNote,
@@ -177,6 +178,8 @@ import {
   pruneExpiredNotes,
   serializeNoteState,
   serializeFlaggedNotes,
+  noteTextSnippet,
+  flaggedNoticeMessage,
 } from '../src/village/noteState.js';
 // sq-notes-moderation-v1: the Perspective content check lives in
 // the pure module ./perspectiveCheck.js so it stays
@@ -1755,6 +1758,27 @@ function notifyPlayer(playerId, event, payload) {
   }
   return told;
 }
+// Notes Moderation Alerts v1 (`sq-notes-mod-alerts-v1`): tell
+// every moderator about a flagged note, in ANY room — the
+// moderator gets the nudge even when he is not in the reported
+// room, and the toast names the room so he knows where to go.
+// Same socketUserMap iteration as notifyPlayer, but the gate is
+// the moderator permission, not the player id: a global
+// moderator, or anyone who can manage this room. A guest can
+// never be a moderator (the fake guest_XXXX@side.quest email is
+// skipped outright, and the permission checks would refuse it
+// anyway); a regular player never receives this.
+function notifyModeratorsForRoom(roomId, event, payload) {
+  let told = 0;
+  for (const [sid, uid] of Object.entries(socketUserMap || {})) {
+    const id = String(uid || '');
+    if (!id || id === 'guest' || id.endsWith('@side.quest')) continue;
+    if (isGlobalModerator(id) || getVenuePermissions(roomId, id).canManage) {
+      try { io.to(sid).emit(event, payload); told++; } catch {}
+    }
+  }
+  return told;
+}
 // Decoration Shop v1 (`sq-dec-shop-v1`; persistence
 // `sq-decor-persist-v1`): per-room placed decorations, EVERY room
 // (not just Agora — decorations are placeable anywhere). The state
@@ -2355,6 +2379,15 @@ function isGlobalModerator(actorId) {
 function getVenueOwnerId(roomId) {
   const room = getAllRooms().find((entry) => entry.id === roomId);
   return normalizeActorId(room?.ownerId || room?.creator);
+}
+
+// Notes Moderation Alerts v1 (`sq-notes-mod-alerts-v1`): the
+// display name for a room id, for the moderator toast. Featured
+// and community rooms come from the room list; an OSM room is
+// not in the list, so it falls back to the room id itself.
+function roomDisplayName(roomId) {
+  const room = getAllRooms().find((entry) => entry.id === roomId);
+  return String(room?.name || roomId || '');
 }
 
 function getVenuePermissions(roomId, actorId) {
@@ -3672,6 +3705,27 @@ io.on('connection', (socket) => {
     socket.emit('note_report_result', {
       noteId, ok: true, hidden: res.hidden, flagCount: res.flagCount,
     });
+    // Notes Moderation Alerts v1 (`sq-notes-mod-alerts-v1`): the
+    // moderator gets a toast — on the 1st flag of a note, and
+    // again when it auto-hides at the threshold. NOT on the 2nd
+    // flag, or one note would mean three toasts. A note that is
+    // already hidden can still be flagged (more evidence), but
+    // those later flags are neither first nor the threshold hit,
+    // so they stay silent. The notice goes to every moderator
+    // socket in ANY room; the payload names the room and carries
+    // the server-owned message (the client never hardcodes its
+    // own copy).
+    if (res.note && (res.flagCount === 1 || res.flagCount === NOTE_FLAG_HIDE_THRESHOLD)) {
+      const roomName = roomDisplayName(roomId);
+      const snippet = noteTextSnippet(res.note.text);
+      notifyModeratorsForRoom(roomId, 'note_flagged_notice', {
+        roomId, roomName, noteId,
+        flagCount: res.flagCount, hidden: res.hidden,
+        message: flaggedNoticeMessage({
+          roomName, snippet, flagCount: res.flagCount, hidden: res.hidden,
+        }),
+      });
+    }
   });
 
   // NOTES MODERATION — FLAGGED LIST (`sq-notes-moderation-v1`):

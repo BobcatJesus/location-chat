@@ -1460,6 +1460,41 @@ export class VillageScene extends Phaser.Scene {
     this._localRespawnPending = false;
   }
 
+  /** Notes Moderation Alerts v1 (`sq-notes-mod-alerts-v1`):
+   * center the camera on a flagged note's spot and pulse an
+   * amber ring there for ~5s, so a moderator who tapped
+   * "📍 Find it" in the review panel can see the note even when
+   * it was far off-screen. The note's 📝 floor marker is already
+   * drawn at that spot — the ring just points the eye (and the
+   * camera) at it. The ring sits at DEPTH.OVERHEAD, above the
+   * floor and the actors, and destroys itself when the pulse
+   * ends (with a delayed-call safety net in case the tween is
+   * cut short). The camera normally follows the player, so the
+   * follow is stopped first and restored after 5s via
+   * _applyCameraMode (which re-starts the follow, or re-centers
+   * the overview). */
+  locateNoteOnFloor(x, y) {
+    try { this.cameras?.main?.stopFollow(); } catch {}
+    try { this.cameras?.main?.centerOn(x, y); } catch {}
+    try {
+      const ring = this.add.circle(x, y, 34, 0xf59e0b, 0)
+        .setStrokeStyle(4, 0xf59e0b, 1)
+        .setDepth(DEPTH.OVERHEAD);
+      this.tweens.add({
+        targets: ring,
+        scaleX: 1.5, scaleY: 1.5, alpha: 0,
+        duration: 1100, repeat: 3,
+        onComplete: () => { try { ring.destroy(); } catch {} },
+      });
+      this.time.delayedCall(5000, () => { try { ring.destroy(); } catch {} });
+    } catch {}
+    try {
+      this.time.delayedCall(5000, () => {
+        try { if (!this._isShuttingDown) this._applyCameraMode(); } catch {}
+      });
+    } catch {}
+  }
+
   _remoteUserKey(player, socketId) {
     const raw = player?.id;
     if (raw === undefined || raw === null || raw === '') return `socket:${socketId}`;
@@ -2862,6 +2897,14 @@ export class VillageScene extends Phaser.Scene {
 
     socket.on('note_strike_notice', (payload = {}) => {
       this.noteSystem?.onStrikeNotice(payload);
+    });
+
+    // Notes Moderation Alerts v1 (`sq-notes-mod-alerts-v1`): the
+    // server tells moderators when a note is reported (1st flag,
+    // or auto-hide at 3 flags) — in ANY room, so a moderator
+    // elsewhere still gets the toast with the room name.
+    socket.on('note_flagged_notice', (payload = {}) => {
+      this.noteSystem?.onFlaggedNotice(payload);
     });
 
     // Placed decorations (shared for the whole room — one set per

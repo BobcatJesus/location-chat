@@ -42,12 +42,17 @@
 //     (NoteSystem.strikeNote; `sq-notes-strikes-v1`)
 //   onClearStrikes(playerId) — returns { ok, reason? }
 //     (NoteSystem.clearStrikes; `sq-notes-strikes-v1`)
+//   onLocate(noteId) — center the camera on a still-on-floor
+//     note and pulse a ring at its spot
+//     (NoteSystem.locateFlaggedNote;
+//     `sq-notes-mod-alerts-v1`). Only offered for notes still
+//     on the floor — a hidden note has nothing to find.
 //   roomName — the room this list is for
 //   onClose()
 
 import React, { useEffect, useState } from 'react';
 
-export default function FlaggedNotesPanel({ getState, onRefresh, onRestore, onDelete, onStrike, onClearStrikes, roomName, onClose }) {
+export default function FlaggedNotesPanel({ getState, onRefresh, onRestore, onDelete, onStrike, onClearStrikes, onLocate, roomName, onClose }) {
   const [state, setState] = useState(() => {
     try { return getState ? getState() : null; } catch { return null; }
   });
@@ -245,6 +250,22 @@ export default function FlaggedNotesPanel({ getState, onRefresh, onRestore, onDe
                   >
                     {confirmStrikeId === note.id ? 'Strike them?' : 'Take down + strike'}
                   </button>
+                  {/* Notes Moderation Alerts v1
+                      (`sq-notes-mod-alerts-v1`): "📍 Find it" —
+                      only for notes still on the floor. A hidden
+                      note has nothing on the floor to find, so
+                      hidden rows never render this. Tapping it
+                      closes this panel and centers the camera on
+                      the note with a pulsing ring, so the moderator
+                      can see it even when it was far off-screen. */}
+                  {!note.hidden && (
+                    <button
+                      onClick={() => { try { onLocate?.(note.id); } catch {} onClose?.(); }}
+                      style={{ ...btnStyle, background: 'transparent', color: '#1a4971', border: '1px solid #1a4971' }}
+                    >
+                      📍 Find it
+                    </button>
+                  )}
                   {Number(note.strikeCount) > 0 && note.authorId && (
                     <button
                       onClick={() => runClearStrikes(note.authorId)}

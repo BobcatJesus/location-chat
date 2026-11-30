@@ -61,6 +61,8 @@ export const NOTE_MARKER = 'sq-pickup-notes-v1';
 export const NOTE_MODERATION_MARKER = 'sq-notes-moderation-v1';
 // sq-notes-strikes-v1 — marker for the strikes landing check.
 export const NOTE_STRIKES_MARKER = 'sq-notes-strikes-v1';
+// sq-notes-mod-alerts-v1 — marker for the moderation-alerts landing check.
+export const NOTE_MOD_ALERTS_MARKER = 'sq-notes-mod-alerts-v1';
 // sq-notes-guest-block-v1 — marker for the guest-block landing check.
 export const NOTE_GUEST_BLOCK_MARKER = 'sq-notes-guest-block-v1';
 // Notes Guest Block v1 (`sq-notes-guest-block-v1`): guests cannot
@@ -335,11 +337,46 @@ export function serializeFlaggedNotes(state, roomId, strikeCountsByAuthor = {}) 
       flagCount: noteFlagCount(n),
       hidden: Boolean(n.hidden),
       strikeCount: Number(counts[String(n.authorId || '')]) || 0,
+      // sq-notes-mod-alerts-v1: the note's floor position, so a
+      // moderator can find it in the room from the review panel
+      // ("📍 Find it"). The storage serialization already carried
+      // x,y — the flagged list just dropped them.
+      x: Number(n.x) || 0,
+      y: Number(n.y) || 0,
       createdAt: Number(n.createdAt) || 0,
       expiresAt: noteExpiresAt(n),
     }))
     .sort((a, b) => (b.flagCount - a.flagCount) || (a.createdAt - b.createdAt));
   return { roomId: String(roomId || ''), notes: flagged, count: flagged.length };
+}
+
+/** Notes Moderation Alerts v1 (`sq-notes-mod-alerts-v1`): the
+ * server-owned wording for the moderator notice. The server
+ * builds the full message string and sends it in the
+ * `note_flagged_notice` payload — the client never hardcodes
+ * its own copy (same pattern as strikeNoticeMessage). The
+ * notice fires on the 1st flag of a note and again when it
+ * auto-hides at the threshold — never on the 2nd flag, or one
+ * note would mean three toasts. */
+
+/** Shorten note text for the toast: first 80 chars, with an
+ * ellipsis when longer. Newlines collapse to spaces so the
+ * toast stays one line. */
+export function noteTextSnippet(text) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  return t.length > 80 ? `${t.slice(0, 80)}…` : t;
+}
+
+/** The exact moderator message. `hidden` picks the auto-hide
+ * wording; otherwise it is a first-flag report with the count. */
+export function flaggedNoticeMessage({ roomName, snippet, flagCount, hidden } = {}) {
+  const room = String(roomName || '');
+  const snip = String(snippet || '');
+  if (hidden) {
+    return `🚩 A note in ${room} was hidden after ${NOTE_FLAG_HIDE_THRESHOLD} flags — “${snip}”`;
+  }
+  const count = Number(flagCount) || 1;
+  return `🚩 Note reported in ${room} — “${snip}” (${count} flag${count === 1 ? '' : 's'})`;
 }
 
 /** Validate an incoming state object (never trust the wire or the

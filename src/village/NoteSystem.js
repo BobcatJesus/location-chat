@@ -696,6 +696,38 @@ export class NoteSystem {
     this.requestMyNoteStatus();
   }
 
+  /** Notes Moderation Alerts v1 (`sq-notes-mod-alerts-v1`): the
+   * server told me (a moderator) a note was reported — the 1st
+   * flag, or the note just auto-hid at 3 flags. The exact words
+   * travel in the payload's `message` — the server owns the
+   * wording, so the client never hardcodes its own copy. Shown
+   * as a system notice. The toast names the room, so a
+   * moderator standing in another room knows where to go. */
+  onFlaggedNotice(payload = {}) {
+    const msg = String(payload.message || '');
+    if (msg) this._setNoteNotice(msg);
+  }
+
+  /** Notes Moderation Alerts v1 (`sq-notes-mod-alerts-v1`):
+   * center the camera on a flagged note still on the floor and
+   * pulse a ring at its spot (moderator only, from the review
+   * panel's "📍 Find it"). The note's 📝 floor marker is already
+   * drawn there — the highlight just points the eye (and the
+   * camera) at it. Hidden notes have nothing on the floor to
+   * find, so they refuse here; the panel never offers the
+   * button for them anyway. Returns { ok, reason? }. */
+  locateFlaggedNote(noteId) {
+    if (!this.enabled) return { ok: false, reason: 'not-available' };
+    const note = (this._flaggedList || []).find((n) => n.id === String(noteId));
+    if (!note) return { ok: false, reason: 'not-found' };
+    if (note.hidden) return { ok: false, reason: 'hidden' };
+    const x = Number(note.x);
+    const y = Number(note.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return { ok: false, reason: 'no-location' };
+    try { this.scene?.locateNoteOnFloor?.(x, y); } catch {}
+    return { ok: true };
+  }
+
   // ---- reading -------------------------------------------------------------
 
   /** Open the read popup for one note (DOM panel, NotePanel.jsx). */
