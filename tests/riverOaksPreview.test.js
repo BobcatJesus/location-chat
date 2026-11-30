@@ -1,12 +1,17 @@
 // riverOaksPreview.test.js — River Oaks Preview v1
 // (`sq-river-oaks-preview-v1`).
 //
+// OSM Cap 5 + Radius 200 v1 (`sq-osm-cap5-radius200-v1`): the
+// cap is now 5 (was 10) and the OSM pin entry radius is 200m
+// (was 100m) — the user live-tested River Oaks and asked for
+// both changes.
+//
 // The user is stuck at home and the Chrome DevTools Sensors
 // geolocation override does not work for this app, so the
 // landing page gets a River Oaks Shopping Center shortcut that
 // centers the map on the Barnes & Noble there and loads that
 // area's OSM pins — the same fetchNearbyPOIs path, so the cap
-// (nearest 10 gathering places) applies exactly as it would
+// (nearest 5 gathering places) applies exactly as it would
 // on site.
 //
 // TEMPORARY testing arrangement: while the preview is active,
@@ -46,7 +51,12 @@ const previewSrc = readFileSync(join(here, '..', 'src', 'village', 'riverOaksPre
 const HOME_GPS = { latitude: 29.76, longitude: -95.45 };
 // A River Oaks OSM pin ~50m north of the Barnes & Noble.
 const RIVER_OAKS_PIN = { lat: RIVER_OAKS_CENTER.lat + 0.00045, lng: RIVER_OAKS_CENTER.lng };
-const ENTRY_RADIUS = 100;
+// OSM Cap 5 + Radius 200 v1 (`sq-osm-cap5-radius200-v1`): the
+// OSM pin entry radius is 200m (was 100m) — POI_RADIUS in
+// MapView.jsx. The boundary test below pins it: a pin ~134m
+// away is allowed (it would be refused at the old 100m), and
+// a pin ~278m away is refused (a 300m radius would allow it).
+const ENTRY_RADIUS = 200;
 
 describe('RIVER_OAKS_CENTER: the Barnes & Noble, not the old address', () => {
   it('is the Barnes & Noble at 2030 W. Gray St', () => {
@@ -136,6 +146,33 @@ describe('entryDistanceCheck: previewing enters, cleared refuses', () => {
     expect(check.allowed).toBe(false);
   });
 
+  it('pins the 200m radius: a pin ~134m away is allowed, a pin ~278m away is refused', () => {
+    // ~111m per 0.001 degrees of latitude. At the old 100m
+    // radius the near pin would be refused; at 300m the far
+    // pin would be allowed. Only a 200m radius passes both.
+    const effective = resolveEffectiveLocation({
+      location: HOME_GPS,
+      previewCenter: RIVER_OAKS_CENTER,
+    });
+    const near = entryDistanceCheck(
+      effective,
+      RIVER_OAKS_CENTER.lat + 0.0012,
+      RIVER_OAKS_CENTER.lng,
+      ENTRY_RADIUS,
+    );
+    expect(near.allowed).toBe(true);
+    expect(near.distance).toBeGreaterThan(100);
+    expect(near.distance).toBeLessThanOrEqual(200);
+    const far = entryDistanceCheck(
+      effective,
+      RIVER_OAKS_CENTER.lat + 0.0025,
+      RIVER_OAKS_CENTER.lng,
+      ENTRY_RADIUS,
+    );
+    expect(far.allowed).toBe(false);
+    expect(far.distance).toBeGreaterThan(200);
+  });
+
   it('needs a location when there is no effective location', () => {
     const check = entryDistanceCheck(null, RIVER_OAKS_PIN.lat, RIVER_OAKS_PIN.lng, ENTRY_RADIUS);
     expect(check).toEqual({ allowed: false, distance: null, needsLocation: true });
@@ -153,11 +190,11 @@ describe('entryDistanceCheck: previewing enters, cleared refuses', () => {
 });
 
 describe('preview POI load: the OSM cap/filter still applies', () => {
-  it('caps a dense River Oaks load at ten gathering places, nearest first', () => {
+  it('caps a dense River Oaks load at five gathering places, nearest first', () => {
     // 12 gathering places at strictly increasing distances
     // from the Barnes & Noble, plus 7 errand stops placed
     // NEARER than any of them. The preview load must return
-    // the ten nearest gathering places — never an errand, and
+    // the five nearest gathering places — never an errand, and
     // never more than the cap. ~111m per 0.001 degrees of
     // latitude, so the order is unambiguous.
     const gatheringTags = [
@@ -203,7 +240,7 @@ describe('preview POI load: the OSM cap/filter still applies', () => {
     expect(result).toHaveLength(OSM_POI_CAP);
     expect(result.every((poi) => poi.id.startsWith('gathering-'))).toBe(true);
     expect(result[0].id).toBe('gathering-0');
-    expect(result[9].id).toBe('gathering-9');
+    expect(result[4].id).toBe('gathering-4');
   });
 });
 

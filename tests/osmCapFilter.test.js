@@ -1,16 +1,20 @@
 // osmCapFilter.test.js — OSM Cap + Filter v1
 // (`sq-osm-cap-filter-v1`).
 //
+// OSM Cap 5 + Radius 200 v1 (`sq-osm-cap5-radius200-v1`): the
+// cap is now 5 (was 10) — the user live-tested River Oaks and
+// asked for five.
+//
 // In a dense commercial spot the server returns every OSM place
 // within 1000m — shops, offices, errand stops — and the map turned
 // each one into an enterable room, so the list flooded. This kit
 // narrows it client-side: keep only gathering places (types where
-// people actually hang out), sort nearest first, cap at ten.
+// people actually hang out), sort nearest first, cap at five.
 //
 // These tests cover the pure filter (src/village/osmPoiFilter.js):
 // every gathering group is kept, errand/office/shop types are
-// dropped, the cap keeps exactly the nearest ten, the cap applies
-// AFTER the filter (never ten mixed), and empty/edge input returns
+// dropped, the cap keeps exactly the nearest five, the cap applies
+// AFTER the filter (never five mixed), and empty/edge input returns
 // empty without crashing. The River Oaks count was inconclusive
 // (the live endpoint returned 0 elements and direct Overpass was
 // unreachable from this VM), so no count is asserted here — only
@@ -159,17 +163,17 @@ describe('isGatheringPoi: errands, offices, and commerce are dropped', () => {
 });
 
 describe('filterAndCapPois: the cap', () => {
-  it('keeps exactly the nearest 10, in distance order', () => {
-    expect(OSM_POI_CAP).toBe(10);
+  it('keeps exactly the nearest 5, in distance order', () => {
+    expect(OSM_POI_CAP).toBe(5);
     const pois = Array.from({ length: 15 }, (_, i) =>
       poi(`g${i + 1}`, 0.001 * (i + 1), { amenity: 'cafe' }),
     );
     // Shuffle so the input is not already sorted.
     const shuffled = [pois[7], pois[2], pois[14], pois[0], pois[10], pois[4], pois[12], pois[1], pois[9], pois[5], pois[13], pois[3], pois[11], pois[6], pois[8]];
     const out = filterAndCapPois(shuffled, BASE_LAT, BASE_LNG);
-    expect(out).toHaveLength(10);
+    expect(out).toHaveLength(5);
     expect(out.map((p) => p.id)).toEqual([
-      'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'g9', 'g10',
+      'g1', 'g2', 'g3', 'g4', 'g5',
     ]);
   });
 
@@ -193,11 +197,11 @@ describe('filterAndCapPois: the cap', () => {
 });
 
 describe('filterAndCapPois: the cap applies after the filter', () => {
-  it('returns the 8 gathering POIs, not 10 mixed, when errands are nearer', () => {
+  it('returns the 5 nearest gathering POIs, not 5 mixed, when errands are nearer', () => {
     // 12 errand POIs, all nearer than the gathering ones. If the
-    // cap ran before the filter, the ten nearest would all be
+    // cap ran before the filter, the five nearest would all be
     // errands and the filter would leave nothing. Filter-first
-    // returns the 8 gathering places.
+    // returns the 5 nearest gathering places.
     const errands = Array.from({ length: 12 }, (_, i) =>
       poi(`e${i + 1}`, 0.001 * (i + 1), { shop: 'clothes' }),
     );
@@ -205,9 +209,9 @@ describe('filterAndCapPois: the cap applies after the filter', () => {
       poi(`g${i + 1}`, 0.020 + 0.001 * i, { amenity: 'cafe' }),
     );
     const out = filterAndCapPois([...errands, ...gathering], BASE_LAT, BASE_LNG);
-    expect(out).toHaveLength(8);
+    expect(out).toHaveLength(5);
     expect(out.map((p) => p.id)).toEqual([
-      'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8',
+      'g1', 'g2', 'g3', 'g4', 'g5',
     ]);
   });
 

@@ -22,11 +22,15 @@ import { getDistanceMeters } from '../geo.js';
 
 // OSM Cap + Filter v1 (`sq-osm-cap-filter-v1`): the most enterable
 // OSM rooms shown at once. Builder default, flagged changeable —
-// raise it if the map ever feels too empty, lower it if ten still
-// feels like a lot. The cap applies AFTER the filter, so the ten
-// are the ten nearest gathering places, not ten of whatever the
+// raise it if the map ever feels too empty, lower it if five still
+// feels like a lot. The cap applies AFTER the filter, so the five
+// are the five nearest gathering places, not five of whatever the
 // server returned.
-export const OSM_POI_CAP = 10;
+//
+// OSM Cap 5 + Radius 200 v1 (`sq-osm-cap5-radius200-v1`): the user
+// live-tested River Oaks (legend showed 10, he entered Starbucks
+// from home) and asked for five instead of ten.
+export const OSM_POI_CAP = 5;
 
 // OSM Cap + Filter v1 (`sq-osm-cap-filter-v1`): the gathering
 // places — tag:value pairs where people actually hang out. One

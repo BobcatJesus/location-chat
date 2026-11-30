@@ -124,7 +124,14 @@ const POI_TYPES = [
   { tag: 'craft', value: 'photographer',       emoji: '📷', color: '#818cf8', label: 'Photographer' },
 ];
 
-const POI_RADIUS = 100; // metres
+// OSM Cap 5 + Radius 200 v1 (`sq-osm-cap5-radius200-v1`): the
+// entry radius for OSM pins — the circle drawn around the pin and
+// the distance the entry gate measures against. Was 100m; the user
+// asked for 200m so a place can be entered from farther away.
+// Single source for the OSM pin radius only: featured rooms carry
+// their own radiusMeters and manual/community rooms use
+// loc.radius || 50, so neither is touched by this change.
+const POI_RADIUS = 200; // metres
 const AUTHORITATIVE_FOOTPRINTS_URL = '/assets/footprints/parks.geojson';
 let authoritativeParkFootprints = [];
 let authoritativeParkFootprintsLoad = null;
