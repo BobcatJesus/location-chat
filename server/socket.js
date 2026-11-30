@@ -171,6 +171,7 @@ import {
   NOTE_FLAG_HIDE_THRESHOLD,
   GUEST_NOTE_MESSAGE,
   createNoteState,
+  parseNoteState,
   dropNote,
   removeNote,
   flagNote,
@@ -178,8 +179,11 @@ import {
   pruneExpiredNotes,
   serializeNoteState,
   serializeFlaggedNotes,
+  noteFlagCount,
   noteTextSnippet,
   flaggedNoticeMessage,
+  flaggedSummaryMessage,
+  sortFlaggedSummaryRooms,
 } from '../src/village/noteState.js';
 // sq-notes-moderation-v1: the Perspective content check lives in
 // the pure module ./perspectiveCheck.js so it stays
@@ -1779,6 +1783,73 @@ function notifyModeratorsForRoom(roomId, event, payload) {
   }
   return told;
 }
+// Flagged Login Summary v1 (`sq-flagged-login-summary-v1`):
+// the live toast (`sq-notes-mod-alerts-v1`) only fires in the
+// moment a report happens, to moderators online at that moment.
+// A moderator who logs in AFTER a report never hears about it,
+// and the Flagged panel is per-room only. So on a moderator's
+// FIRST join_room of the socket session, send a one-time summary
+// naming every room he can manage that has flagged notes, with
+// the count per room — "note reported at Agora" or "Lola's
+// Depot", wherever he logs in.
+//
+// The counts come from ONE direct query over room_notes_state
+// (one row per room, JSONB) — notes load lazily per room, so
+// nothing force-loads every room into memory. The stored row is
+// parsed with parseNoteState, the same repairer the loader uses,
+// so expired notes never count. A note counts when it has at
+// least one flag or is hidden — the same predicate
+// serializeFlaggedNotes uses. The permission filter is the same
+// as the live toast: a global moderator sees every room; a
+// venue-only moderator sees only rooms where
+// getVenuePermissions says canManage. A regular player or guest
+// matches neither and gets nothing.
+//
+// The flag is set synchronously, before the first await, so two
+// rapid join_rooms cannot both fire — and it is set even when
+// the query finds nothing, so the check runs once per session,
+// never once per room. The call site fires this WITHOUT awaiting
+// (see the end of join_room), so a slow DB query can never delay
+// the room_state / player_joined flow. No pool means no summary
+// (no crash, no notice) — the same no-pool = no-op pattern the
+// *Persist helpers use. No flagged notes anywhere the user can
+// manage means no emit at all — no empty summary.
+// Reuses the existing `note_flagged_notice` event and client path
+// (VillageScene listener -> NoteSystem.onFlaggedNotice ->
+// _setNoteNotice), which displays payload.message; the `rooms`
+// array rides along for testability and future use.
+async function sendFlaggedNotesSummary(socket, actorId) {
+  if (!socket || socket._flaggedSummarySent) return;
+  socket._flaggedSummarySent = true;
+  const id = String(actorId || '');
+  if (!id || id === 'guest' || id.endsWith('@side.quest')) return;
+  if (!pool) return;
+  let rows;
+  try {
+    ({ rows } = await pool.query('SELECT room_id, data FROM room_notes_state'));
+  } catch (e) {
+    console.warn('⚠️ flagged summary query failed:', e && e.message);
+    return;
+  }
+  const counts = [];
+  for (const row of rows || []) {
+    const roomId = String(row?.room_id || '');
+    if (!roomId) continue;
+    if (!isGlobalModerator(id) && !getVenuePermissions(roomId, id).canManage) continue;
+    const state = parseNoteState(row.data);
+    const flagged = (state.notes || []).filter(
+      (n) => noteFlagCount(n) > 0 || n.hidden
+    );
+    if (flagged.length === 0) continue;
+    counts.push({ roomId, roomName: roomDisplayName(roomId), count: flagged.length });
+  }
+  if (counts.length === 0) return;
+  const sorted = sortFlaggedSummaryRooms(counts);
+  socket.emit('note_flagged_notice', {
+    rooms: sorted,
+    message: flaggedSummaryMessage(sorted),
+  });
+}
 // Decoration Shop v1 (`sq-dec-shop-v1`; persistence
 // `sq-decor-persist-v1`): per-room placed decorations, EVERY room
 // (not just Agora — decorations are placeable anywhere). The state
@@ -2705,6 +2776,8 @@ io.on('connection', (socket) => {
     socket.emit('room_decorations', roomDecorations);
     socket.to(roomId).emit('player_joined', { socketId: socket.id, player: playerState });
     broadcastRoomCounts();
+    // Flagged Login Summary v1 (`sq-flagged-login-summary-v1`): one-time-per-session summary of flagged notes across all rooms the joiner can manage — fired WITHOUT awaiting, so the DB query can never delay the join.
+    sendFlaggedNotesSummary(socket, user?.email || userId).catch(() => {});
   });
 
   socket.on('get_room_decorations', async ({ roomId }) => {

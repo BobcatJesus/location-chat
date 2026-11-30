@@ -63,6 +63,8 @@ export const NOTE_MODERATION_MARKER = 'sq-notes-moderation-v1';
 export const NOTE_STRIKES_MARKER = 'sq-notes-strikes-v1';
 // sq-notes-mod-alerts-v1 — marker for the moderation-alerts landing check.
 export const NOTE_MOD_ALERTS_MARKER = 'sq-notes-mod-alerts-v1';
+// sq-flagged-login-summary-v1 — marker for the flagged-login-summary landing check.
+export const NOTE_FLAGGED_LOGIN_SUMMARY_MARKER = 'sq-flagged-login-summary-v1';
 // sq-notes-guest-block-v1 — marker for the guest-block landing check.
 export const NOTE_GUEST_BLOCK_MARKER = 'sq-notes-guest-block-v1';
 // Notes Guest Block v1 (`sq-notes-guest-block-v1`): guests cannot
@@ -377,6 +379,42 @@ export function flaggedNoticeMessage({ roomName, snippet, flagCount, hidden } = 
   }
   const count = Number(flagCount) || 1;
   return `🚩 Note reported in ${room} — “${snip}” (${count} flag${count === 1 ? '' : 's'})`;
+}
+
+/** Flagged Login Summary v1 (`sq-flagged-login-summary-v1`):
+ * order the per-room summary entries — most-flagged first, then
+ * room name ascending — so the worst room leads. Returns a new
+ * array; the input is untouched. */
+export function sortFlaggedSummaryRooms(rooms = []) {
+  const list = (Array.isArray(rooms) ? rooms : []).map((r) => ({
+    roomId: String(r?.roomId || ''),
+    roomName: String(r?.roomName || r?.roomId || ''),
+    count: Math.max(0, Number(r?.count) || 0),
+  }));
+  list.sort(
+    (a, b) => b.count - a.count || a.roomName.localeCompare(b.roomName)
+  );
+  return list;
+}
+
+/** Flagged Login Summary v1 (`sq-flagged-login-summary-v1`):
+ * the exact one-time login summary message, naming every room
+ * with flagged notes and its count. One room: "A note was
+ * reported at {room} ({n} note[s]) — open 🚩 Flagged there to
+ * review." Several rooms: "Notes reported at: {room} ({n}),
+ * {room} ({n}) — open 🚩 Flagged in that room to review."
+ * Entries with no name or a zero count are dropped; an empty
+ * list returns '' (the server sends nothing at all then). */
+export function flaggedSummaryMessage(rooms = []) {
+  const list = sortFlaggedSummaryRooms(rooms).filter(
+    (r) => r.roomName && r.count > 0
+  );
+  if (list.length === 0) return '';
+  const part = (r) => `${r.roomName} (${r.count} ${r.count === 1 ? 'note' : 'notes'})`;
+  if (list.length === 1) {
+    return `🚩 A note was reported at ${part(list[0])} — open 🚩 Flagged there to review.`;
+  }
+  return `🚩 Notes reported at: ${list.map(part).join(', ')} — open 🚩 Flagged in that room to review.`;
 }
 
 /** Validate an incoming state object (never trust the wire or the
