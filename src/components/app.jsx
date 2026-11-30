@@ -9,6 +9,12 @@ import { normalizeAvatarModel } from '../game/entities/avatarModels.js';
 import { deriveLocationPalette } from '../utils/locationPalette';
 import { signOut } from '../lib/authClient';
 import { getRoomAccessRadius, isOpenAccessRoom } from '../accessPolicy';
+import { RIVER_OAKS_CENTER, resolveEffectiveLocation } from '../village/riverOaksPreview.js';
+// River Oaks Preview v1 (`sq-river-oaks-preview-v1`): the
+// Barnes & Noble center + the effective-location helper. The
+// preview is a TEMPORARY testing arrangement (see
+// riverOaksPreview.js): while it is active, entry checks use
+// the preview center instead of the real GPS location.
 import { findHomeRooms, homeCreateState, defaultHomeName, HOME_ROOM_RADIUS, ownerKeyFromProfile } from '../village/homeStorage.js';
 // Places Sync v1 (`sq-places-sync-v1`): the player's places follow
 // them between devices — each device uploads its local home places
@@ -219,7 +225,7 @@ function AvatarStudioPage({
   );
 }
 
-function RetroLandingPage({ onEnter, onOpenShepherdPark, onOpenMdAndersonLibrary, onOpenAsgardGames, onOpenLolasDepot, onOpenAgora }) {
+function RetroLandingPage({ onEnter, onOpenShepherdPark, onOpenMdAndersonLibrary, onOpenAsgardGames, onOpenLolasDepot, onOpenAgora, onOpenRiverOaks }) {
   const referenceArtCandidates = ['/assets/landing-original.png', '/assets/landing-reference.png'];
   const [useReferenceArt, setUseReferenceArt] = useState(true);
   const [referenceArtIndex, setReferenceArtIndex] = useState(0);
@@ -537,6 +543,31 @@ function RetroLandingPage({ onEnter, onOpenShepherdPark, onOpenMdAndersonLibrary
           >
             🍷 Open Agora
           </button>
+          {/* River Oaks Preview v1 (`sq-river-oaks-preview-v1`):
+              preview the River Oaks Shopping Center map from
+              anywhere — centers the map on the Barnes & Noble
+              and loads that area's OSM pins. TEMPORARY testing
+              arrangement: while previewing, entry checks measure
+              from the preview center (see riverOaksPreview.js).
+              Teal, so it never reads as Agora's purple. */}
+          <button
+            onClick={onOpenRiverOaks}
+            style={{
+              padding: '12px 20px',
+              background: '#0f766e',
+              border: '3px solid #0f766e',
+              color: '#ccfbf1',
+              fontWeight: 900,
+              cursor: 'pointer',
+              borderRadius: 999,
+              fontSize: 11,
+              textTransform: 'uppercase',
+              letterSpacing: '0.1em',
+              boxShadow: '0 5px 0 rgba(0,0,0,0.32)',
+            }}
+          >
+            🛍️ Open River Oaks Shopping Center
+          </button>
         </div>
       </div>
     </div>
@@ -570,6 +601,14 @@ function App() {
   const [homeLandingOpen, setHomeLandingOpen] = useState(false);
   const [selectedRoom, setSelectedRoom] = useState('shepherd-park');
   const [activeScene, setActiveScene] = useState('world');
+  // River Oaks Preview v1 (`sq-river-oaks-preview-v1`): whether
+  // the map is previewing River Oaks Shopping Center from the
+  // landing page. TEMPORARY testing arrangement — while true,
+  // entry checks measure from the Barnes & Noble center instead
+  // of the real GPS location (see riverOaksPreview.js). The real
+  // `location` state is never changed. Cleared by the map's
+  // "Back to my location" button.
+  const [riverOaksPreview, setRiverOaksPreview] = useState(false);
   const [gpsToast, setGpsToast] = useState(null);
   // Onboarding v1 (`sq-onboarding-v1`): the welcome card shows once
   // ever, per browser — initialized from the flag, so a return visit
@@ -1521,6 +1560,17 @@ function App() {
   // still refuses strangers at the door (join_denied, owner-only).
   const handleEnterRoom = (roomId, poiMeta = null) => {
     const hasOpenAccess = isOpenAccessRoom(roomId);
+    // River Oaks Preview v1 (`sq-river-oaks-preview-v1`): the
+    // location the GPS gates measure from. Normally the real GPS
+    // location; while the River Oaks preview is active, the
+    // Barnes & Noble center — so a River Oaks OSM pin is
+    // enterable from home. TEMPORARY testing arrangement (see
+    // riverOaksPreview.js): clearing the preview puts the real
+    // GPS location back, and River Oaks is NOT open-access.
+    const entryLocation = resolveEffectiveLocation({
+      location,
+      previewCenter: riverOaksPreview ? RIVER_OAKS_CENTER : null,
+    });
     const canonicalRoom = allRooms.find((room) => room.id === roomId) || null;
     const mergedPoiMeta = poiMeta
       ? {
@@ -1561,12 +1611,12 @@ function App() {
     if (!hasOpenAccess && !poiMeta) {
       const target = allRooms.find(r => r.id === roomId);
       if (target && target.kind === 'gps') {
-        if (!location) {
+        if (!entryLocation) {
           setGpsToast(`Waiting for GPS lock. You must be within ${target.radiusMeters}m of ${target.name} to enter.`);
           setTimeout(() => setGpsToast(null), 3500);
           return;
         }
-        const dist = getDistanceMeters(location.latitude, location.longitude, target.lat, target.lng);
+        const dist = getDistanceMeters(entryLocation.latitude, entryLocation.longitude, target.lat, target.lng);
         if (dist > target.radiusMeters) {
           setGpsToast(`You need to be within ${target.radiusMeters}m of ${target.name} to enter. You are ${Math.round(dist)}m away.`);
           setTimeout(() => setGpsToast(null), 3500);
@@ -1577,12 +1627,12 @@ function App() {
     // GPS gating for all map locations passed through poiMeta.
     const accessRadius = getRoomAccessRadius(mergedPoiMeta || {});
     if (!hasOpenAccess && Number.isFinite(accessRadius) && accessRadius > 0 && Number.isFinite(Number(mergedPoiMeta?.lat)) && Number.isFinite(Number(mergedPoiMeta?.lng))) {
-      if (!location) {
+      if (!entryLocation) {
         setGpsToast(`Waiting for GPS lock. You must be within ${accessRadius}m of ${mergedPoiMeta.name || 'this location'} to enter.`);
         setTimeout(() => setGpsToast(null), 3500);
         return;
       }
-      const dist = getDistanceMeters(location.latitude, location.longitude, mergedPoiMeta.lat, mergedPoiMeta.lng);
+      const dist = getDistanceMeters(entryLocation.latitude, entryLocation.longitude, mergedPoiMeta.lat, mergedPoiMeta.lng);
       if (dist > accessRadius) {
         setGpsToast(`You need to be within ${accessRadius}m of ${mergedPoiMeta.name || 'this location'} to enter. You are ${Math.round(dist)}m away.`);
         setTimeout(() => setGpsToast(null), 3500);
@@ -1744,6 +1794,26 @@ function App() {
     }
   };
 
+  // River Oaks Preview v1 (`sq-river-oaks-preview-v1`): the
+  // landing page's River Oaks shortcut. It is NOT a room in
+  // allRooms, so it cannot go through openLandingRoom /
+  // openFeaturedRoomDirect (that would hit "not available yet").
+  // Instead it hides the landing, opens the map, and turns the
+  // preview on — MapView centers on the Barnes & Noble and
+  // loads that area's OSM pins. Works for guests too (the map
+  // is open to guests, same as Enter Map). TEMPORARY testing
+  // arrangement: while the preview is on, entry checks measure
+  // from the preview center (see riverOaksPreview.js).
+  const openRiverOaksPreview = () => {
+    setShowLanding(false);
+    setHomeLandingOpen(false);
+    setRiverOaksPreview(true);
+    setActiveScene('world');
+  };
+  const clearRiverOaksPreview = () => {
+    setRiverOaksPreview(false);
+  };
+
   // Onboarding v1: either welcome-card button dismisses the card
   // for good (the flag is set on dismiss AND on going to Agora).
   const dismissWelcome = () => {
@@ -1877,6 +1947,7 @@ function App() {
           onOpenAsgardGames={() => openLandingRoom('asgard-games', 'Asgard Games')}
           onOpenLolasDepot={() => openLandingRoom('lolas-depot', "Lola's Depot")}
           onOpenAgora={() => openLandingRoom('agora-houston', 'Agora')}
+          onOpenRiverOaks={openRiverOaksPreview}
         />
       )}
 
@@ -1968,15 +2039,27 @@ function App() {
                     location={location}
                     rooms={allRooms.map((r) => ({ ...r, radiusMeters: r.radiusMeters || r.radius || 100 }))}
                     onEnterRoom={handleEnterRoom}
+                    // River Oaks Preview v1 (`sq-river-oaks-preview-v1`):
+                    // the preview center (or null). MapView centers
+                    // on it and loads its OSM pins while it is set;
+                    // the GPS `location` above is unchanged.
+                    previewCenter={riverOaksPreview ? RIVER_OAKS_CENTER : null}
+                    onClearPreview={clearRiverOaksPreview}
                   />
                 </Suspense>
                 {/* Create room at current GPS location */}
-                {location && !isLocating ? (
+                {/* River Oaks Preview v1 (`sq-river-oaks-preview-v1`):
+                    hidden while previewing — the button creates a
+                    room at the real GPS location, which would be
+                    confusing while the map is showing River Oaks. */}
+                {location && !isLocating && !riverOaksPreview ? (
                   <button
                     onClick={handleCreateRoom}
                     style={{ position: 'absolute', top: 12, left: 12, zIndex: 1000, background: '#fbbf24', border: 'none', padding: '8px 14px', fontWeight: 'bold', cursor: 'pointer', fontFamily: 'Courier New', fontSize: 12, boxShadow: '2px 2px 0 #000' }}>
                     + Create room here
                   </button>
+                ) : riverOaksPreview ? (
+                  null
                 ) : (
                   <div style={{ position: 'absolute', top: 12, left: 12, zIndex: 1000, background: '#1e293b', border: '1px solid #475569', padding: '8px 14px', fontFamily: 'Courier New', fontSize: 11, color: '#64748b', boxShadow: '2px 2px 0 #000' }}>
                     📍 Waiting for GPS…

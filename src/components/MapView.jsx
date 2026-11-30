@@ -607,12 +607,29 @@ const ROOM_STYLES = {
   'campfire-circle':  { color: '#f97316', emoji: '🔥' },
 };
 
-export default function MapView({ location, rooms, onEnterRoom }) {
+export default function MapView({ location, rooms, onEnterRoom, previewCenter = null, onClearPreview = () => {} }) {
   const mapRef = useRef(null);
   const leafletRef = useRef(null);
   const playerMarkerRef = useRef(null);
   const onEnterRoomRef = useRef(onEnterRoom);
   const allPinsRef = useRef([]);
+  // River Oaks Preview v1 (`sq-river-oaks-preview-v1`): a ref
+  // mirror of the previewCenter prop, so the mount effect and
+  // the GPS effect (both with fixed dep lists) always read the
+  // current preview without restating it as a dep.
+  const previewCenterRef = useRef(previewCenter);
+  // River Oaks Preview v1 (`sq-river-oaks-preview-v1`): where
+  // pin range is measured from — the preview center while
+  // previewing, the real GPS location otherwise. The player
+  // dot and the "inside a room" check always use the real GPS
+  // location; only pin lit/dim state follows the anchor.
+  const pinAnchorRef = useRef(null);
+  useEffect(() => { previewCenterRef.current = previewCenter; });
+  useEffect(() => {
+    pinAnchorRef.current = previewCenter
+      ? { lat: previewCenter.lat, lng: previewCenter.lng }
+      : (location ? { lat: location.latitude, lng: location.longitude } : null);
+  });
   const [poiCount, setPoiCount] = useState(0);
   const [poiStatus, setPoiStatus] = useState('loading');
   const poiStatusRef = useRef('loading');
@@ -677,8 +694,12 @@ export default function MapView({ location, rooms, onEnterRoom }) {
           }, true);
       });
       // Re-evaluate all pins with current position
-      const lat2 = playerMarkerRef.current?.getLatLng()?.lat || lat;
-      const lng2 = playerMarkerRef.current?.getLatLng()?.lng || lng;
+      // River Oaks Preview v1 (`sq-river-oaks-preview-v1`): pin
+      // states follow the anchor (the load center while
+      // previewing), not the player dot at home.
+      const anchor = pinAnchorRef.current;
+      const lat2 = anchor ? anchor.lat : (playerMarkerRef.current?.getLatLng()?.lat || lat);
+      const lng2 = anchor ? anchor.lng : (playerMarkerRef.current?.getLatLng()?.lng || lng);
       updateAllPins(lat2, lng2);
       setPoiCount(filtered.length);
       updatePoiStatus(filtered.length > 0 ? 'found' : 'none');
@@ -698,7 +719,11 @@ export default function MapView({ location, rooms, onEnterRoom }) {
     const socket = io(SOCKET_SERVER_URL, { transports: ['websocket'] });
     socket.on('room_counts', (counts) => {
       roomCountsRef.current = counts;
-      const pos = playerMarkerRef.current?.getLatLng();
+      // River Oaks Preview v1 (`sq-river-oaks-preview-v1`): pin
+      // states follow the anchor (preview center while
+      // previewing), not the player dot.
+      const anchor = pinAnchorRef.current;
+      const pos = anchor || playerMarkerRef.current?.getLatLng();
       if (pos) updateAllPins(pos.lat, pos.lng);
     });
     socket.on('community_location_added', (loc) => {
@@ -729,7 +754,11 @@ export default function MapView({ location, rooms, onEnterRoom }) {
             }
           });
         }, false, loc.id);
-      const pos = playerMarkerRef.current?.getLatLng();
+      // River Oaks Preview v1 (`sq-river-oaks-preview-v1`): pin
+      // states follow the anchor (preview center while
+      // previewing), not the player dot.
+      const anchor = pinAnchorRef.current;
+      const pos = anchor || playerMarkerRef.current?.getLatLng();
       if (pos) updateAllPins(pos.lat, pos.lng);
     });
     return () => socket.disconnect();
@@ -769,7 +798,11 @@ export default function MapView({ location, rooms, onEnterRoom }) {
               });
             }, false, loc.id);
         });
-        const pos = playerMarkerRef.current?.getLatLng();
+        // River Oaks Preview v1 (`sq-river-oaks-preview-v1`): pin
+        // states follow the anchor (preview center while
+        // previewing), not the player dot.
+        const anchor = pinAnchorRef.current;
+        const pos = anchor || playerMarkerRef.current?.getLatLng();
         if (pos) updateAllPins(pos.lat, pos.lng);
       }).catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -817,7 +850,14 @@ export default function MapView({ location, rooms, onEnterRoom }) {
   };
 
   const addPin = (layer, lat, lng, name, emoji, color, radiusMeters, onTap, isOSM = false, roomId = null) => {
-    const dist = location ? getDistanceMeters(location.latitude, location.longitude, lat, lng) : Infinity;
+    // River Oaks Preview v1 (`sq-river-oaks-preview-v1`): pin
+    // range is measured from the pin anchor (preview center
+    // while previewing, real GPS otherwise), so River Oaks pins
+    // show lit while previewing even though the player is home.
+    const anchor = pinAnchorRef.current;
+    const dist = anchor
+      ? getDistanceMeters(anchor.lat, anchor.lng, lat, lng)
+      : (location ? getDistanceMeters(location.latitude, location.longitude, lat, lng) : Infinity);
     const inRange = dist <= radiusMeters;
     const count = roomCountsRef.current[roomId] || 0;
 
@@ -859,8 +899,16 @@ export default function MapView({ location, rooms, onEnterRoom }) {
   useEffect(() => {
     if (leafletRef.current) return;
 
-    const lat = location?.latitude || 29.8368;
-    const lng = location?.longitude || -95.4201;
+    // River Oaks Preview v1 (`sq-river-oaks-preview-v1`): when
+    // the map mounts with a preview already set (e.g. remount
+    // after leaving a River Oaks room), center on the preview
+    // and load its POIs. The player dot always starts at the
+    // real GPS location — the preview never moves the player.
+    const preview = previewCenterRef.current;
+    const lat = preview ? preview.lat : (location?.latitude || 29.8368);
+    const lng = preview ? preview.lng : (location?.longitude || -95.4201);
+    const playerLat = location?.latitude || 29.8368;
+    const playerLng = location?.longitude || -95.4201;
 
     const map = L.map(mapRef.current, { center: [lat, lng], zoom: 17, zoomControl: false, clickTolerance: 5 });
     leafletRef.current = map;
@@ -875,7 +923,7 @@ export default function MapView({ location, rooms, onEnterRoom }) {
       html: `<div style="width:16px;height:16px;border-radius:50%;background:#e85d5d;border:3px solid #fff;box-shadow:0 0 0 3px rgba(232,93,93,0.4)"></div>`,
       iconSize: [16, 16], iconAnchor: [8, 8],
     });
-    playerMarkerRef.current = L.marker([lat, lng], { icon: playerIcon }).addTo(map);
+    playerMarkerRef.current = L.marker([playerLat, playerLng], { icon: playerIcon }).addTo(map);
 
     // Manual rooms
     rooms.forEach(room => {
@@ -933,14 +981,27 @@ export default function MapView({ location, rooms, onEnterRoom }) {
     if (!leafletRef.current || !location) return;
     const { latitude: lat, longitude: lng } = location;
     playerMarkerRef.current?.setLatLng([lat, lng]);
-    leafletRef.current.setView([lat, lng], leafletRef.current.getZoom(), { animate: true, duration: 1 });
-    updateAllPins(lat, lng);
+    // River Oaks Preview v1 (`sq-river-oaks-preview-v1`): pin
+    // states follow the anchor (preview center while
+    // previewing), so River Oaks pins stay lit while the player
+    // dot stays home. The "inside a room" check below still
+    // uses the real GPS location.
+    const anchor = pinAnchorRef.current;
+    updateAllPins(anchor ? anchor.lat : lat, anchor ? anchor.lng : lng);
 
     // Check if inside any named room
     const inside = allPinsRef.current.find(pin =>
       !pin.isOSM && getDistanceMeters(lat, lng, pin.lat, pin.lng) <= pin.radiusMeters
     );
     setNearbyRoom(inside?.name || null);
+
+    // River Oaks Preview v1 (`sq-river-oaks-preview-v1`): while
+    // previewing, the map stays on River Oaks — a GPS move must
+    // NOT re-center the map or reload the home POIs. The
+    // preview effect below owns the center until the preview
+    // is cleared.
+    if (previewCenterRef.current) return;
+    leafletRef.current.setView([lat, lng], leafletRef.current.getZoom(), { animate: true, duration: 1 });
 
     // Re-fetch if moved >300m, or if initial mount used fallback coords (no real GPS yet)
     if (lastFetchPosRef.current && poiLoadedRef.current) {
@@ -950,6 +1011,35 @@ export default function MapView({ location, rooms, onEnterRoom }) {
       loadPOIs(lat, lng);
     }
   }, [location?.latitude, location?.longitude]);
+
+  // River Oaks Preview v1 (`sq-river-oaks-preview-v1`): apply a
+  // preview change while the map is already mounted (the landing
+  // page is an overlay — the map is mounted underneath it, so
+  // tapping the River Oaks shortcut does not remount MapView).
+  // Setting a preview centers the map on it and loads its OSM
+  // pins (the cap/filter applies, same as a real visit).
+  // Clearing it re-centers on the real GPS location and reloads
+  // the home POIs. The first run is skipped: the mount effect
+  // already applied whatever preview was set at mount time.
+  const prevPreviewRef = useRef(previewCenter);
+  const previewEffectRanRef = useRef(false);
+  useEffect(() => {
+    if (!previewEffectRanRef.current) {
+      previewEffectRanRef.current = true;
+      prevPreviewRef.current = previewCenter;
+      return;
+    }
+    if (!leafletRef.current) return;
+    const wasPreview = Boolean(prevPreviewRef.current);
+    prevPreviewRef.current = previewCenter;
+    if (previewCenter) {
+      leafletRef.current.setView([previewCenter.lat, previewCenter.lng], leafletRef.current.getZoom(), { animate: true, duration: 1 });
+      loadPOIs(previewCenter.lat, previewCenter.lng);
+    } else if (wasPreview && location) {
+      leafletRef.current.setView([location.latitude, location.longitude], leafletRef.current.getZoom(), { animate: true, duration: 1 });
+      loadPOIs(location.latitude, location.longitude);
+    }
+  }, [previewCenter]);
 
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
@@ -970,9 +1060,25 @@ export default function MapView({ location, rooms, onEnterRoom }) {
       )}
       <div ref={mapRef} style={{ width: '100%', height: '100%' }} />
 
+      {/* River Oaks Preview v1 (`sq-river-oaks-preview-v1`):
+          the preview banner — always visible while previewing,
+          so the map is never mistaken for the real location. The
+          button clears the preview, re-centers on the real GPS
+          location, and reloads the home POIs. TEMPORARY testing
+          arrangement: while this banner shows, entry checks
+          measure from the preview center (see riverOaksPreview.js). */}
+      {previewCenter && (
+        <div style={{ position: 'absolute', top: 12, left: '50%', transform: 'translateX(-50%)', zIndex: 1001, background: '#fef3c7', color: '#2b2b33', fontFamily: 'Courier New', fontSize: 12, fontWeight: 'bold', padding: '8px 12px', borderRadius: 6, border: '2px solid #2b2b33', boxShadow: '2px 2px 0 #2b2b33', display: 'flex', gap: 10, alignItems: 'center', maxWidth: 'calc(100% - 24px)' }}>
+          <span>👀 Previewing {previewCenter.name || 'River Oaks'} — GPS is off for these shops</span>
+          <button onClick={onClearPreview} style={{ background: '#0f766e', border: '2px solid #2b2b33', color: '#ccfbf1', padding: '4px 10px', cursor: 'pointer', fontFamily: 'Courier New', fontSize: 11, fontWeight: 'bold', borderRadius: 4, whiteSpace: 'nowrap' }}>
+            ← Back to my location
+          </button>
+        </div>
+      )}
+
       {/* "You're here" banner when inside a named room's radius */}
       {nearbyRoom && (
-        <div style={{ position: 'absolute', top: 12, left: '50%', transform: 'translateX(-50%)', zIndex: 1000, background: '#faf0d7', color: '#2b2b33', fontFamily: 'Courier New', fontSize: 13, fontWeight: 'bold', padding: '6px 16px', borderRadius: 6, border: '2px solid #2b2b33', boxShadow: '2px 2px 0 #2b2b33', whiteSpace: 'nowrap' }}>
+        <div style={{ position: 'absolute', top: previewCenter ? 56 : 12, left: '50%', transform: 'translateX(-50%)', zIndex: 1000, background: '#faf0d7', color: '#2b2b33', fontFamily: 'Courier New', fontSize: 13, fontWeight: 'bold', padding: '6px 16px', borderRadius: 6, border: '2px solid #2b2b33', boxShadow: '2px 2px 0 #2b2b33', whiteSpace: 'nowrap' }}>
           📍 You're at {nearbyRoom} — tap the pin to enter
         </div>
       )}
@@ -991,7 +1097,10 @@ export default function MapView({ location, rooms, onEnterRoom }) {
               {poiStatus === 'error' ? 'Load failed' : 'None found nearby'}
             </div>
             <button onClick={() => {
-              const pos = playerMarkerRef.current?.getLatLng();
+              // River Oaks Preview v1 (`sq-river-oaks-preview-v1`):
+              // retry reloads the preview area while previewing.
+              const anchor = pinAnchorRef.current;
+              const pos = anchor || playerMarkerRef.current?.getLatLng();
               if (pos) loadPOIs(pos.lat, pos.lng);
             }} style={{ background: '#faf0d7', border: '2px solid #2b2b33', color: '#2b2b33', padding: '3px 8px', cursor: 'pointer', fontFamily: 'Courier New', fontSize: 10, borderRadius: 4, boxShadow: '1px 1px 0 #2b2b33' }}>
               ↺ Retry
