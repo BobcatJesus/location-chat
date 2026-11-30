@@ -38,12 +38,15 @@ export const OSM_POI_CAP = 5;
 // place becomes a room; remove one and it stops. Everything not
 // listed here is dropped — all office types, bank, atm, pharmacy,
 // clinic, doctors, dentist, veterinary, post_office, fuel, school,
-// and the retail/errand shops (clothes, books, music, art,
+// and the retail/errand shops (clothes, music, art,
 // hairdresser, beauty, car_parts, hardware, florist, gift, shoes,
 // jewelry, mobile_phone, electronics, laundry, dry_cleaning,
 // bicycle, pet, optician, variety_store, mall, department_store,
 // convenience, butcher, seafood, wine, coffee, ticket, and the
 // rest). Those are errands and commerce, not gathering places.
+// Bookshops as gathering places v1 (`sq-bookshops-gathering-v1`):
+// shop=books is the one exception — it is kept (see the set
+// below), so bookshops show up as pins everywhere.
 // Note: natural=peak is deliberately NOT in this set (the spec's
 // keep list is beach, waterfall, water, spring), and tourism
 // artwork/information are not kept either. amenity=deli is kept
@@ -94,12 +97,20 @@ export const GATHERING_POI_TYPES = new Set([
   'leisure:stadium',
   'leisure:golf_course',
   'leisure:skate_park',
+// Bookshops as gathering places v1 (`sq-bookshops-gathering-v1`):
+// the user is building River Oaks Shopping Center as a template
+// location and wants bookshops to be enterable rooms. Barnes &
+// Noble sits at the preview center but never showed as a pin
+// because shop=books was in the dropped retail list. It is now
+// kept, alongside supermarket/deli/bakery — the only retail type
+// added; clothes, music, art, and the rest stay dropped.
   // Practical (a few, where people linger)
   'amenity:marketplace',
   'amenity:deli',
   'shop:supermarket',
   'shop:deli',
   'shop:bakery',
+  'shop:books',
 ]);
 
 // OSM Cap + Filter v1 (`sq-osm-cap-filter-v1`): is this POI a

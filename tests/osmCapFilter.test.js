@@ -68,6 +68,10 @@ describe('isGatheringPoi: every gathering group is kept', () => {
       { shop: 'bakery' },
       { shop: 'deli' },
       { amenity: 'deli' },
+      // Bookshops as gathering places v1 (`sq-bookshops-gathering-v1`):
+      // shop=books moved here from the dropped list — bookshops
+      // are gathering places now (Barnes & Noble at River Oaks).
+      { shop: 'books' },
     ];
     for (const tags of kept) {
       expect(isGatheringPoi({ tags })).toBe(true);
@@ -110,7 +114,9 @@ describe('isGatheringPoi: errands, offices, and commerce are dropped', () => {
   it('drops retail and errand shops', () => {
     const dropped = [
       { shop: 'clothes' },
-      { shop: 'books' },
+      // Bookshops as gathering places v1 (`sq-bookshops-gathering-v1`):
+      // { shop: 'books' } was here — it is now KEPT (see the kept
+      // list above), so it no longer belongs in the dropped list.
       { shop: 'music' },
       { shop: 'art' },
       { shop: 'hairdresser' },
