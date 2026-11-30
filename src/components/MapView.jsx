@@ -3,6 +3,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { io } from 'socket.io-client';
 import { getDistanceMeters } from '../geo';
+import { filterAndCapPois } from '../village/osmPoiFilter.js';
 
 const SOCKET_SERVER_URL = import.meta.env.VITE_BACKEND_URL ||
   (import.meta.env.PROD ? 'https://location-chat-production.up.railway.app' : 'http://localhost:4000');
@@ -531,7 +532,7 @@ async function fetchNearbyPOIs(lat, lng, radiusMeters = 800) {
   const res = await fetch(`${SOCKET_SERVER_URL}/api/nearby-places?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}&radius=${encodeURIComponent(radiusMeters)}`);
   if (!res.ok) throw new Error(`Nearby places request failed (${res.status})`);
   const elements = await res.json();
-  return (Array.isArray(elements) ? elements : []).map((el) => {
+  const pois = (Array.isArray(elements) ? elements : []).map((el) => {
     const coords = deriveElementCoords(el);
     const typeInfo = getPoiTypeInfo(el.tags || {});
     return {
@@ -547,6 +548,12 @@ async function fetchNearbyPOIs(lat, lng, radiusMeters = 800) {
       tags: el.tags || {},
     };
   }).filter((poi) => Number.isFinite(poi.lat) && Number.isFinite(poi.lng));
+  // OSM Cap + Filter v1 (`sq-osm-cap-filter-v1`): keep only
+  // gathering places, nearest first, capped at ten. The server
+  // still returns everything it returns and the radius is
+  // unchanged — the narrowing is client-side only, here. The
+  // manual-room dedupe in loadPOIs still runs after this.
+  return filterAndCapPois(pois, lat, lng);
 }
 
 // Fetch the building polygon footprint nearest to a given point
