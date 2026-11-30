@@ -615,8 +615,8 @@ function App() {
   const [placesVersion, setPlacesVersion] = useState(0);
   const lastPlacesSigRef = useRef('');
   const [showLanding, setShowLanding] = useState(true);
-  // Home Link v1 (`sq-home-link-v1`): set only by the map's "⌂ Home"
-  // link. The landing gate (below) is `showLanding && (!isLoggedIn
+  // Home Link v1 (`sq-home-link-v1`): set only by a "Return home"
+  // button (map or room). The landing gate (below) is `showLanding && (!isLoggedIn
   // || homeLandingOpen)` — without this flag, gating on showLanding
   // alone would show the landing to every returning signed-in player
   // on load, because showLanding starts true and the saved session is
@@ -2126,13 +2126,16 @@ function App() {
                     📍 Waiting for GPS…
                   </div>
                 )}
-                {/* Home Link v1 (`sq-home-link-v1`): "⌂ Home" on the MAP
-                    only — rooms already have "Return to map", so the
-                    link never appears inside a room. Same amber style
-                    as "+ Create room here", top-right so the two never
-                    collide (the map's centred title chip sits between
-                    them). Shows the RetroLandingPage again: sets the
-                    flag AND showLanding — the gate needs both for a
+                {/* Return Home v1 (`sq-return-home-v1`): "← Return home"
+                    on the MAP — the old Home button, same spot, same
+                    amber style, clearer label. Rooms have the same
+                    "← Return home" button now (it replaced the old
+                    return-to-map button), so both map and room go to
+                    the landing page. Same amber style as "+ Create room
+                    here", top-right so the two never collide (the
+                    map's centred title chip sits between them).
+                    Shows the RetroLandingPage again: sets the flag
+                    AND showLanding — the gate needs both for a
                     signed-in player. The landing's Enter button takes
                     you straight back to this map. */}
                 <button
@@ -2141,7 +2144,7 @@ function App() {
                   title="Back to the landing page"
                   onClick={() => { setHomeLandingOpen(true); setShowLanding(true); }}
                   style={{ position: 'absolute', top: 12, right: 12, zIndex: 1000, background: '#fbbf24', border: 'none', padding: '8px 14px', fontWeight: 'bold', cursor: 'pointer', fontFamily: 'Courier New', fontSize: 12, boxShadow: '2px 2px 0 #000' }}>
-                  ⌂ Home
+                  ← Return home
                 </button>
                 {/* Onboarding v1 (`sq-onboarding-v1`): the welcome card.
                     First visit only (per browser — guests included):
@@ -2172,10 +2175,10 @@ function App() {
                   {/* Create Event top bar (`sq-create-event-topbar-v1`):
                       "+ Create event" used to live here as an overlay
                       (top:12, left:12, zIndex 1001) and covered
-                      "Return to map" in the room's top bar. It is in
+                      "Return home" in the room's top bar. It is in
                       the top bar now — VillageCanvas renders it from
                       the onCreateEvent prop below. */}
-                  <VillageCanvas room={osmRoom ? { ...osmRoom, id: osmRoom.id } : activeRoom} venueEvents={venueEvents} canManageVenue={venuePermissions.canManage} isModerator={venuePermissions.isModerator} profile={profile} location={location} onLeave={() => { setActiveScene('world'); setOsmRoom(null); }} onEnterRoom={(roomId, displayName) => openFeaturedRoomDirect(roomId, displayName)} onCreateEvent={openCreateEvent} />
+                  <VillageCanvas room={osmRoom ? { ...osmRoom, id: osmRoom.id } : activeRoom} venueEvents={venueEvents} canManageVenue={venuePermissions.canManage} isModerator={venuePermissions.isModerator} profile={profile} location={location} onLeave={() => { setActiveScene('world'); setOsmRoom(null); }} onReturnHome={() => { setHomeLandingOpen(true); setShowLanding(true); setActiveScene('world'); setOsmRoom(null); }} onEnterRoom={(roomId, displayName) => openFeaturedRoomDirect(roomId, displayName)} onCreateEvent={openCreateEvent} />
                 </Suspense>
                 {(activeRoom?.kind === 'user-created' || activeRoom?.kind === 'community') && (activeRoom.ownerId === (profile?.profile?.email || profile?.mode || 'guest') || activeRoom.ownerId === (profile?.profile?.characterName || '')) && (
                   <button

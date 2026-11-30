@@ -253,7 +253,7 @@ function createDecahedronRoomFootprint(room = {}) {
   return points;
 }
 
-export default function VillageCanvas({ room, profile, onLeave, location, venueEvents: providedVenueEvents = [], canManageVenue = false, isModerator = false, onEnterRoom, onCreateEvent }) {
+export default function VillageCanvas({ room, profile, onLeave, onReturnHome, location, venueEvents: providedVenueEvents = [], canManageVenue = false, isModerator = false, onEnterRoom, onCreateEvent }) {
   const BASE_WIDTH = 1600;
   const BASE_HEIGHT = 900;
   const containerRef = useRef(null);
@@ -916,10 +916,15 @@ export default function VillageCanvas({ room, profile, onLeave, location, venueE
 
   const topBarButtons = (
     <>
-      {/* Leave rename v1 (sq-leave-rename-v1): the button says what it
-          does now — "Return to map". Same onLeave, same spot, same style. */}
+      {/* Return Home v1 (`sq-return-home-v1`): the button says what it
+          does now — "← Return home" to the landing page. It replaced
+          the old return-to-map button (landing page only — there is no
+          way back to the map from a room; the landing's Enter button
+          takes you back to the map). Same spot, same style. It calls the new
+          onReturnHome prop; onLeave stays for the scene's join_denied
+          bounce-back to the map (VillageScene.js). */}
       <button
-        onClick={() => { setShowMenu(false); onLeave(); }}
+        onClick={() => { setShowMenu(false); onReturnHome?.(); }}
         style={{
           background: 'rgba(0,0,0,0.55)', color: '#fff', border: 'none',
           borderRadius: 8,
@@ -932,11 +937,11 @@ export default function VillageCanvas({ room, profile, onLeave, location, venueE
           whiteSpace: 'nowrap',
         }}
       >
-        ← Return to map
+        ← Return home
       </button>
       {/* Create Event top bar (`sq-create-event-topbar-v1`): "+ Create
           event" used to float over this bar from app.jsx (top:12,
-          left:12, zIndex 1001), covering "Return to map" on every
+          left:12, zIndex 1001), covering "Return home" on every
           screen where the player can manage the venue. It lives in
           the bar now, so it wraps with the other buttons on mobile
           instead of covering one. */}

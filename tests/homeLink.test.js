@@ -1,9 +1,11 @@
 // homeLink.test.js — Home Link v1 (`sq-home-link-v1`).
+// Return Home v1 (`sq-return-home-v1`): the button is now
+// "← Return home" (map and room); the flag and gate are unchanged.
 // Pure-module tests for the landing-page gate and the landing room
 // shortcut action: the landing used to render only when logged out,
 // so a signed-in player could never get back to it from the map.
 // The gate is now `showLanding && (!isLoggedIn || homeLandingOpen)`
-// — the flag is set only by the map's "⌂ Home" link.
+// — the flag is set only by a "Return home" button (map or room).
 
 import { describe, it, expect } from 'vitest';
 import {
@@ -34,7 +36,7 @@ describe('shouldShowLanding', () => {
     expect(shouldShowLanding({ isLoggedIn: true, showLanding: true, homeLandingOpen: false })).toBe(false);
   });
 
-  it('shows the landing to a signed-in player who tapped Home on the map', () => {
+  it('shows the landing to a signed-in player who tapped Return home', () => {
     expect(shouldShowLanding({ isLoggedIn: true, showLanding: true, homeLandingOpen: true })).toBe(true);
   });
 
