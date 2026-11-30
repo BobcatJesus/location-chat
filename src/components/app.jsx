@@ -9,7 +9,7 @@ import { normalizeAvatarModel } from '../game/entities/avatarModels.js';
 import { deriveLocationPalette } from '../utils/locationPalette';
 import { signOut } from '../lib/authClient';
 import { getRoomAccessRadius, isOpenAccessRoom } from '../accessPolicy';
-import { RIVER_OAKS_CENTER, resolveEffectiveLocation } from '../village/riverOaksPreview.js';
+import { RIVER_OAKS_CENTER, BARNES_AND_NOBLE_ROOM_ID, BARNES_AND_NOBLE_POI, resolveEffectiveLocation } from '../village/riverOaksPreview.js';
 // River Oaks Preview v1 (`sq-river-oaks-preview-v1`): the
 // Barnes & Noble center + the effective-location helper. The
 // preview is a TEMPORARY testing arrangement (see
@@ -225,7 +225,7 @@ function AvatarStudioPage({
   );
 }
 
-function RetroLandingPage({ onEnter, onOpenShepherdPark, onOpenMdAndersonLibrary, onOpenAsgardGames, onOpenLolasDepot, onOpenAgora, onOpenRiverOaks }) {
+function RetroLandingPage({ onEnter, onOpenShepherdPark, onOpenMdAndersonLibrary, onOpenAsgardGames, onOpenLolasDepot, onOpenAgora, onOpenRiverOaks, onOpenBarnesAndNoble }) {
   const referenceArtCandidates = ['/assets/landing-original.png', '/assets/landing-reference.png'];
   const [useReferenceArt, setUseReferenceArt] = useState(true);
   const [referenceArtIndex, setReferenceArtIndex] = useState(0);
@@ -567,6 +567,30 @@ function RetroLandingPage({ onEnter, onOpenShepherdPark, onOpenMdAndersonLibrary
             }}
           >
             🛍️ Open River Oaks Shopping Center
+          </button>
+          {/* Barnes & Noble Landing v1 (`sq-barnes-noble-landing-v1`):
+              enter the Barnes & Noble bookshop directly — one tap
+              from the landing page, straight into the room, no map
+              stop. (The River Oaks button above only opens the map.)
+              Warm bookstore amber, so it reads as neither Agora's
+              purple nor River Oaks' teal. */}
+          <button
+            onClick={onOpenBarnesAndNoble}
+            style={{
+              padding: '12px 20px',
+              background: '#b45309',
+              border: '3px solid #b45309',
+              color: '#fef3c7',
+              fontWeight: 900,
+              cursor: 'pointer',
+              borderRadius: 999,
+              fontSize: 11,
+              textTransform: 'uppercase',
+              letterSpacing: '0.1em',
+              boxShadow: '0 5px 0 rgba(0,0,0,0.32)',
+            }}
+          >
+            📚 Barnes & Noble
           </button>
         </div>
       </div>
@@ -1558,7 +1582,7 @@ function App() {
   // any other place), via its pin, its room-list card, or a
   // ?openRoom link. handleEnterRoom enforces the gate; the server
   // still refuses strangers at the door (join_denied, owner-only).
-  const handleEnterRoom = (roomId, poiMeta = null) => {
+  const handleEnterRoom = (roomId, poiMeta = null, options = {}) => {
     const hasOpenAccess = isOpenAccessRoom(roomId);
     // River Oaks Preview v1 (`sq-river-oaks-preview-v1`): the
     // location the GPS gates measure from. Normally the real GPS
@@ -1567,7 +1591,16 @@ function App() {
     // enterable from home. TEMPORARY testing arrangement (see
     // riverOaksPreview.js): clearing the preview puts the real
     // GPS location back, and River Oaks is NOT open-access.
-    const entryLocation = resolveEffectiveLocation({
+    // Barnes & Noble Landing v1 (`sq-barnes-noble-landing-v1`):
+    // an entryLocationOverride lets the landing page's direct
+    // Barnes & Noble entry measure the gate from the preview
+    // center in the SAME tick it turns the preview on — React
+    // state is async, so setRiverOaksPreview(true) has not
+    // committed yet when handleEnterRoom runs, and without the
+    // override the gate would measure from the real GPS location
+    // (home, ~4km away) and refuse. No caller passes it except
+    // openBarnesAndNoble; every other call path is untouched.
+    const entryLocation = options.entryLocationOverride || resolveEffectiveLocation({
       location,
       previewCenter: riverOaksPreview ? RIVER_OAKS_CENTER : null,
     });
@@ -1814,6 +1847,33 @@ function App() {
     setRiverOaksPreview(false);
   };
 
+  // Barnes & Noble Landing v1 (`sq-barnes-noble-landing-v1`):
+  // the landing page's Barnes & Noble shortcut. It is NOT a
+  // room in allRooms (it is an OSM place), so it cannot go
+  // through openLandingRoom / openFeaturedRoomDirect (that
+  // would hit "not available yet"). Instead it enters the
+  // bookshop DIRECTLY — one tap, straight into the room, no
+  // map stop: it hides the landing, turns the River Oaks
+  // preview on (so the map stays in preview mode when the
+  // player leaves the room, and the GPS gate stays lifted),
+  // and calls the same handleEnterRoom path a pin tap uses,
+  // with the POI constructed from the known OSM id and coords
+  // (see riverOaksPreview.js) and an entryLocationOverride so
+  // the gate measures from the preview center in this same
+  // tick (the preview state has not committed yet). The room
+  // id is the pin's id ('osm-2180297848'), so a button entry
+  // and a pin entry land in the same room. Works for guests
+  // too — there is no login gate here, same as the River Oaks
+  // preview button.
+  const openBarnesAndNoble = () => {
+    setShowLanding(false);
+    setHomeLandingOpen(false);
+    setRiverOaksPreview(true);
+    handleEnterRoom(BARNES_AND_NOBLE_ROOM_ID, BARNES_AND_NOBLE_POI, {
+      entryLocationOverride: { latitude: RIVER_OAKS_CENTER.lat, longitude: RIVER_OAKS_CENTER.lng },
+    });
+  };
+
   // Onboarding v1: either welcome-card button dismisses the card
   // for good (the flag is set on dismiss AND on going to Agora).
   const dismissWelcome = () => {
@@ -1948,6 +2008,7 @@ function App() {
           onOpenLolasDepot={() => openLandingRoom('lolas-depot', "Lola's Depot")}
           onOpenAgora={() => openLandingRoom('agora-houston', 'Agora')}
           onOpenRiverOaks={openRiverOaksPreview}
+          onOpenBarnesAndNoble={openBarnesAndNoble}
         />
       )}
 

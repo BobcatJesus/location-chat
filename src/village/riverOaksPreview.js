@@ -41,6 +41,39 @@ export const RIVER_OAKS_CENTER = Object.freeze({
 
 export const RIVER_OAKS_PREVIEW_LABEL = 'River Oaks Shopping Center';
 
+// Barnes & Noble Landing v1 (`sq-barnes-noble-landing-v1`): the
+// Barnes & Noble at River Oaks Shopping Center, 2030 W. Gray St,
+// Houston, TX 77019 — the ONE element the live /api/nearby-places
+// endpoint returns for it (fetched 2026-11-30, radius 1000m):
+// node 2180297848, shop=books, name 'Barnes & Noble'. There is
+// no second element (no way or relation with that name), so
+// there is no ambiguity about which one the pin is.
+//
+// The room id MUST match the pin's id ('osm-' + the OSM id, the
+// same construction fetchNearbyPOIs uses in MapView.jsx) or a
+// player entering via the landing button and a player entering
+// via the pin land in two different rooms. The coordinates are
+// the node's exact coords — a few metres from RIVER_OAKS_CENTER
+// (the store-locator address coords), which is the preview
+// center, not the shop itself.
+export const BARNES_AND_NOBLE_OSM_ID = 2180297848;
+export const BARNES_AND_NOBLE_ROOM_ID = `osm-${BARNES_AND_NOBLE_OSM_ID}`;
+export const BARNES_AND_NOBLE_POI = Object.freeze({
+  id: BARNES_AND_NOBLE_ROOM_ID,
+  name: 'Barnes & Noble',
+  lat: 29.7533356,
+  lng: -95.4098522,
+  // Must match POI_RADIUS in MapView.jsx (200m since the
+  // cap-5/radius-200 kit): the same radius the pin carries, so
+  // the entry gate treats a button entry exactly like a pin tap.
+  radiusMeters: 200,
+  kind: 'osm',
+  amenity: 'books',
+  emoji: '📚',
+  color: '#6366f1',
+  tags: Object.freeze({ shop: 'books', name: 'Barnes & Noble' }),
+});
+
 // River Oaks Preview v1 (`sq-river-oaks-preview-v1`): is a
 // preview active? The center must have finite coords; anything
 // else (null, undefined, an empty object) means "no preview".
