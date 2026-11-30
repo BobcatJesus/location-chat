@@ -5139,9 +5139,11 @@ app.get('/api/library/recommendation', async (req, res) => {
 
 async function fetchOverpassJson(query, options = {}) {
   const timeoutMs = Math.max(3000, Number(options?.timeoutMs) || 5000);
+  // sq-overpass-timeout-v1: mail.ru is the only mirror answering right now
+  // (kumi times out, overpass-api.de 502s), so try it first.
   const endpoints = [
-    'https://overpass.kumi.systems/api/interpreter',
     'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+    'https://overpass.kumi.systems/api/interpreter',
     'https://overpass-api.de/api/interpreter',
   ];
 
@@ -5369,7 +5371,8 @@ app.get('/api/nearby-places', async (req, res) => {
   ].join('');
 
   try {
-    const data = await fetchOverpassJson(query);
+    // sq-overpass-timeout-v1: 20s so the ~10s mail.ru answer is not cut off at the 5s default.
+    const data = await fetchOverpassJson(query, { timeoutMs: 20000 });
     let elements = Array.isArray(data?.elements) ? data.elements : [];
     if (!elements.length) {
       const broadData = await fetchOverpassJson(broadNamedBusinessQuery, { timeoutMs: 9000 });
@@ -5412,7 +5415,8 @@ app.get('/api/building-footprint', async (req, res) => {
   const query = `[out:json][timeout:8];way["building"](around:${radius},${lat},${lng});out geom;`;
 
   try {
-    const data = await fetchOverpassJson(query);
+    // sq-overpass-timeout-v1: 15s so a slow mirror does not cut the footprint lookup off at the 5s default.
+    const data = await fetchOverpassJson(query, { timeoutMs: 15000 });
     const ways = (data?.elements || []).filter((element) => Array.isArray(element.geometry) && element.geometry.length > 3);
     if (!ways.length) return res.json(null);
 
