@@ -1250,6 +1250,10 @@ export default function VillageCanvas({ room, profile, onLeave, onReturnHome, lo
         <NoticeBoardPanel
           getState={() => gameRef.current?.scene?.getScene('VillageScene')?.noticeBoardSystem?.getState?.()}
           onRemove={(flyerId) => gameRef.current?.scene?.getScene('VillageScene')?.noticeBoardSystem?.removeFlyer?.(flyerId) || { ok: false, reason: 'error' }}
+          // Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`):
+          // report a flyer from the board — one flag per player,
+          // never your own flyer. Guests can report flyers too.
+          onReport={(flyerId) => gameRef.current?.scene?.getScene('VillageScene')?.noticeBoardSystem?.reportFlyer?.(flyerId) || { ok: false, reason: 'error' }}
           isModerator={isModerator}
           onClose={() => setOpenNoticeBoard(false)}
         />
@@ -1294,7 +1298,16 @@ export default function VillageCanvas({ room, profile, onLeave, onReturnHome, lo
           on a note in a room he is not standing in. The read
           popup (NotePanel above) still calls deleteNote /
           strikeNote with no roomId — same-room behavior there is
-          unchanged. */}
+          unchanged.
+          Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`):
+          the same panel gains a Flyers tab (default Notes) —
+          the same review for flagged flyers, same scope toggle,
+          same actions, same SHARED strikes. The flyer props
+          mirror the notes ones: getFlyerState /
+          onRefreshFlyers / onRestoreFlyer / onDeleteFlyer /
+          onStrikeFlyer take the FLYER's roomId, so a moderator
+          can act on a flyer in a room he is not standing in.
+          Flyers have no x,y, so there is no onLocate for them. */}
       {openFlaggedNotes && (
         <FlaggedNotesPanel
           getState={() => gameRef.current?.scene?.getScene('VillageScene')?.noteSystem?.getFlaggedState?.()}
@@ -1307,6 +1320,11 @@ export default function VillageCanvas({ room, profile, onLeave, onReturnHome, lo
           roomName={normalizedRoom?.name || roomId}
           roomId={roomId}
           onClose={() => setOpenFlaggedNotes(false)}
+          getFlyerState={() => gameRef.current?.scene?.getScene('VillageScene')?.noticeBoardSystem?.getFlaggedFlyersState?.()}
+          onRefreshFlyers={(scope) => gameRef.current?.scene?.getScene('VillageScene')?.noticeBoardSystem?.requestFlaggedFlyers?.(scope) || { ok: false, reason: 'error' }}
+          onRestoreFlyer={(flyerId, flyerRoomId) => gameRef.current?.scene?.getScene('VillageScene')?.noticeBoardSystem?.restoreFlaggedFlyer?.(flyerId, flyerRoomId) || { ok: false, reason: 'error' }}
+          onDeleteFlyer={(flyerId, flyerRoomId) => gameRef.current?.scene?.getScene('VillageScene')?.noticeBoardSystem?.removeFlyer?.(flyerId, flyerRoomId) || { ok: false, reason: 'error' }}
+          onStrikeFlyer={(flyerId, flyerRoomId) => gameRef.current?.scene?.getScene('VillageScene')?.noticeBoardSystem?.strikeFlyer?.(flyerId, flyerRoomId) || { ok: false, reason: 'error' }}
         />
       )}
       {/* Mailbox v1 (`sq-mailbox-v1`): your packages at your nearest

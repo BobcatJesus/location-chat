@@ -176,7 +176,10 @@ describe('NoteSystem: muted drop', () => {
     const res = notes.dropNote('hello there');
     expect(res).toEqual({ ok: false, reason: 'muted' });
     expect(emits).toEqual([]);
-    expect(notices.join(' ')).toMatch(/can't leave notes right now/);
+    // Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`): the
+    // shared mute refusal names BOTH notes and flyers.
+    expect(notices.join(' ')).toMatch(/can't leave notes or pin flyers right now/);
+    expect(notices.join(' ')).toMatch(/pin flyers/);
     expect(notices.join(' ')).toMatch(/3 days/);
     expect(notePaperCount()).toBe(3);
   });
@@ -195,13 +198,15 @@ describe('NoteSystem: muted drop', () => {
     expect(emits[0][0]).toBe('note_drop');
     const pendingId = dropped.id;
     // The server refuses as muted (the mute landed after the
-    // client checked, or the client state was stale).
+    // client checked, or the client state was stale). The message
+    // is the server's exact words — the shared wording, naming
+    // both notes and flyers (`sq-flyer-report-strike-v1`).
     notes.onDropResult({
       id: pendingId, ok: false, reason: 'muted',
-      message: "📝 You can't leave notes right now — your notes were removed for breaking the rules. Try again in ~2 days.",
+      message: "📝 You can't leave notes or pin flyers right now — something you posted was removed for breaking the rules. Try again in ~2 days.",
       mutedUntil: NOW + 2 * DAY,
     });
-    expect(notices.join(' ')).toMatch(/can't leave notes right now/);
+    expect(notices.join(' ')).toMatch(/can't leave notes or pin flyers right now/);
     expect(notePaperCount()).toBe(3);
     // And the pending drop is gone — a retry does not hit
     // 'already-pending'.
@@ -280,10 +285,12 @@ describe('NoteSystem: strike and clear round-trips', () => {
     const notes = new NoteSystem(makeNoteScene({ notices }));
     notes.onStrikeNotice({
       cleared: true, strikeCount: 0, muted: false, mutedUntil: 0,
-      message: '✅ Your note strikes were cleared — you can leave notes again.',
+      // Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`):
+      // the cleared message names BOTH notes and flyers.
+      message: '✅ Your strikes were cleared — you can leave notes and pin flyers again.',
     });
     expect(notices[0]).toMatch(/cleared/);
-    expect(notices[0]).toMatch(/leave notes again/);
+    expect(notices[0]).toMatch(/leave notes and pin flyers again/);
   });
 
   it('a strike notice with no message shows nothing (the server owns the wording)', () => {

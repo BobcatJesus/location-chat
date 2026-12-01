@@ -185,8 +185,17 @@ describe('join_room wiring (source-content pins)', () => {
   });
 
   it('sends nothing when no manageable room has flagged notes', () => {
+    // Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`):
+    // the summary now ALSO names flagged flyers, so the notes
+    // emit is conditional (only when a room has flagged notes)
+    // and the function returns early only when there are no
+    // flagged flyers either — sending nothing at all when
+    // neither content type has anything to report.
     expect(socketSrc).toMatch(
-      /sendFlaggedNotesSummary[\s\S]*?if \(counts\.length === 0\) return;/
+      /sendFlaggedNotesSummary[\s\S]*?if \(counts\.length > 0\) \{/
+    );
+    expect(socketSrc).toMatch(
+      /sendFlaggedNotesSummary[\s\S]*?if \(flyerCounts\.length === 0\) return;/
     );
   });
 

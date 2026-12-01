@@ -713,15 +713,20 @@ export class NoteSystem {
       return;
     }
     const n = Number(payload.strikeCount) || 1;
+    // Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`): the
+    // mute covers BOTH notes and flyers now (shared pool), so
+    // the moderator-facing confirmation names both — "they can't
+    // leave notes or pin flyers for 24 hours / 7 days".
     this._setNoteNotice(payload.muted
-      ? `🚩 Note taken down, strike ${n} recorded — they can’t leave notes for ${n >= 3 ? '7 days' : '24 hours'}.`
+      ? `🚩 Note taken down, strike ${n} recorded — they can’t leave notes or pin flyers for ${n >= 3 ? '7 days' : '24 hours'}.`
       : `🚩 Note taken down, strike ${n} recorded — a warning, no mute yet.`);
     this.requestFlaggedList();
   }
 
   /** Clear every strike for one player — forgive / undo a
    * mistaken strike (moderator-only, from the review panel).
-   * Lifts any note-writing mute at once. Returns
+   * Lifts any shared mute at once (notes AND flyer pinning —
+   * `sq-flyer-report-strike-v1`). Returns
    * { ok, pending?, reason? }. */
   clearStrikes(playerId) {
     if (!this.enabled) return { ok: false, reason: 'not-available' };
@@ -747,7 +752,10 @@ export class NoteSystem {
         : '🚩 The strikes couldn’t be cleared — try again.');
       return;
     }
-    this._setNoteNotice('🚩 Strikes cleared — they can leave notes again.');
+    // Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`):
+    // the cleared player can leave notes AND pin flyers again —
+    // the mute covers both, so the confirmation names both.
+    this._setNoteNotice('🚩 Strikes cleared — they can leave notes and pin flyers again.');
     this.requestFlaggedList();
   }
 

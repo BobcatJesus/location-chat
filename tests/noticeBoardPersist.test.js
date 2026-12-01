@@ -64,6 +64,11 @@ function flyer(n, by = `user-${n}`) {
     addedBy: by,
     addedByName: `Person ${n}`,
     createdAt: 1000 + n,
+    // Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`): a
+    // clean flyer always carries these — cleanFlyer sets them
+    // on pin, so a saved-then-loaded flyer has them too.
+    flaggedBy: [],
+    hidden: false,
   };
 }
 

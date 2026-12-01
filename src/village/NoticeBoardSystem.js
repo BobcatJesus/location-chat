@@ -44,6 +44,12 @@ import {
   parseNoticeBoardState,
 } from './noticeBoardState.js';
 import { isGuestProfile } from './noteState.js';
+// Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`): the
+// shared mute — a strike for a bad note or a bad flyer mutes the
+// player from BOTH, so the client pin gate reads the same mute
+// state the notes drop gate reads (NoteSystem._myNoteStatus,
+// via getMyNoteStatus). The server still enforces it.
+import { mutedRefusalMessage } from './strikeState.js';
 
 // How close you must stand to read the board (E key) or click it.
 const BOARD_OPEN_RANGE = 170; // px, same as the bartender's talk range
@@ -58,6 +64,16 @@ export class NoticeBoardSystem {
     this._board = null; // { x, y, w, h } of the board, from the layout
     this._pendingPin = null; // { id, itemId } awaiting the board_state that confirms it
     this._pendingRemoval = null; // { flyerId, flyer } awaiting the broadcast that confirms it
+    // Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`): ids
+    // this profile has reported (one flag per player — the server
+    // re-checks, this just keeps the button honest), and the last
+    // moderator-only flagged-flyers lists fetched (this room, and
+    // all rooms — same shape as NoteSystem's flagged lists).
+    this._reportedIds = new Set();
+    this._flaggedFlyers = []; // moderator-only review list for this room
+    this._flaggedFlyersRoomId = '';
+    this._flaggedFlyersAll = []; // moderator-only review list, all rooms
+    this._flaggedFlyersScope = 'all';
   }
 
   // Every room has a board (boards in every location) — the only
@@ -66,10 +82,16 @@ export class NoticeBoardSystem {
     return Boolean(this.scene?.roomId);
   }
 
-  /** Plain-data state for the board panel (polls this ~2x/sec). */
+  /** Plain-data state for the board panel (polls this ~2x/sec).
+   * `reported` is per-flyer, computed client-side from the ids
+   * this profile reported (the server re-checks one flag per
+   * player; this just keeps the Report button honest). */
   getState() {
     return {
-      flyers: (this.state.flyers || []).map((f) => ({ ...f })),
+      flyers: (this.state.flyers || []).map((f) => ({
+        ...f,
+        reported: this._reportedIds.has(String(f.id)),
+      })),
       count: (this.state.flyers || []).length,
       max: NOTICE_BOARD_MAX_FLYERS,
       myUserId: this.scene?.userId || this.scene?.socket?.id || '__local__',
@@ -145,6 +167,22 @@ export class NoticeBoardSystem {
       try { this.scene?.onSystemNotice?.(GUEST_BOARD_MESSAGE); } catch {}
       return { ok: false, reason: 'guest' };
     }
+    // Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`): the
+    // SHARED mute gate — a muted player cannot pin flyers. This
+    // is the client-side check only (the pocket hides the pin
+    // button from muted players too); the server re-checks in
+    // board_pin and refuses with the same words, so a bad client
+    // cannot pin anyway. The mute state is the notes system's
+    // (getMyNoteStatus) — one shared status, one shared mute.
+    // Checked before anything is emitted, so a muted player
+    // never starts a pending pin and never loses the flyer.
+    try {
+      const status = this.scene?.noteSystem?.getMyNoteStatus?.();
+      if (status && status.muted && Number(status.mutedUntil) > Date.now()) {
+        try { this.scene?.onSystemNotice?.(mutedRefusalMessage(status.mutedUntil, Date.now(), 'flyer')); } catch {}
+        return { ok: false, reason: 'muted' };
+      }
+    } catch {}
     if (!this.scene?.socket?.connected) return { ok: false, reason: 'offline' };
     const cleanTitle = String(title || '').trim().slice(0, 60);
     const cleanText = String(text || '').trim().slice(0, 200);
@@ -177,12 +215,241 @@ export class NoticeBoardSystem {
     this._pendingPin = null;
     // The server sends the exact words in the payload's `message`,
     // so the fallback below only matters when the message is
-    // missing — and then only a guest refusal gets the guest words.
+    // missing — and then only a guest refusal gets the guest words,
+    // and a muted refusal gets the shared muted words (with the
+    // real mutedUntil when the server sent it).
     const msg = String(payload.message || '')
       || (payload.reason === 'guest'
         ? GUEST_BOARD_MESSAGE
-        : '📌 The room didn\u2019t take that — try again.');
+        : payload.reason === 'muted'
+          ? mutedRefusalMessage(payload.mutedUntil, Date.now(), 'flyer')
+          : '📌 The room didn\u2019t take that — try again.');
     try { this.scene?.onSystemNotice?.(msg); } catch {}
+  }
+
+  // ---- reporting + moderator review (`sq-flyer-report-strike-v1`) --------
+
+  /** Report a flyer (NoticeBoardPanel's "🚩 Report"). One flag per
+   * player, and never your own flyer — both are refused here so
+   * the button stays honest, and the server re-checks either
+   * way. Guests CAN report flyers (like notes): only pinning is
+   * blocked for guests, never reporting. Returns
+   * { ok, pending?, reason? }. */
+  reportFlyer(flyerId) {
+    if (!this.enabled) return { ok: false, reason: 'not-available' };
+    const flyer = (this.state.flyers || []).find((f) => f.id === String(flyerId));
+    if (!flyer) return { ok: false, reason: 'not-found' };
+    const myUserId = this.scene?.userId || this.scene?.socket?.id || '__local__';
+    if (String(flyer.addedBy) === String(myUserId)) return { ok: false, reason: 'own-flyer' };
+    if (this._reportedIds.has(String(flyer.id))) return { ok: false, reason: 'already-flagged' };
+    if (!this.scene?.socket?.connected) return { ok: false, reason: 'offline' };
+    if (this.scene?.isRoomJoined?.() === false) return { ok: false, reason: 'not-joined' };
+    try {
+      this.scene.socket.emit('board_report', { roomId: this.scene.roomId, flyerId: flyer.id });
+    } catch {
+      return { ok: false, reason: 'error' };
+    }
+    return { ok: true, pending: true };
+  }
+
+  /** The server answered a report. ok → it is flagged (and the
+   * flyer may have just auto-hidden — the broadcast carries the
+   * board without it). fail says why. */
+  onReportResult(payload = {}) {
+    const flyerId = String(payload.flyerId || '');
+    if (!flyerId) return;
+    if (!payload.ok) {
+      const reason = String(payload.reason || '');
+      try {
+        this.scene?.onSystemNotice?.(reason === 'own-flyer'
+          ? '🚩 You can’t report your own flyer.'
+          : reason === 'already-flagged'
+            ? '🚩 You already reported this flyer.'
+            : reason === 'not-found'
+              ? '🚩 That flyer is already gone.'
+              : '🚩 The report didn’t go through — try again.');
+      } catch {}
+      return;
+    }
+    this._reportedIds.add(flyerId);
+    try {
+      this.scene?.onSystemNotice?.(payload.hidden
+        ? '🚩 Reported — enough flags hid this flyer until a moderator looks at it.'
+        : '🚩 Reported — a moderator will take a look.');
+    } catch {}
+  }
+
+  /** Ask the server for flagged/hidden flyers (moderator-only).
+   * The scope decides which list: 'all' (the default) asks for
+   * every flagged flyer in every room this moderator can manage
+   * (`board_flagged_list_all`); 'room' asks for this room only
+   * (`board_flagged_list`). The answer lands in
+   * onFlaggedFlyersListAllResult / onFlaggedFlyersListResult and
+   * is read by getFlaggedFlyersState (the review panel polls it).
+   * A non-moderator's request is refused by the server. */
+  requestFlaggedFlyers(scope) {
+    if (scope === 'all' || scope === 'room') this._flaggedFlyersScope = scope;
+    if (!this.enabled) return { ok: false, reason: 'not-available' };
+    if (!this.scene?.socket?.connected) return { ok: false, reason: 'offline' };
+    try {
+      if (this._flaggedFlyersScope === 'all') {
+        this.scene.socket.emit('board_flagged_list_all', {});
+      } else {
+        this.scene.socket.emit('board_flagged_list', { roomId: this.scene.roomId });
+      }
+    } catch {
+      return { ok: false, reason: 'error' };
+    }
+    return { ok: true, pending: true };
+  }
+
+  /** The server answered an all-rooms flagged-flyers request. The
+   * list is moderator-only data (it carries author ids and room
+   * names) and is kept here, never merged into the board state. */
+  onFlaggedFlyersListAllResult(payload = {}) {
+    if (!payload.ok) {
+      this._flaggedFlyersAll = [];
+      return;
+    }
+    this._flaggedFlyersAll = Array.isArray(payload.flyers) ? payload.flyers : [];
+  }
+
+  /** The server answered a flagged-flyers request. The list is
+   * moderator-only data (it carries author ids) and is kept
+   * here, never merged into the board state. */
+  onFlaggedFlyersListResult(payload = {}) {
+    if (!payload.ok) {
+      this._flaggedFlyers = [];
+      return;
+    }
+    this._flaggedFlyers = Array.isArray(payload.flyers) ? payload.flyers : [];
+    this._flaggedFlyersRoomId = String(payload.roomId || this.scene.roomId || '');
+  }
+
+  /** Plain-data state for the moderator review panel (polls this
+   * while open). Each entry carries the title, text, the room,
+   * the flag count, and the author id — moderators only, by
+   * construction: only a moderator can open the panel, and only
+   * the server's moderator-gated answer ever fills this list. In
+   * 'all' scope every entry also carries roomId + roomName; in
+   * 'room' scope the list is this room only. */
+  getFlaggedFlyersState() {
+    if (this._flaggedFlyersScope === 'all') {
+      return {
+        flyers: this._flaggedFlyersAll.map((f) => ({ ...f })),
+        count: this._flaggedFlyersAll.length,
+        roomId: '',
+        roomName: '',
+        scope: 'all',
+        currentRoomId: this.scene?.roomId || '',
+      };
+    }
+    return {
+      flyers: this._flaggedFlyers.map((f) => ({ ...f })),
+      count: this._flaggedFlyers.length,
+      roomId: this._flaggedFlyersRoomId,
+      roomName: this.scene?.roomId || '',
+      scope: 'room',
+      currentRoomId: this.scene?.roomId || '',
+    };
+  }
+
+  /** Restore a flagged/hidden flyer (moderator-only, from the
+   * review panel). Its flags are cleared and it is back on the
+   * board; the broadcast confirms it. Returns { ok, pending?,
+   * reason? }. `roomId` is optional: omitted, it is this room;
+   * the global review panel passes the FLYER's roomId, so a
+   * moderator can restore a flyer in a room he is not standing
+   * in. */
+  restoreFlaggedFlyer(flyerId, roomId) {
+    if (!this.enabled) return { ok: false, reason: 'not-available' };
+    if (!this.scene?.socket?.connected) return { ok: false, reason: 'offline' };
+    if (this.scene?.isRoomJoined?.() === false) return { ok: false, reason: 'not-joined' };
+    try {
+      this.scene.socket.emit('board_restore', { roomId: String(roomId || this.scene.roomId || ''), flyerId: String(flyerId) });
+    } catch {
+      return { ok: false, reason: 'error' };
+    }
+    return { ok: true, pending: true };
+  }
+
+  /** The server answered a restore. ok → the flyer is back on
+   * the board (the broadcast confirms it) and the review list is
+   * re-requested so the row disappears at once. */
+  onRestoreFlyerResult(payload = {}) {
+    const flyerId = String(payload.flyerId || '');
+    if (!flyerId) return;
+    if (!payload.ok) {
+      try {
+        this.scene?.onSystemNotice?.(payload.reason === 'not-allowed'
+          ? '🚩 Only a moderator can restore a flyer.'
+          : '🚩 That flyer is already gone.');
+      } catch {}
+      return;
+    }
+    try { this.scene?.onSystemNotice?.('🚩 Flyer restored — it’s back on the board.'); } catch {}
+    this.requestFlaggedFlyers();
+  }
+
+  /** Take a flagged flyer down AND strike its author
+   * (moderator-only, from the review panel). The server removes
+   * the flyer first — a strike can never be recorded against a
+   * flyer that is already gone — then records the strike in the
+   * SHARED pool and tells the struck player if they are online.
+   * Returns { ok, pending?, reason? }. `roomId` is optional:
+   * omitted, it is this room; the global review panel passes
+   * the FLYER's roomId, so a moderator can strike a flyer in a
+   * room he is not standing in. */
+  strikeFlyer(flyerId, roomId) {
+    if (!this.enabled) return { ok: false, reason: 'not-available' };
+    if (!this.scene?.socket?.connected) return { ok: false, reason: 'offline' };
+    if (this.scene?.isRoomJoined?.() === false) return { ok: false, reason: 'not-joined' };
+    try {
+      this.scene.socket.emit('board_strike', { roomId: String(roomId || this.scene.roomId || ''), flyerId: String(flyerId) });
+    } catch {
+      return { ok: false, reason: 'error' };
+    }
+    return { ok: true, pending: true };
+  }
+
+  /** The server answered a strike. ok → the flyer is gone (the
+   * broadcast confirms it), the strike is recorded in the shared
+   * pool, and the review list is re-requested so the row
+   * disappears at once and the author's new strike count shows
+   * on their other rows. */
+  onStrikeFlyerResult(payload = {}) {
+    const flyerId = String(payload.flyerId || '');
+    if (!flyerId) return;
+    if (!payload.ok) {
+      try {
+        this.scene?.onSystemNotice?.(payload.reason === 'not-allowed'
+          ? '🚩 Only a moderator can strike a flyer.'
+          : payload.reason === 'own-flyer'
+            ? '🚩 You can’t strike your own flyer.'
+            : '🚩 That flyer is already gone.');
+      } catch {}
+      return;
+    }
+    const n = Number(payload.strikeCount) || 1;
+    try {
+      this.scene?.onSystemNotice?.(payload.muted
+        ? `🚩 Flyer taken down, strike ${n} recorded — they can’t leave notes or pin flyers for ${n >= 3 ? '7 days' : '24 hours'}.`
+        : `🚩 Flyer taken down, strike ${n} recorded — a warning, no mute yet.`);
+    } catch {}
+    this.requestFlaggedFlyers();
+  }
+
+  /** The server told me (a moderator) a flyer was reported — the
+   * 1st flag, or the flyer just auto-hid at 3 flags. The exact
+   * words travel in the payload's `message` — the server owns
+   * the wording, so the client never hardcodes its own copy.
+   * Shown as a system notice. The toast names the room, so a
+   * moderator standing in another room knows where to go. */
+  onFlaggedFlyerNotice(payload = {}) {
+    const msg = String(payload.message || '');
+    if (msg) {
+      try { this.scene?.onSystemNotice?.(msg); } catch {}
+    }
   }
 
   // ---- removing ------------------------------------------------------------
@@ -190,23 +457,56 @@ export class NoticeBoardSystem {
   /** Take a flyer down. Own flyers come back to the pocket (see
    * applyState); a moderator taking down someone else's flyer
    * discards it. The server re-validates ownership / moderator
-   * status, so a bad client cannot remove what is not theirs. */
-  removeFlyer(flyerId) {
+   * status, so a bad client cannot remove what is not theirs.
+   * `roomId` is optional: omitted, it is this room (the board
+   * panel); the global review panel passes the FLYER's roomId,
+   * so a moderator can take a flyer down in a room he is not
+   * standing in — the server's moderator-anywhere gate allows
+   * that. A cross-room take-down sets no pending removal (there
+   * is no local flyer to return, and a moderator removal
+   * discards it); the board_remove_result answer confirms it
+   * instead (see onRemoveResult). */
+  removeFlyer(flyerId, roomId) {
     if (!this.enabled) return { ok: false, reason: 'not-available' };
     if (!this.scene?.socket?.connected) return { ok: false, reason: 'offline' };
-    const flyer = (this.state.flyers || []).find((f) => f.id === String(flyerId));
-    if (!flyer) return { ok: false, reason: 'not-found' };
-    const myUserId = this.scene?.userId || this.scene?.socket?.id || '__local__';
-    const isMine = String(flyer.addedBy) === String(myUserId);
-    // Only the owner's take-down returns the flyer to a pocket.
-    if (isMine) this._pendingRemoval = { flyerId: flyer.id, flyer: { ...flyer } };
+    const targetRoomId = String(roomId || this.scene.roomId || '');
+    const crossRoom = Boolean(roomId) && targetRoomId !== String(this.scene.roomId || '');
+    if (!crossRoom) {
+      const flyer = (this.state.flyers || []).find((f) => f.id === String(flyerId));
+      if (!flyer) return { ok: false, reason: 'not-found' };
+      const myUserId = this.scene?.userId || this.scene?.socket?.id || '__local__';
+      const isMine = String(flyer.addedBy) === String(myUserId);
+      // Only the owner's take-down returns the flyer to a pocket.
+      if (isMine) this._pendingRemoval = { flyerId: flyer.id, flyer: { ...flyer } };
+    }
     try {
-      this.scene.socket.emit('board_remove', { roomId: this.scene.roomId, flyerId: flyer.id });
+      this.scene.socket.emit('board_remove', { roomId: targetRoomId, flyerId: String(flyerId) });
     } catch {
       this._pendingRemoval = null;
       return { ok: false, reason: 'error' };
     }
     return { ok: true, pending: true };
+  }
+
+  /** The server answered a removal. ok is confirmed by the
+   * broadcast for a same-room take-down (the flyer is gone from
+   * the board, and the pending removal returns it to the pocket
+   * when it was mine). A cross-room take-down has no broadcast
+   * here — the broadcast goes to the flyer's room, not mine —
+   * so an ok answer re-requests the flagged-flyers list and the
+   * row disappears at once in the open review panel. */
+  onRemoveResult(payload = {}) {
+    const flyerId = String(payload.flyerId || '');
+    if (!flyerId) return;
+    if (!payload.ok) {
+      try {
+        this.scene?.onSystemNotice?.(payload.reason === 'not-allowed'
+          ? '📄 You can only take down your own flyers.'
+          : '📄 That flyer is already gone.');
+      } catch {}
+      return;
+    }
+    if (!this._pendingRemoval) this.requestFlaggedFlyers();
   }
 
   // ---- opening the board ---------------------------------------------------
@@ -287,6 +587,15 @@ export class NoticeBoardSystem {
     this._pendingPin = null;
     this._pendingRemoval = null;
     this._board = null;
+    // Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`): clear
+    // the reported set and the moderator review lists, so a fresh
+    // room starts with no flyer marked as reported and the review
+    // panel never shows a stale list after a leave.
+    this._reportedIds = new Set();
+    this._flaggedFlyers = [];
+    this._flaggedFlyersRoomId = '';
+    this._flaggedFlyersAll = [];
+    this._flaggedFlyersScope = 'all';
     this.scene = null;
   }
 }

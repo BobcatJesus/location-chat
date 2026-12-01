@@ -154,11 +154,21 @@ import {
 } from './moderators.js';
 import {
   NOTICE_BOARD_MAX_FLYERS,
+  FLYER_FLAG_HIDE_THRESHOLD,
   GUEST_BOARD_MESSAGE,
   createNoticeBoardState,
+  parseNoticeBoardState,
   pinFlyer,
   removeFlyer,
+  flagFlyer,
+  restoreFlyer,
+  flyerFlagCount,
   serializeNoticeBoardState,
+  serializeFlaggedFlyers,
+  collectFlaggedFlyersAllRooms,
+  flyerTextSnippet,
+  flaggedFlyerNoticeMessage,
+  flaggedFlyersSummaryMessage,
 } from '../src/village/noticeBoardState.js';
 // Pick-Up Notes v1 (`sq-pickup-notes-v1`): shared notes on the
 // floor — anyone can read one, the writer or a moderator can take
@@ -1795,6 +1805,12 @@ function notifyModeratorsForRoom(roomId, event, payload) {
 // the count per room — "note reported at Agora" or "Lola's
 // Depot", wherever he logs in.
 //
+// Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`): the same
+// summary ALSO names rooms with flagged flyers, as a second
+// toast on the same login — one message per content type, so a
+// room with both is named twice and nothing is hidden inside a
+// combined line.
+//
 // The counts come from ONE direct query over room_notes_state
 // (one row per room, JSONB) — notes load lazily per room, so
 // nothing force-loads every room into memory. The stored row is
@@ -1845,11 +1861,48 @@ async function sendFlaggedNotesSummary(socket, actorId) {
     if (flagged.length === 0) continue;
     counts.push({ roomId, roomName: roomDisplayName(roomId), count: flagged.length });
   }
-  if (counts.length === 0) return;
-  const sorted = sortFlaggedSummaryRooms(counts);
+  if (counts.length > 0) {
+    const sorted = sortFlaggedSummaryRooms(counts);
+    socket.emit('note_flagged_notice', {
+      rooms: sorted,
+      message: flaggedSummaryMessage(sorted),
+    });
+  }
+  // Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`): the
+  // same one-time summary, for flagged flyers — a second toast
+  // on the same login when a room he can manage has flagged
+  // flyers. Same pattern as notes (one direct query over the
+  // per-room state table, same permission filter, same
+  // "open 🚩 Flagged there to review" wording), a separate emit
+  // because the two content types get their own message — so a
+  // room with BOTH flagged notes and flagged flyers is named
+  // twice, once per type, and nothing is ever hidden inside a
+  // combined line. No flagged flyers anywhere he can manage
+  // means no second emit at all.
+  let flyerRows;
+  try {
+    ({ rows: flyerRows } = await pool.query('SELECT room_id, data FROM notice_board_state'));
+  } catch (e) {
+    console.warn('⚠️ flagged flyers summary query failed:', e && e.message);
+    return;
+  }
+  const flyerCounts = [];
+  for (const row of flyerRows || []) {
+    const roomId = String(row?.room_id || '');
+    if (!roomId) continue;
+    if (!isGlobalModerator(id) && !getVenuePermissions(roomId, id).canManage) continue;
+    const state = parseNoticeBoardState(row.data);
+    const flagged = (state.flyers || []).filter(
+      (f) => flyerFlagCount(f) > 0 || f.hidden
+    );
+    if (flagged.length === 0) continue;
+    flyerCounts.push({ roomId, roomName: roomDisplayName(roomId), count: flagged.length });
+  }
+  if (flyerCounts.length === 0) return;
+  const sortedFlyers = sortFlaggedSummaryRooms(flyerCounts);
   socket.emit('note_flagged_notice', {
-    rooms: sorted,
-    message: flaggedSummaryMessage(sorted),
+    rooms: sortedFlyers,
+    message: flaggedFlyersSummaryMessage(sortedFlyers),
   });
 }
 // Decoration Shop v1 (`sq-dec-shop-v1`; persistence
@@ -3568,6 +3621,25 @@ io.on('connection', (socket) => {
     if (!roomId) return;
     if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
     const userId = socketUserMap[socket.id] || socket.id;
+    // FLYER REPORT/STRIKE v1 (`sq-flyer-report-strike-v1`): the
+    // SHARED mute — a strike for a bad note or a bad flyer mutes
+    // the player from BOTH leaving notes AND pinning flyers.
+    // Checked FIRST, before the guest check and before pinning,
+    // with the same strike lookup as note_drop. A muted pin
+    // refuses through the board_pin_result answer (ok:false,
+    // reason 'muted') with the server-owned words — and the
+    // flyer NEVER leaves the pocket, because the client only
+    // drops it on the board_state confirm of a landed pin.
+    await ensureStrikesLoaded(userId);
+    const mute = noteMuteFor(userId);
+    if (mute.muted) {
+      socket.emit('board_pin_result', {
+        id, ok: false, reason: 'muted',
+        message: mutedRefusalMessage(mute.mutedUntil, Date.now(), 'flyer'),
+        mutedUntil: mute.mutedUntil,
+      });
+      return;
+    }
     // NOTICE BOARD GUEST PIN BLOCK (`sq-board-guest-pin-block-v1`):
     // guests can READ the board but cannot pin a flyer to it.
     // Checked FIRST, before the rate limit, so a guest pin never
@@ -3608,21 +3680,39 @@ io.on('connection', (socket) => {
   // to the flyer afterwards is the client's call (back to the
   // owner's pocket if they took it down and have room, discarded
   // otherwise — a moderator removal always discards it).
+  // FLYER REPORT/STRIKE v1 (`sq-flyer-report-strike-v1`): same
+  // moderator-anywhere gate as note_delete — a moderator can take
+  // a flyer down in ANY room he can manage without standing in
+  // it, so the global flagged review works from anywhere. A
+  // non-moderator still has to be in the room, and removeFlyer
+  // still enforces author-or-moderator, so a bad client cannot
+  // take down what is not theirs from anywhere. The gate is
+  // canManage (global moderator OR venue owner), not just global
+  // — same as notes. The answer (board_remove_result) is new:
+  // the broadcast goes to the flyer's room, not the moderator's,
+  // so a cross-room take-down needs its own confirm.
   socket.on('board_remove', async ({ roomId, flyerId } = {}) => {
     if (!roomId) return;
-    if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
     const userId = socketUserMap[socket.id] || socket.id;
+    if (!getVenuePermissions(roomId, userId).canManage && (!rooms[roomId] || !rooms[roomId][socket.id])) return;
     const rate = checkRateLimit(userId);
-    if (!rate.allowed) return;
+    if (!rate.allowed) {
+      socket.emit('board_remove_result', { flyerId, ok: false, reason: 'rate-limited' });
+      return;
+    }
     // Notice board persistence (`sq-notice-board-persist-v1`): load
     // first, so a removal can never run against the default empty
     // board while the real row is still being read.
     await ensureNoticeBoardLoaded(roomId);
     const room = noticeBoardRoom(roomId);
-    const res = removeFlyer(room.state, flyerId, userId, isGlobalModerator(userId));
-    if (!res.ok) return;
+    const res = removeFlyer(room.state, flyerId, userId, getVenuePermissions(roomId, userId).canManage);
+    if (!res.ok) {
+      socket.emit('board_remove_result', { flyerId, ok: false, reason: res.reason });
+      return;
+    }
     io.to(roomId).emit('board_state', serializeNoticeBoardState(room.state));
     persistNoticeBoard(roomId);
+    socket.emit('board_remove_result', { flyerId, ok: true });
   });
 
   // NOTICE BOARD STATE: the room's board, sent when you join (or ask).
@@ -3634,6 +3724,256 @@ io.on('connection', (socket) => {
     // the real row is still being read.
     await ensureNoticeBoardLoaded(roomId);
     socket.emit('board_state', serializeNoticeBoardState(noticeBoardRoom(roomId).state));
+  });
+
+  // FLYER REPORT (`sq-flyer-report-strike-v1`): any player can flag
+  // a flyer (one flag per player; the author cannot flag their
+  // own). Guests CAN report flyers — like notes, only pinning is
+  // blocked for guests, never reporting. At
+  // FLYER_FLAG_HIDE_THRESHOLD flags from different players the
+  // flyer hides itself — the broadcast below carries the board
+  // without it, so it vanishes from every player's board at once
+  // and cannot be read by non-moderators. It stays in storage for
+  // moderator review. The answer carries the new flag count and
+  // whether the flyer just hid, so the reporter knows what
+  // happened. Auto-hide does NOT strike — a moderator reviews
+  // the flagged flyer and decides (board_strike below).
+  socket.on('board_report', async ({ roomId, flyerId } = {}) => {
+    if (!roomId) return;
+    if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
+    const userId = socketUserMap[socket.id] || socket.id;
+    const rate = checkRateLimit(userId);
+    if (!rate.allowed) {
+      socket.emit('board_report_result', { flyerId, ok: false, reason: 'rate-limited' });
+      return;
+    }
+    await ensureNoticeBoardLoaded(roomId);
+    const room = noticeBoardRoom(roomId);
+    const res = flagFlyer(room.state, flyerId, userId);
+    if (!res.ok) {
+      socket.emit('board_report_result', { flyerId, ok: false, reason: res.reason });
+      return;
+    }
+    persistNoticeBoard(roomId);
+    io.to(roomId).emit('board_state', serializeNoticeBoardState(room.state));
+    socket.emit('board_report_result', {
+      flyerId, ok: true, hidden: res.hidden, flagCount: res.flagCount,
+    });
+    // Flyer Moderation Alerts (mirror of `sq-notes-mod-alerts-v1`):
+    // the moderator gets a toast — on the 1st flag of a flyer,
+    // and again when it auto-hides at the threshold. NOT on the
+    // 2nd flag, or one flyer would mean three toasts. The notice
+    // goes to every moderator socket in ANY room; the payload
+    // names the room and carries the server-owned message (the
+    // client never hardcodes its own copy). The event is
+    // board_flagged_notice — NOT note_flagged_notice — because
+    // flyers are a different content type.
+    if (res.flyer && (res.flagCount === 1 || res.flagCount === FLYER_FLAG_HIDE_THRESHOLD)) {
+      const roomName = roomDisplayName(roomId);
+      const snippet = flyerTextSnippet(res.flyer.text);
+      notifyModeratorsForRoom(roomId, 'board_flagged_notice', {
+        roomId, roomName, flyerId,
+        flagCount: res.flagCount, hidden: res.hidden,
+        message: flaggedFlyerNoticeMessage({
+          roomName, snippet, flagCount: res.flagCount, hidden: res.hidden,
+        }),
+      });
+    }
+  });
+
+  // FLYER MODERATION — FLAGGED LIST (`sq-flyer-report-strike-v1`):
+  // the moderator-only review list for THIS room: every flagged
+  // or hidden flyer, with its title, text, flag count, and
+  // author id. The author id is shown to moderators ONLY — this
+  // response goes to the requesting moderator alone, never to
+  // the room. A non-moderator is refused with a not-allowed
+  // answer.
+  socket.on('board_flagged_list', async ({ roomId } = {}) => {
+    if (!roomId) return;
+    if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
+    const userId = socketUserMap[socket.id] || socket.id;
+    if (!getVenuePermissions(roomId, userId).canManage) {
+      socket.emit('board_flagged_list_result', { ok: false, reason: 'not-allowed' });
+      return;
+    }
+    await ensureNoticeBoardLoaded(roomId);
+    const room = noticeBoardRoom(roomId);
+    const authors = [...new Set((room.state.flyers || []).map((f) => String(f.addedBy || '')).filter(Boolean))];
+    const strikeCounts = {};
+    for (const authorId of authors) {
+      await ensureStrikesLoaded(authorId);
+      strikeCounts[authorId] = noteMuteFor(authorId).activeCount;
+    }
+    socket.emit('board_flagged_list_result', {
+      ...serializeFlaggedFlyers(room.state, roomId, strikeCounts),
+      now: Date.now(),
+    });
+  });
+
+  // FLYER MODERATION — FLAGGED LIST, ALL ROOMS
+  // (`sq-flyer-report-strike-v1`): the all-rooms answer to the
+  // per-room `board_flagged_list` above (which stays exactly
+  // as-is for the "This room" view) — mirror of
+  // `note_flagged_list_all` (`sq-notes-global-flagged-v1`).
+  // Moderator-only, and the list includes ONLY rooms this user
+  // can manage: a global moderator sees flagged flyers in ALL
+  // rooms; a venue-only moderator sees only rooms where
+  // getVenuePermissions(...).canManage is true. A regular player
+  // or guest is refused with not-allowed. Each entry carries the
+  // usual fields plus roomId and roomName, so the panel can label
+  // where the flyer is. The rooms come from ONE direct query over
+  // notice_board_state (one row per room, JSONB); rooms already
+  // loaded in memory this session overlay the DB rows (the live
+  // truth). parseNoticeBoardState repairs each row. If the pool
+  // is unavailable, only the in-memory rooms are scanned — never
+  // a crash, never a half-answer the client mistakes for empty.
+  socket.on('board_flagged_list_all', async () => {
+    const userId = socketUserMap[socket.id] || socket.id;
+    if (!userId || userId === 'guest' || String(userId).endsWith('@side.quest')) {
+      socket.emit('board_flagged_list_all_result', { ok: false, reason: 'not-allowed' });
+      return;
+    }
+    const isMod = isGlobalModerator(userId)
+      || getAllRooms().some((r) => getVenuePermissions(r.id, userId).canManage);
+    if (!isMod) {
+      socket.emit('board_flagged_list_all_result', { ok: false, reason: 'not-allowed' });
+      return;
+    }
+    const states = new Map(); // roomId -> board state
+    if (pool) {
+      try {
+        const { rows } = await pool.query('SELECT room_id, data FROM notice_board_state');
+        for (const row of rows || []) {
+          const roomId = String(row?.room_id || '');
+          if (!roomId) continue;
+          states.set(roomId, parseNoticeBoardState(row.data));
+        }
+      } catch (e) {
+        console.warn('⚠️ flagged flyers list (all rooms) query failed:', e && e.message);
+      }
+    }
+    // Rooms loaded in memory this session are the live truth —
+    // overlay them.
+    for (const roomId of [...noticeBoardsLoaded]) {
+      states.set(roomId, noticeBoardRoom(roomId).state);
+    }
+    const rooms = [];
+    for (const [roomId, state] of states) {
+      if (!isGlobalModerator(userId) && !getVenuePermissions(roomId, userId).canManage) continue;
+      rooms.push({ roomId, roomName: roomDisplayName(roomId), state });
+    }
+    const authors = [...new Set(rooms.flatMap(({ state }) =>
+      (state.flyers || []).map((f) => String(f.addedBy || '')).filter(Boolean)))];
+    const strikeCounts = {};
+    for (const authorId of authors) {
+      await ensureStrikesLoaded(authorId);
+      strikeCounts[authorId] = noteMuteFor(authorId).activeCount;
+    }
+    const flyers = collectFlaggedFlyersAllRooms(rooms, strikeCounts);
+    socket.emit('board_flagged_list_all_result', {
+      ok: true, flyers, count: flyers.length, now: Date.now(),
+    });
+  });
+
+  // FLYER MODERATION — RESTORE (`sq-flyer-report-strike-v1`): a
+  // moderator puts a flagged/hidden flyer back on the board. Its
+  // flags are cleared, so it can be flagged again from scratch
+  // if it is still a problem. The broadcast below carries the
+  // board with the flyer back in it, so every player sees it
+  // again at once. Same moderator-anywhere gate as board_remove
+  // — a moderator can restore a flyer in any room he can manage
+  // without standing in it.
+  socket.on('board_restore', async ({ roomId, flyerId } = {}) => {
+    if (!roomId) return;
+    const userId = socketUserMap[socket.id] || socket.id;
+    if (!getVenuePermissions(roomId, userId).canManage && (!rooms[roomId] || !rooms[roomId][socket.id])) return;
+    const rate = checkRateLimit(userId);
+    if (!rate.allowed) {
+      socket.emit('board_restore_result', { flyerId, ok: false, reason: 'rate-limited' });
+      return;
+    }
+    await ensureNoticeBoardLoaded(roomId);
+    const room = noticeBoardRoom(roomId);
+    const res = restoreFlyer(room.state, flyerId, userId, getVenuePermissions(roomId, userId).canManage);
+    if (!res.ok) {
+      socket.emit('board_restore_result', { flyerId, ok: false, reason: res.reason });
+      return;
+    }
+    persistNoticeBoard(roomId);
+    io.to(roomId).emit('board_state', serializeNoticeBoardState(room.state));
+    socket.emit('board_restore_result', { flyerId, ok: true });
+  });
+
+  // FLYER STRIKES — TAKE DOWN + STRIKE (`sq-flyer-report-strike-v1`):
+  // a moderator takes a flagged flyer down AND records a strike
+  // against its author, in one action — mirror of note_strike.
+  // Graduated and moderator-decided, NEVER automatic: auto-hide
+  // hides a flyer but does not strike — this event is the only
+  // way a flyer strike is recorded. The strike lands in the
+  // SAME shared pool as note strikes (recordStrike /
+  // player_strikes): strike 1 is a warning (no mute); strike 2
+  // mutes notes AND flyer pinning for 24h; strike 3+ mutes both
+  // for 7 days. The flyer is removed first, so a strike can
+  // never be recorded against a flyer that is already gone. The
+  // struck player is told at once if they are online
+  // (note_strike_notice — the same event as note strikes, since
+  // the client only reads its message and refreshes the shared
+  // mute status); if they are offline they see the mute when
+  // they next try to write a note or pin a flyer. Refused when
+  // the flyer is gone ('not-found'), when the moderator IS the
+  // author ('own-flyer' — a moderator cannot strike themself),
+  // or when the caller is not a moderator ('not-allowed').
+  socket.on('board_strike', async ({ roomId, flyerId } = {}) => {
+    if (!roomId) return;
+    const userId = socketUserMap[socket.id] || socket.id;
+    if (!getVenuePermissions(roomId, userId).canManage && (!rooms[roomId] || !rooms[roomId][socket.id])) return;
+    const rate = checkRateLimit(userId);
+    if (!rate.allowed) {
+      socket.emit('board_strike_result', { flyerId, ok: false, reason: 'rate-limited' });
+      return;
+    }
+    if (!getVenuePermissions(roomId, userId).canManage) {
+      socket.emit('board_strike_result', { flyerId, ok: false, reason: 'not-allowed' });
+      return;
+    }
+    await ensureNoticeBoardLoaded(roomId);
+    const room = noticeBoardRoom(roomId);
+    const flyer = (room.state.flyers || []).find((f) => f.id === String(flyerId));
+    if (!flyer) {
+      socket.emit('board_strike_result', { flyerId, ok: false, reason: 'not-found' });
+      return;
+    }
+    const targetId = String(flyer.addedBy || '');
+    if (!targetId) {
+      socket.emit('board_strike_result', { flyerId, ok: false, reason: 'not-found' });
+      return;
+    }
+    if (targetId === String(userId)) {
+      socket.emit('board_strike_result', { flyerId, ok: false, reason: 'own-flyer' });
+      return;
+    }
+    const removed = removeFlyer(room.state, flyerId, userId, true);
+    if (!removed.ok) {
+      socket.emit('board_strike_result', { flyerId, ok: false, reason: removed.reason });
+      return;
+    }
+    await recordStrike({ playerId: targetId, noteId: flyerId, struckBy: userId });
+    const mute = noteMuteFor(targetId);
+    persistNoticeBoard(roomId);
+    io.to(roomId).emit('board_state', serializeNoticeBoardState(room.state));
+    socket.emit('board_strike_result', {
+      flyerId, ok: true,
+      targetId, strikeCount: mute.activeCount,
+      muted: mute.muted, mutedUntil: mute.mutedUntil,
+    });
+    notifyPlayer(targetId, 'note_strike_notice', {
+      flyerId, strikeCount: mute.activeCount,
+      muted: mute.muted, mutedUntil: mute.mutedUntil,
+      message: strikeNoticeMessage({
+        strikeCount: mute.activeCount,
+        muted: mute.muted, mutedUntil: mute.mutedUntil, kind: 'flyer',
+      }),
+    });
   });
 
   // PICK-UP NOTES (Pick-Up Notes v1, `sq-pickup-notes-v1`).
@@ -4036,7 +4376,16 @@ io.on('connection', (socket) => {
     notifyPlayer(targetId, 'note_strike_notice', {
       noteId, strikeCount: mute.activeCount,
       muted: mute.muted, mutedUntil: mute.mutedUntil,
-      message: strikeNoticeMessage(mute),
+      // Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`):
+      // the message needs the strike COUNT, not the mute shape —
+      // strikeNoticeMessage reads strikeCount, and passing the
+      // mute ({ muted, mutedUntil, activeCount }) always said
+      // "strike 1 — a warning" even when the player was actually
+      // muted for 24h/7d. Pass it explicitly, kind 'note'.
+      message: strikeNoticeMessage({
+        strikeCount: mute.activeCount,
+        muted: mute.muted, mutedUntil: mute.mutedUntil, kind: 'note',
+      }),
     });
   });
 

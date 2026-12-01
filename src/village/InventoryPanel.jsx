@@ -62,7 +62,7 @@ import React, { useEffect, useRef, useState } from 'react';
 // so the form and the refusal say the same thing.
 // My Strikes Display v1 (`sq-my-strikes-display-v1`): the line
 // for my own active strike count, from the same status.
-import { muteUntilLabel, myStrikesLine } from './strikeState.js';
+import { muteUntilLabel, mutedRefusalMessage, myStrikesLine } from './strikeState.js';
 
 // Notes Guest Block v1 (`sq-notes-guest-block-v1`): the exact
 // words a guest sees instead of the write-a-note form — the
@@ -155,7 +155,11 @@ const REASON_TEXT = {
   // writing notes. The panel shows the fuller line with the
   // wait (see the form below); this is the fallback when the
   // mute state has not loaded yet.
-  muted: 'You can’t leave notes right now — your notes were removed for breaking the rules.',
+  // Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`): the
+  // mute is SHARED (notes + flyers), so the fallback names both
+  // — and run() below prefers the full shared message with the
+  // real wait whenever the status has loaded.
+  muted: 'You can’t leave notes or pin flyers right now — something you posted was removed for breaking the rules.',
   error: 'Something went wrong — try again.',
 };
 
@@ -207,9 +211,17 @@ export default function InventoryPanel({
   // state, polled while the write form is open. Asking the server
   // once when the form opens keeps it fresh; the 500ms poll
   // below keeps the "until" line live while the form stays open.
+  // Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`): the
+  // same status is also what the flyer pin row reads — a shared
+  // mute blocks pinning too — so the poll ALSO runs while the
+  // pocket is open and holds a flyer, not only while the note
+  // form is open. Same poll, no second request: the status the
+  // notes form already asks for describes the SHARED mute
+  // (notes + flyers).
+  const hasFlyer = (state?.items || []).some((it) => it?.type === 'flyer');
   const [noteStatus, setNoteStatus] = useState(null);
   useEffect(() => {
-    if (!showNoteForm) return undefined;
+    if (!showNoteForm && !hasFlyer) return undefined;
     try { onRequestNoteStatus?.(); } catch {}
     const t = setInterval(() => {
       try {
@@ -218,7 +230,7 @@ export default function InventoryPanel({
       } catch {}
     }, 500);
     return () => clearInterval(t);
-  }, [showNoteForm, getNoteStatus, onRequestNoteStatus]);
+  }, [showNoteForm, hasFlyer, getNoteStatus, onRequestNoteStatus]);
   // Muted right now? (mutedUntil in the future, judged against
   // the server-synced `now` the status carries.)
   const noteMuted = Boolean(noteStatus?.muted)
@@ -323,6 +335,17 @@ export default function InventoryPanel({
       setNotice(typeof okText === 'function' ? okText(res) : (okText || ''));
       refresh();
       return true;
+    }
+    // Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`): a
+    // 'muted' refusal — from a note drop or a flyer pin — gets
+    // the full SHARED message (names BOTH notes and flyers, with
+    // the real wait when the status has loaded) instead of the
+    // short REASON_TEXT line. The mute covers both either way,
+    // whichever action was refused.
+    if (res?.reason === 'muted') {
+      setNotice(mutedRefusalMessage(noteStatus?.mutedUntil, noteStatus?.now || Date.now(), 'note'));
+      refresh();
+      return false;
     }
     setNotice(REASON_TEXT[res?.reason] || REASON_TEXT.error);
     refresh();
@@ -587,17 +610,41 @@ export default function InventoryPanel({
                         <div style={{ fontSize: 13, color: '#92400e', marginTop: 2 }}>
                           {GUEST_BOARD_MESSAGE}
                         </div>
+                      ) : noteMuted ? (
+                        // Flyer Report/Strike v1
+                        // (`sq-flyer-report-strike-v1`): the SHARED
+                        // mute blocks pinning too — the shared line
+                        // (names both notes and flyers, with the
+                        // wait), no pin button while muted. The
+                        // server re-checks in board_pin either way,
+                        // so a muted pin can never land.
+                        <div style={{ fontSize: 13, color: '#92400e', marginTop: 2 }}>
+                          {myStrikesLineText}
+                        </div>
                       ) : (
-                        <button
-                          onClick={() => run(
-                            () => onPinFlyer && onPinFlyer(item.id),
-                            '📌 Pinning it to the notice board…',
-                          )}
-                          title="Pin this flyer to this room's notice board so everyone here can read it — it leaves your pocket once the board confirms it"
-                          style={btnStyle}
-                        >
-                          Pin to board 📌
-                        </button>
+                        <>
+                          <button
+                            onClick={() => run(
+                              () => onPinFlyer && onPinFlyer(item.id),
+                              '📌 Pinning it to the notice board…',
+                            )}
+                            title="Pin this flyer to this room's notice board so everyone here can read it — it leaves your pocket once the board confirms it"
+                            style={btnStyle}
+                          >
+                            Pin to board 📌
+                          </button>
+                          {/* Flyer Report/Strike v1
+                              (`sq-flyer-report-strike-v1`): strikes
+                              but not muted — the same shared
+                              strike-count warning the notes form
+                              shows, so a warning is visible here
+                              too before the next strike mutes both. */}
+                          {myStrikesLineText ? (
+                            <div style={{ fontSize: 13, color: '#92400e', marginTop: 2 }}>
+                              {myStrikesLineText}
+                            </div>
+                          ) : null}
+                        </>
                       ))}
                       {item.type === 'decoration' && (
                         <button

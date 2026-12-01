@@ -196,8 +196,13 @@ describe('server — moderator-anywhere action gates (source pins)', () => {
     "if (!getVenuePermissions(roomId, userId).canManage && (!rooms[roomId] || !rooms[roomId][socket.id])) return;";
 
   it('relaxes the room-membership gate for moderators in note_delete, note_restore, and note_strike', () => {
+    // Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`):
+    // board_remove, board_restore, and board_strike use the
+    // SAME moderator-anywhere gate, so the pattern now appears
+    // 6 times in socket.js — 3 notes handlers + 3 flyer
+    // handlers. The gate itself is unchanged.
     const hits = socketSrc.split(relaxedGate).length - 1;
-    expect(hits).toBe(3);
+    expect(hits).toBe(6);
   });
 
   it('still requires non-moderators to be in the room (the gate above is the only early return)', () => {

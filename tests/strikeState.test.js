@@ -184,9 +184,20 @@ describe('muteUntilLabel + messages', () => {
     expect(muteUntilLabel(NOW - 1000, NOW)).toBe('already over');
   });
 
-  it('the muted refusal says why and when, in plain words', () => {
+  it('the muted refusal says why and when, in plain words — and names BOTH notes and flyers', () => {
     const msg = mutedRefusalMessage(NOW + 2 * DAY, NOW);
-    expect(msg).toMatch(/can't leave notes right now/);
+    expect(msg).toMatch(/can't leave notes or pin flyers right now/);
+    expect(msg).toMatch(/pin flyers/);
+    expect(msg).toMatch(/breaking the rules/);
+    expect(msg).toMatch(/2 days/);
+  });
+
+  // Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`): the
+  // muted refusal for a flyer leads with pinning, still names both.
+  it('the muted refusal for a flyer leads with pinning, still names both', () => {
+    const msg = mutedRefusalMessage(NOW + 2 * DAY, NOW, 'flyer');
+    expect(msg).toMatch(/can't pin flyers or leave notes right now/);
+    expect(msg).toMatch(/leave notes/);
     expect(msg).toMatch(/breaking the rules/);
     expect(msg).toMatch(/2 days/);
   });
@@ -204,9 +215,29 @@ describe('muteUntilLabel + messages', () => {
     expect(third).toMatch(/7 days/);
   });
 
-  it('the cleared message says notes are open again', () => {
+  it('the notes strike mute line now names BOTH notes and flyers (the mute covers both)', () => {
+    const second = strikeNoticeMessage({ strikeCount: 2, muted: true, mutedUntil: NOW + DAY, kind: 'note' }, NOW);
+    expect(second).toMatch(/can.t leave notes or pin flyers for 24 hours/);
+    const third = strikeNoticeMessage({ strikeCount: 3, muted: true, mutedUntil: NOW + 7 * DAY, kind: 'note' }, NOW);
+    expect(third).toMatch(/can.t leave notes or pin flyers for 7 days/);
+  });
+
+  it('the flyer strike notice names the flyer AND the shared mute', () => {
+    const first = strikeNoticeMessage({ strikeCount: 1, muted: false, mutedUntil: 0, kind: 'flyer' }, NOW);
+    expect(first).toMatch(/removed one of your flyers/);
+    expect(first).toMatch(/strike 1/);
+    expect(first).toMatch(/warning/i);
+    expect(first).toMatch(/leaving notes or pinning flyers/);
+    expect(first).not.toMatch(/can.t leave notes/);
+    const second = strikeNoticeMessage({ strikeCount: 2, muted: true, mutedUntil: NOW + DAY, kind: 'flyer' }, NOW);
+    expect(second).toMatch(/removed one of your flyers/);
+    expect(second).toMatch(/strike 2/);
+    expect(second).toMatch(/can.t leave notes or pin flyers for 24 hours/);
+  });
+
+  it('the cleared message says notes AND flyers are open again', () => {
     expect(STRIKES_CLEARED_MESSAGE).toMatch(/cleared/i);
-    expect(STRIKES_CLEARED_MESSAGE).toMatch(/leave notes again/);
+    expect(STRIKES_CLEARED_MESSAGE).toMatch(/leave notes and pin flyers again/);
   });
 });
 
@@ -223,18 +254,18 @@ describe('myStrikesLine', () => {
     expect(myStrikesLine(undefined, NOW)).toBe('');
   });
 
-  it('1 strike, not muted: a warning line mirroring the strike-1 toast', () => {
+  it('1 strike, not muted: a warning line mirroring the strike-1 toast — names BOTH notes and flyers', () => {
     const line = myStrikesLine({ activeCount: 1, muted: false, mutedUntil: 0 }, NOW);
     expect(line).toMatch(/You have 1 strike/);
     expect(line).toMatch(/warning/i);
-    expect(line).toMatch(/Another strike could stop you leaving notes/);
-    expect(line).not.toMatch(/can.t leave notes right now/);
+    expect(line).toMatch(/Another strike could stop you leaving notes or pinning flyers/);
+    expect(line).not.toMatch(/can.t leave notes or pin flyers right now/);
   });
 
-  it('2 strikes, not muted: names the 7-day mute the next strike would bring', () => {
+  it('2 strikes, not muted: names the 7-day mute the next strike would bring — shared wording', () => {
     const line = myStrikesLine({ activeCount: 2, muted: false, mutedUntil: 0 }, NOW);
     expect(line).toMatch(/You have 2 strikes/);
-    expect(line).toMatch(/Another strike would stop you leaving notes for 7 days/);
+    expect(line).toMatch(/Another strike would stop you leaving notes or pinning flyers for 7 days/);
   });
 
   it('3 strikes, not muted: same 7-day warning, plural', () => {
@@ -243,10 +274,11 @@ describe('myStrikesLine', () => {
     expect(line).toMatch(/7 days/);
   });
 
-  it('muted with 2 strikes: the muted line with the count and the wait', () => {
+  it('muted with 2 strikes: the muted line with the count and the wait — names BOTH notes and flyers', () => {
     const line = myStrikesLine({ activeCount: 2, muted: true, mutedUntil: NOW + DAY }, NOW);
     expect(line).toMatch(/You have 2 strikes/);
-    expect(line).toMatch(/can.t leave notes right now/);
+    expect(line).toMatch(/can.t leave notes or pin flyers right now/);
+    expect(line).toMatch(/pin flyers/);
     expect(line).toMatch(/breaking the rules/);
     expect(line).toMatch(/Try again in ~24 hours/);
   });
@@ -254,19 +286,19 @@ describe('myStrikesLine', () => {
   it('muted with 3 strikes: same, plural and the longer wait', () => {
     const line = myStrikesLine({ activeCount: 3, muted: true, mutedUntil: NOW + 7 * DAY }, NOW);
     expect(line).toMatch(/You have 3 strikes/);
-    expect(line).toMatch(/can.t leave notes right now/);
+    expect(line).toMatch(/can.t leave notes or pin flyers right now/);
     expect(line).toMatch(/Try again in ~7 days/);
   });
 
   it('a mute whose window already ran out is treated as not muted', () => {
     const line = myStrikesLine({ activeCount: 2, muted: true, mutedUntil: NOW - 1000 }, NOW);
     expect(line).toMatch(/You have 2 strikes/);
-    expect(line).not.toMatch(/can.t leave notes right now/);
+    expect(line).not.toMatch(/can.t leave notes or pin flyers right now/);
   });
 
   it('muted with no count still says the mute plainly, never "0 strikes"', () => {
     const line = myStrikesLine({ activeCount: 0, muted: true, mutedUntil: NOW + DAY }, NOW);
-    expect(line).toMatch(/can.t leave notes right now/);
+    expect(line).toMatch(/can.t leave notes or pin flyers right now/);
     expect(line).not.toMatch(/0 strikes/);
   });
 });

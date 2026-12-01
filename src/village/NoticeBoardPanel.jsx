@@ -14,6 +14,9 @@
 //     (NoticeBoardSystem.getState)
 //   onRemove(flyerId) — returns { ok, reason? }
 //     (NoticeBoardSystem.removeFlyer)
+//   onReport(flyerId) — returns { ok, reason? } (`sq-flyer-report-strike-v1`)
+//     (NoticeBoardSystem.reportFlyer) — flags a flyer for a
+//     moderator. One flag per player, never your own flyer.
 //   isModerator — whether this player is a moderator (VillageCanvas
 //     prop); moderators can take down any flyer, everyone else only
 //     their own. The server re-validates either way.
@@ -29,7 +32,16 @@ const REASON_TEXT = {
   error: 'Something went wrong — try again.',
 };
 
-export default function NoticeBoardPanel({ getState, onRemove, isModerator, onClose }) {
+const REPORT_REASON_TEXT = {
+  'own-flyer': 'You can’t report your own flyer.',
+  'already-flagged': 'You already reported this flyer.',
+  'not-found': 'That flyer is no longer on the board.',
+  offline: 'You seem to be offline — try again when you’re connected.',
+  'not-available': 'There is no notice board in this room.',
+  error: 'Something went wrong — try again.',
+};
+
+export default function NoticeBoardPanel({ getState, onRemove, onReport, isModerator, onClose }) {
   const [state, setState] = useState(() => {
     try { return getState ? getState() : null; } catch { return null; }
   });
@@ -69,6 +81,26 @@ export default function NoticeBoardPanel({ getState, onRemove, isModerator, onCl
       return;
     }
     setNotice(REASON_TEXT[res?.reason] || REASON_TEXT.error);
+    refresh();
+  };
+
+  // Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`): flag a
+  // flyer for a moderator. One flag per player, never your own
+  // flyer — the Report button is hidden for your own flyers and
+  // turns into a "Reported ✓" label once you have reported one
+  // (the `reported` flag comes from NoticeBoardSystem.getState,
+  // which polls every 500ms, so the label appears as soon as the
+  // server answers). Guests can report flyers too — like notes,
+  // only pinning is blocked for guests, never reporting.
+  const runReport = (flyer) => {
+    let res = { ok: false, reason: 'error' };
+    try { res = onReport ? onReport(flyer.id) : res; } catch { res = { ok: false, reason: 'error' }; }
+    if (res && res.ok) {
+      setNotice('Reported — a moderator will take a look.');
+      refresh();
+      return;
+    }
+    setNotice(REPORT_REASON_TEXT[res?.reason] || REPORT_REASON_TEXT.error);
     refresh();
   };
 
@@ -139,6 +171,22 @@ export default function NoticeBoardPanel({ getState, onRemove, isModerator, onCl
                   Take down
                 </button>
               )}
+              {/* Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`):
+                  flag a flyer for a moderator — not your own, and
+                  once you have reported it the button becomes a
+                  "Reported ✓" label. */}
+              {String(reader.addedBy) !== String(state.myUserId) && (
+                reader.reported ? (
+                  <span style={{ fontSize: 13, color: '#64748b', alignSelf: 'center' }}>🚩 Reported ✓</span>
+                ) : (
+                  <button
+                    onClick={() => runReport(reader)}
+                    style={{ ...btnStyle, background: 'transparent', color: '#b91c1c', border: '1px solid #b91c1c' }}
+                  >
+                    🚩 Report
+                  </button>
+                )
+              )}
             </div>
           </div>
         ) : (
@@ -181,6 +229,22 @@ export default function NoticeBoardPanel({ getState, onRemove, isModerator, onCl
                           >
                             Take down
                           </button>
+                        )}
+                        {/* Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`):
+                            flag a flyer for a moderator — not your
+                            own, and once you have reported it the
+                            button becomes a "Reported ✓" label. */}
+                        {!isMine && (
+                          flyer.reported ? (
+                            <span style={{ fontSize: 13, color: '#64748b', alignSelf: 'center' }}>🚩 Reported ✓</span>
+                          ) : (
+                            <button
+                              onClick={() => runReport(flyer)}
+                              style={{ ...btnStyle, background: 'transparent', color: '#b91c1c', border: '1px solid #b91c1c' }}
+                            >
+                              🚩 Report
+                            </button>
+                          )
                         )}
                       </div>
                     </div>

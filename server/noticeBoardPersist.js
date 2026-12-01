@@ -36,7 +36,7 @@
 import {
   createNoticeBoardState,
   parseNoticeBoardState,
-  serializeNoticeBoardState,
+  serializeNoticeBoardStateForStorage,
 } from '../src/village/noticeBoardState.js';
 
 // sq-notice-board-persist-v1 — marker for the v1 landing check.
@@ -57,6 +57,12 @@ export const NOTICE_BOARD_STATE_TABLE_SQL = `
  * pool or room. Throws on a DB error, same as saveTreeState —
  * the caller catches and warns. Returns true when the row was
  * written.
+ * Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`): the row
+ * stores the STORAGE serialization (flaggedBy + hidden included),
+ * not the wire shape — a restart must never un-hide a flagged
+ * flyer or forget who already flagged it. Rows written before
+ * this kit (wire shape) still load fine: parseNoticeBoardState
+ * repairs them to flaggedBy [] / hidden false.
  */
 export async function saveNoticeBoardState(pool, roomId, state) {
   if (!pool) return false;
@@ -67,7 +73,7 @@ export async function saveNoticeBoardState(pool, roomId, state) {
      VALUES ($1, $2::jsonb, NOW())
      ON CONFLICT (room_id)
      DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()`,
-    [safeRoom, JSON.stringify(serializeNoticeBoardState(state))]
+    [safeRoom, JSON.stringify(serializeNoticeBoardStateForStorage(state))]
   );
   return true;
 }

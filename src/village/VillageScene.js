@@ -2849,6 +2849,43 @@ export class VillageScene extends Phaser.Scene {
       this.noticeBoardSystem?.onPinResult(payload);
     });
 
+    // Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`):
+    // the report answer, the flagged-flyers list answers
+    // (moderator-only, per-room and all-rooms), the restore and
+    // strike answers, the removal answer, and the moderator
+    // alert when a flyer is reported — all routed to
+    // NoticeBoardSystem, same as the pin answer above. The
+    // flagged-flyers alert is its own event
+    // (board_flagged_notice, NOT note_flagged_notice) because
+    // flyers are a different content type.
+    socket.on('board_report_result', (payload = {}) => {
+      this.noticeBoardSystem?.onReportResult(payload);
+    });
+
+    socket.on('board_flagged_list_result', (payload = {}) => {
+      this.noticeBoardSystem?.onFlaggedFlyersListResult(payload);
+    });
+
+    socket.on('board_flagged_list_all_result', (payload = {}) => {
+      this.noticeBoardSystem?.onFlaggedFlyersListAllResult(payload);
+    });
+
+    socket.on('board_restore_result', (payload = {}) => {
+      this.noticeBoardSystem?.onRestoreFlyerResult(payload);
+    });
+
+    socket.on('board_strike_result', (payload = {}) => {
+      this.noticeBoardSystem?.onStrikeFlyerResult(payload);
+    });
+
+    socket.on('board_remove_result', (payload = {}) => {
+      this.noticeBoardSystem?.onRemoveResult(payload);
+    });
+
+    socket.on('board_flagged_notice', (payload = {}) => {
+      this.noticeBoardSystem?.onFlaggedFlyerNotice(payload);
+    });
+
     // Pick-Up Notes state (shared for the whole room — one floor
     // of notes per room, in-memory on the server like the notice
     // board, persisted to Postgres).

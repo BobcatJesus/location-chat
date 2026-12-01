@@ -7,13 +7,25 @@
 // whether it earns a strike. That keeps three people from ganging
 // up to strike someone over a harmless note.
 //
-//   Strike 1: the note is removed + the player gets a warning.
+// Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`): the SAME
+// strike pool now covers bulletin-board flyers too — one shared
+// strike count, one shared mute. A strike for a bad flyer counts
+// exactly like a strike for a bad note, and a mute stops the
+// player from BOTH leaving notes AND pinning flyers. The wording
+// names both everywhere a mute is described, so a player struck
+// for a flyer is never told only about notes (and vice versa).
+// The `kind` parameter ('note' | 'flyer') picks which content a
+// message names; it defaults to 'note', so every existing notes
+// call site is unchanged apart from the mute line now naming
+// both.
+//
+//   Strike 1: the note/flyer is removed + the player gets a warning.
 //     No mute.
-//   Strike 2: the player cannot write notes for 24 hours.
-//   Strike 3: the player cannot write notes for 7 days.
+//   Strike 2: the player cannot leave notes or pin flyers for 24 hours.
+//   Strike 3: the player cannot leave notes or pin flyers for 7 days.
 // Strikes expire 30 days after they are issued; expired strikes
-// do not count. The mute is NOTE-WRITING ONLY — the player can
-// still play, chat, and do quests. It targets the tool they
+// do not count. The mute is POSTING ONLY — the player can
+// still play, chat, and do quests. It targets the tools they
 // abused.
 //
 // NUMBERS THE USER DID NOT DECIDE (picked here, documented):
@@ -54,9 +66,12 @@ export const STRIKE_MUTE_3_MS = 7 * 24 * 60 * 60 * 1000;
  * `playerId` is the struck player's authorId (their email, or
  * their socket id for a guest — see the guest limitation above).
  * `noteId` is the note that earned it (for audit; null when the
- * strike was recorded without a note). `struckBy` is the
- * moderator's id. Times are ms since epoch; `expiresAt` is
- * derived (struckAt + STRIKE_EXPIRE_MS) when it is missing. */
+ * strike was recorded without a note). A flyer strike carries
+ * the flyer id here instead — the column is an audit id, and the
+ * shared pool does not distinguish which content earned the
+ * strike. `struckBy` is the moderator's id. Times are ms since
+ * epoch; `expiresAt` is derived (struckAt + STRIKE_EXPIRE_MS)
+ * when it is missing. */
 export function cleanStrike(raw = {}) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const playerId = String(r.playerId || '').trim();
@@ -86,15 +101,19 @@ export function activeStrikes(strikes, now = Date.now()) {
 }
 
 /**
- * Is this player muted from writing notes right now?
+ * Is this player muted from posting right now?
  * Returns { muted, mutedUntil, activeCount }.
  *   0–1 active strikes: not muted (1 strike is warning-only).
  *   2+ active strikes: muted until the LATEST strike's struckAt
  *     + 24h (2 strikes) or + 7 days (3+ strikes). `muted` is
  *     false once that window has passed, even though the strikes
  *     still count until they expire — so a player whose mute ran
- *     out can write again, but their next strike lands harder.
+ *     out can post again, but their next strike lands harder.
  * `mutedUntil` is 0 when there is no mute window at all.
+ * Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`): the
+ * mute is SHARED — it stops the player from BOTH leaving notes
+ * AND pinning flyers. The name stays computeNoteMute (every
+ * call site uses it) but the mute it computes now covers both.
  */
 export function computeNoteMute(strikes, now = Date.now()) {
   const t = Number(now) || Date.now();
@@ -119,11 +138,21 @@ export function muteUntilLabel(mutedUntil, now = Date.now()) {
   return `in ~${Math.round(ms / 86400000)} days`;
 }
 
-/** The exact words a muted player sees when they try to leave a
- * note (server sends this verbatim in the note_drop_result, so
- * the client never hardcodes its own copy). */
-export function mutedRefusalMessage(mutedUntil, now = Date.now()) {
-  return `📝 You can't leave notes right now — your notes were removed for breaking the rules. Try again ${muteUntilLabel(mutedUntil, now)}.`;
+/** The exact words a muted player sees when they try to post
+ * (server sends this verbatim in the note_drop_result /
+ * board_pin_result, so the client never hardcodes its own
+ * copy). Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`):
+ * the mute is SHARED, so the refusal names BOTH notes and
+ * flyers — "something you posted" because the mute could have
+ * come from either. `kind` picks the surface: 'note' (📝, the
+ * default — the notes form and drop gate) or 'flyer' (📌, the
+ * board pin refusal). */
+export function mutedRefusalMessage(mutedUntil, now = Date.now(), kind = 'note') {
+  const label = muteUntilLabel(mutedUntil, now);
+  if (kind === 'flyer') {
+    return `📌 You can't pin flyers or leave notes right now — something you posted was removed for breaking the rules. Try again ${label}.`;
+  }
+  return `📝 You can't leave notes or pin flyers right now — something you posted was removed for breaking the rules. Try again ${label}.`;
 }
 
 /**
@@ -131,17 +160,27 @@ export function mutedRefusalMessage(mutedUntil, now = Date.now()) {
  * verbatim in the note_strike_notice, so the client never
  * hardcodes its own copy). Strike 1 is a warning with no mute;
  * strike 2 names the 24h mute; strike 3+ names the 7-day mute.
+ * Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`): `kind`
+ * picks which content the message names — 'note' (default) or
+ * 'flyer'. Either way the MUTE line names both notes and
+ * flyers, because the mute covers both. The note strike-1
+ * warning keeps its old wording; the flyer strike-1 warning
+ * mirrors it.
  */
-export function strikeNoticeMessage({ strikeCount, muted, mutedUntil } = {}, now = Date.now()) {
+export function strikeNoticeMessage({ strikeCount, muted, mutedUntil, kind = 'note' } = {}, now = Date.now()) {
   const n = Number(strikeCount) || 1;
+  const removed = kind === 'flyer' ? 'one of your flyers' : 'one of your notes';
   if (n <= 1) {
+    if (kind === 'flyer') {
+      return '⚠️ A moderator removed one of your flyers for breaking the rules. That’s strike 1 — a warning. Another strike could stop you leaving notes or pinning flyers for a while.';
+    }
     return '⚠️ A moderator removed one of your notes for breaking the rules. That’s strike 1 — a warning. Another strike could stop you leaving notes for a while.';
   }
   const days = n >= 3 ? '7 days' : '24 hours';
   const when = muted && Number(mutedUntil) > 0
     ? ` Try again ${muteUntilLabel(mutedUntil, now)}.`
     : '';
-  return `⚠️ A moderator removed one of your notes for breaking the rules. That’s strike ${n} — you can’t leave notes for ${days}.${when}`;
+  return `⚠️ A moderator removed ${removed} for breaking the rules. That’s strike ${n} — you can’t leave notes or pin flyers for ${days}.${when}`;
 }
 
 /**
@@ -159,6 +198,10 @@ export function strikeNoticeMessage({ strikeCount, muted, mutedUntil } = {}, now
  *   Muted: the muted line with the count and the wait. (The
  *     apostrophe is the curly one, matching the panel's existing
  *     muted line byte-for-byte apart from the added count.)
+ * Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`): the
+ * mute is SHARED, so this line — shown in the notes write form
+ * AND on the flyer pin action — names BOTH notes and flyers.
+ * One line, one wording, both surfaces.
  */
 export function myStrikesLine(input = {}, now = Date.now()) {
   const { activeCount, muted, mutedUntil } = input || {};
@@ -168,18 +211,21 @@ export function myStrikesLine(input = {}, now = Date.now()) {
   if (stillMuted) {
     const wait = muteUntilLabel(mutedUntil, t);
     if (n >= 1) {
-      return `🚫 You have ${n} ${n === 1 ? 'strike' : 'strikes'} — you can’t leave notes right now — your notes were removed for breaking the rules. Try again ${wait}.`;
+      return `🚫 You have ${n} ${n === 1 ? 'strike' : 'strikes'} — you can’t leave notes or pin flyers right now — something you posted was removed for breaking the rules. Try again ${wait}.`;
     }
-    return `🚫 You can’t leave notes right now — your notes were removed for breaking the rules. Try again ${wait}.`;
+    return `🚫 You can’t leave notes or pin flyers right now — something you posted was removed for breaking the rules. Try again ${wait}.`;
   }
   if (n <= 0) return '';
   if (n === 1) {
-    return '⚠️ You have 1 strike — a warning. Another strike could stop you leaving notes for a while.';
+    return '⚠️ You have 1 strike — a warning. Another strike could stop you leaving notes or pinning flyers for a while.';
   }
-  return `⚠️ You have ${n} strikes. Another strike would stop you leaving notes for 7 days.`;
+  return `⚠️ You have ${n} strikes. Another strike would stop you leaving notes or pinning flyers for 7 days.`;
 }
 
 /** The exact words a player sees when a moderator clears their
  * strikes (server sends this verbatim in the note_strike_notice,
- * so the client never hardcodes its own copy). */
-export const STRIKES_CLEARED_MESSAGE = '✅ Your note strikes were cleared — you can leave notes again.';
+ * so the client never hardcodes its own copy).
+ * Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`): the
+ * clear lifts the SHARED mute, so it names both notes and
+ * flyers. */
+export const STRIKES_CLEARED_MESSAGE = '✅ Your strikes were cleared — you can leave notes and pin flyers again.';
