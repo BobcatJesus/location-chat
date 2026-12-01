@@ -77,9 +77,9 @@ describe('createUserRoom', () => {
     expect(room.contributors).toContain('anonymous');
   });
 
-  it('sets default radiusMeters to 50', () => {
+  it('sets default radiusMeters to 200 (entry-radius-200-everywhere v1, `sq-entry-radius-200-everywhere-v1`)', () => {
     const room = createUserRoom({ id: 'radius-test', name: 'R', lat: 3, lng: 3 });
-    expect(room.radiusMeters).toBe(50);
+    expect(room.radiusMeters).toBe(200);
   });
 });
 

@@ -8,12 +8,15 @@
 //      can be entered from farther away.
 //
 // These tests pin both values and the scope: the cap lives in
-// osmPoiFilter.js, the radius lives in POI_RADIUS in MapView.jsx,
-// and neither change touches the featured rooms (their own
-// radiusMeters), the manual/community rooms (loc.radius || 50),
-// or the app.jsx rooms fallback (still 100). The
-// authoritative-footprint match radius floor (100m) is a park
-// GPS-matching number, not the OSM pin radius, and is unchanged.
+// osmPoiFilter.js, the radius lives in POI_RADIUS in MapView.jsx.
+// NOTE (Entry Radius 200 Everywhere v1, `sq-entry-radius-200-everywhere-v1`,
+// Dec 1): the scope pins below were SUPERSEDED on purpose — the user
+// asked for 200m everywhere, so the featured rooms, the manual/community
+// rooms and the app.jsx rooms fallback are all 200m now too. The two
+// scope tests that used to pin "untouched" now pin the new 200m
+// behavior instead. The authoritative-footprint match radius floor
+// (100m) is a park GPS-matching number, not the OSM pin radius, and
+// is unchanged.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -47,9 +50,11 @@ describe('the cap is 5', () => {
 });
 
 describe('the OSM pin radius is 200m', () => {
-  it('POI_RADIUS is 200 in MapView.jsx', () => {
-    expect(mapSrc).toMatch(/const POI_RADIUS = 200; \/\/ metres/);
+  it('POI_RADIUS is 200 in MapView.jsx (aliases the shared entry radius)', () => {
+    expect(mapSrc).toMatch(/const POI_RADIUS = ENTRY_RADIUS_METERS;/);
+    expect(mapSrc).toContain("import { ENTRY_RADIUS_METERS, resolveEntryRadius } from '../village/roomRadius.js';");
     expect(mapSrc).not.toMatch(/const POI_RADIUS = 100;/);
+    expect(mapSrc).not.toMatch(/const POI_RADIUS = 200; \/\/ metres/);
   });
 
   it('OSM POIs carry POI_RADIUS as their radiusMeters', () => {
@@ -64,21 +69,23 @@ describe('the OSM pin radius is 200m', () => {
   });
 });
 
-describe('scope: featured and manual rooms are untouched', () => {
-  it('manual/community rooms still use loc.radius || 50', () => {
-    // Two addPin call sites for manual/community rooms (the
-    // POI_RADIUS comment also mentions the expression once,
-    // so the pin matches the full call shape, not the bare text).
-    const manualPins = mapSrc.match(/loc\.color \|\| '#f97316', loc\.radius \|\| 50/g) || [];
+describe('scope: 200m everywhere supersedes the old per-type radii', () => {
+  it('manual/community rooms now resolve through the shared entry radius (no loc.radius || 50 left)', () => {
+    // Two addPin call sites for manual/community rooms — both
+    // now resolve the room radius through resolveEntryRadius, so
+    // the drawn circle matches the 200m entry gate.
+    const manualPins = mapSrc.match(/resolveEntryRadius\(loc\.radiusMeters \?\? loc\.radius\)/g) || [];
     expect(manualPins.length).toBe(2);
+    expect(mapSrc).not.toContain('loc.radius || 50');
   });
 
   it('featured rooms still carry their own radiusMeters', () => {
     expect(mapSrc).toContain('room.radiusMeters,');
   });
 
-  it('the app.jsx rooms fallback is still 100 — OSM pins never flow through it', () => {
-    expect(appSrc).toContain('radiusMeters: r.radiusMeters || r.radius || 100');
+  it('the app.jsx rooms fallback is now the shared entry radius, not 100', () => {
+    expect(appSrc).toContain('radiusMeters: r.radiusMeters || r.radius || ENTRY_RADIUS_METERS');
+    expect(appSrc).not.toContain('radiusMeters: r.radiusMeters || r.radius || 100');
   });
 
   it('the authoritative-footprint match radius floor is still 100m', () => {

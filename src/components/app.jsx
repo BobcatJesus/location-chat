@@ -16,6 +16,9 @@ import { RIVER_OAKS_CENTER, BARNES_AND_NOBLE_ROOM_ID, BARNES_AND_NOBLE_POI, reso
 // riverOaksPreview.js): while it is active, entry checks use
 // the preview center instead of the real GPS location.
 import { findHomeRooms, homeCreateState, defaultHomeName, HOME_ROOM_RADIUS, ownerKeyFromProfile } from '../village/homeStorage.js';
+// Entry Radius 200 Everywhere v1 (`sq-entry-radius-200-everywhere-v1`):
+// one shared entry radius for every room type.
+import { ENTRY_RADIUS_METERS, resolveEntryRadius } from '../village/roomRadius.js';
 // Places Sync v1 (`sq-places-sync-v1`): the player's places follow
 // them between devices — each device uploads its local home places
 // on connect, the server merges by id and returns the merged list.
@@ -69,6 +72,8 @@ const isAvatarOnboardingComplete = (savedProfile) => {
     && hasText(savedProfile.footwear);
 };
 
+// Entry Radius 200 Everywhere v1 (`sq-entry-radius-200-everywhere-v1`):
+// community rooms resolve to the 200m entry radius.
 const normalizeCommunityRoom = (room) => {
   if (!room || room.lat == null || room.lng == null) return null;
   return {
@@ -76,7 +81,7 @@ const normalizeCommunityRoom = (room) => {
     name: room.name || 'Community Location',
     lat: Number(room.lat),
     lng: Number(room.lng),
-    radiusMeters: Number(room.radius ?? room.radiusMeters ?? 60),
+    radiusMeters: resolveEntryRadius(room.radius ?? room.radiusMeters),
     kind: 'community',
     category: room.category || 'social',
     emoji: room.emoji || '📍',
@@ -1191,7 +1196,7 @@ function App() {
           body: JSON.stringify({
             id: roomId, name: roomName,
             lat: location.latitude, lng: location.longitude,
-            radius: 60, category: cat.id,
+            radius: ENTRY_RADIUS_METERS, category: cat.id,
             emoji: cat.emoji, color: cat.color,
             creator: contributorName, description: '',
           }),
@@ -1229,7 +1234,7 @@ function App() {
       newRoom = createUserRoom({
         id: roomId, name: roomName,
         lat: location.latitude, lng: location.longitude,
-        radiusMeters: 60, contributor: contributorName, ownerId, isPublic: localRoomIsPublic,
+        radiusMeters: ENTRY_RADIUS_METERS, contributor: contributorName, ownerId, isPublic: localRoomIsPublic,
       });
     }
 
@@ -2098,7 +2103,7 @@ function App() {
                   <MapView
                     key={`places-${placesVersion}`}
                     location={location}
-                    rooms={allRooms.map((r) => ({ ...r, radiusMeters: r.radiusMeters || r.radius || 100 }))}
+                    rooms={allRooms.map((r) => ({ ...r, radiusMeters: r.radiusMeters || r.radius || ENTRY_RADIUS_METERS }))}
                     onEnterRoom={handleEnterRoom}
                     // River Oaks Preview v1 (`sq-river-oaks-preview-v1`):
                     // the preview center (or null). MapView centers

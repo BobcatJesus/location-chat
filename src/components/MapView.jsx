@@ -4,6 +4,9 @@ import 'leaflet/dist/leaflet.css';
 import { io } from 'socket.io-client';
 import { getDistanceMeters } from '../geo';
 import { filterAndCapPois } from '../village/osmPoiFilter.js';
+// Entry Radius 200 Everywhere v1 (`sq-entry-radius-200-everywhere-v1`):
+// one shared entry radius — OSM pins, featured, community, home.
+import { ENTRY_RADIUS_METERS, resolveEntryRadius } from '../village/roomRadius.js';
 
 const SOCKET_SERVER_URL = import.meta.env.VITE_BACKEND_URL ||
   (import.meta.env.PROD ? 'https://location-chat-production.up.railway.app' : 'http://localhost:4000');
@@ -124,14 +127,14 @@ const POI_TYPES = [
   { tag: 'craft', value: 'photographer',       emoji: '📷', color: '#818cf8', label: 'Photographer' },
 ];
 
-// OSM Cap 5 + Radius 200 v1 (`sq-osm-cap5-radius200-v1`): the
-// entry radius for OSM pins — the circle drawn around the pin and
-// the distance the entry gate measures against. Was 100m; the user
-// asked for 200m so a place can be entered from farther away.
-// Single source for the OSM pin radius only: featured rooms carry
-// their own radiusMeters and manual/community rooms use
-// loc.radius || 50, so neither is touched by this change.
-const POI_RADIUS = 200; // metres
+// Entry Radius 200 Everywhere v1 (`sq-entry-radius-200-everywhere-v1`):
+// the entry radius for OSM pins — the circle drawn around the pin and
+// the distance the entry gate measures against. Was 100m, then 200m
+// for OSM pins only (cap-5 kit); now it aliases the one shared entry
+// radius, so OSM pins, featured rooms, community rooms and home rooms
+// are all 200m. The cap-5 marker is kept: the value still comes from
+// this line, it just comes from the shared constant now.
+const POI_RADIUS = ENTRY_RADIUS_METERS; // metres (sq-osm-cap5-radius200-v1)
 const AUTHORITATIVE_FOOTPRINTS_URL = '/assets/footprints/parks.geojson';
 let authoritativeParkFootprints = [];
 let authoritativeParkFootprintsLoad = null;
@@ -735,7 +738,7 @@ export default function MapView({ location, rooms, onEnterRoom, previewCenter = 
     });
     socket.on('community_location_added', (loc) => {
       if (!leafletRef.current) return;
-      addPin(leafletRef.current, loc.lat, loc.lng, loc.name, loc.emoji || '📍', loc.color || '#f97316', loc.radius || 50,
+      addPin(leafletRef.current, loc.lat, loc.lng, loc.name, loc.emoji || '📍', loc.color || '#f97316', resolveEntryRadius(loc.radiusMeters ?? loc.radius),
         () => {
           const initialResult = resolveRoomFootprint(loc, null);
           onEnterRoomRef.current(
@@ -778,7 +781,7 @@ export default function MapView({ location, rooms, onEnterRoom, previewCenter = 
       .then(locs => {
         if (!leafletRef.current) return;
         locs.forEach(loc => {
-          addPin(leafletRef.current, loc.lat, loc.lng, loc.name, loc.emoji || '📍', loc.color || '#f97316', loc.radius || 50,
+          addPin(leafletRef.current, loc.lat, loc.lng, loc.name, loc.emoji || '📍', loc.color || '#f97316', resolveEntryRadius(loc.radiusMeters ?? loc.radius),
             () => {
               const initialResult = resolveRoomFootprint(loc, null);
               onEnterRoomRef.current(

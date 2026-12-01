@@ -4,15 +4,19 @@ import { getDistanceMeters } from '../src/geo.js';
 // rooms with the merged list from the server. homeStorage.js
 // imports nothing from this file, so there is no cycle.
 import { isHomeRoom, homeOwnerOf } from '../src/village/homeStorage.js';
+// Entry Radius 200 Everywhere v1 (`sq-entry-radius-200-everywhere-v1`):
+// the one shared entry radius — every featured room is 200m now.
+import { ENTRY_RADIUS_METERS } from '../src/village/roomRadius.js';
 
-// Pre-defined GPS-anchored locations
+// Pre-defined GPS-anchored locations — Entry Radius 200 Everywhere v1
+// (`sq-entry-radius-200-everywhere-v1`): every featured room is 200m now.
 export const ROOMS = [
   {
     id: 'starbucks-spring',
     name: 'Starbucks 43rd',
     lat: 29.8287,
     lng: -95.4304,
-    radiusMeters: 50,
+    radiusMeters: ENTRY_RADIUS_METERS,
     kind: 'gps',
     contributors: ['system']
   },
@@ -21,7 +25,7 @@ export const ROOMS = [
     name: "McDonald's Practice",
     lat: 29.7608,
     lng: -95.3624,
-    radiusMeters: 60,
+    radiusMeters: ENTRY_RADIUS_METERS,
     amenity: 'fast_food',
     tags: {
       name: "McDonald's Practice",
@@ -36,7 +40,7 @@ export const ROOMS = [
     name: 'MD Anderson Library',
     lat: 29.7218,
     lng: -95.3420,
-    radiusMeters: 120,
+    radiusMeters: ENTRY_RADIUS_METERS,
     amenity: 'library',
     buildingLevels: 2,
     source: 'gps+osm',
@@ -89,7 +93,7 @@ export const ROOMS = [
     name: 'Agora',
     lat: 29.7429,
     lng: -95.4026,
-    radiusMeters: 80,
+    radiusMeters: ENTRY_RADIUS_METERS,
     buildingLevels: 2,
     tags: {
       name: 'Agora',
@@ -103,7 +107,7 @@ export const ROOMS = [
     name: 'Downtown Plaza',
     lat: 29.7604,
     lng: -95.3698,
-    radiusMeters: 200,
+    radiusMeters: ENTRY_RADIUS_METERS,
     kind: 'gps',
     contributors: ['system']
   },
@@ -112,7 +116,7 @@ export const ROOMS = [
     name: 'Forest Gate',
     lat: 29.7630,
     lng: -95.3720,
-    radiusMeters: 180,
+    radiusMeters: ENTRY_RADIUS_METERS,
     amenity: 'park',
     kind: 'gps',
     contributors: ['system']
@@ -122,7 +126,7 @@ export const ROOMS = [
     name: 'Hermann Park',
     lat: 29.7213,
     lng: -95.3903,
-    radiusMeters: 320,
+    radiusMeters: ENTRY_RADIUS_METERS,
     amenity: 'park',
     tags: {
       name: 'Hermann Park',
@@ -148,7 +152,7 @@ export const ROOMS = [
     name: 'Shepherd Park',
     lat: 29.834235,
     lng: -95.417500,
-    radiusMeters: 220,
+    radiusMeters: ENTRY_RADIUS_METERS,
     amenity: 'park',
     roomShape: [
       { lat: 29.8335422, lon: -95.4186888 },
@@ -170,7 +174,7 @@ export const ROOMS = [
     name: 'Asgard Games',
     lat: 29.7365705,
     lng: -95.4109610,
-    radiusMeters: 100,
+    radiusMeters: ENTRY_RADIUS_METERS,
     amenity: 'games',
     tags: {
       name: 'Asgard Games',
@@ -189,7 +193,7 @@ export const ROOMS = [
     name: 'Sunset Temple',
     lat: 29.7585,
     lng: -95.3670,
-    radiusMeters: 180,
+    radiusMeters: ENTRY_RADIUS_METERS,
     kind: 'gps',
     contributors: ['system']
   },
@@ -198,7 +202,7 @@ export const ROOMS = [
     name: "Lola's Depot",
     lat: 29.74831,
     lng: -95.39097,
-    radiusMeters: 60,
+    radiusMeters: ENTRY_RADIUS_METERS,
     amenity: 'bar',
     tags: {
       name: "Lola's Depot",
@@ -234,7 +238,8 @@ export function loadUserRooms(ownerId) {
   } catch {}
 }
 
-export function createUserRoom({ id, name, lat, lng, radiusMeters = 50, contributor, ownerId, isPublic = false, kind = 'user-created' }) {
+// Entry Radius 200 Everywhere v1 (`sq-entry-radius-200-everywhere-v1`): new user rooms default to 200m.
+export function createUserRoom({ id, name, lat, lng, radiusMeters = ENTRY_RADIUS_METERS, contributor, ownerId, isPublic = false, kind = 'user-created' }) {
   // Id-keyed dedupe: a fast double-tap on a create button must not
   // register the same room twice. Normal rooms get a fresh
   // `user-<timestamp>` id each time, so this only bites for

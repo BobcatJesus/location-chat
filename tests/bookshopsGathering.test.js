@@ -122,8 +122,8 @@ describe('nothing else moved', () => {
     expect(OSM_POI_CAP).toBe(5);
   });
 
-  it('the pin radius is still 200m', () => {
-    expect(mapSrc).toMatch(/const POI_RADIUS = 200;/);
+  it('the pin radius is still 200m (now via the shared entry radius, `sq-entry-radius-200-everywhere-v1`)', () => {
+    expect(mapSrc).toMatch(/const POI_RADIUS = ENTRY_RADIUS_METERS;/);
   });
 
   it('other retail shops are still dropped', () => {

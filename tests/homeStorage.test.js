@@ -186,7 +186,7 @@ describe('create home v1.1', () => {
   it('carries the v1.1 marker (v1 marker kept)', () => {
     expect(HOME_STORAGE_MARKER_V1_1).toBe('sq-your-place-v1-1');
     expect(HOME_STORAGE_MARKER_V1).toBe('sq-your-place-v1');
-    expect(HOME_ROOM_RADIUS).toBe(60);
+    expect(HOME_ROOM_RADIUS).toBe(200); // Entry Radius 200 Everywhere v1 (`sq-entry-radius-200-everywhere-v1`)
   });
 
   it('finds the home room in a rooms list, or null when not created', () => {

@@ -83,7 +83,9 @@ describe('Barnes & Noble identity: the one live OSM element', () => {
     // POI_RADIUS in MapView.jsx is the single source for the OSM
     // pin radius — the POI must stay equal to it, or the gate
     // would treat a button entry differently from a pin tap.
-    expect(mapSrc).toContain('const POI_RADIUS = 200');
+    // (Entry Radius 200 Everywhere v1, `sq-entry-radius-200-everywhere-v1`:
+    // POI_RADIUS now aliases the shared entry radius, still 200.)
+    expect(mapSrc).toContain('const POI_RADIUS = ENTRY_RADIUS_METERS');
   });
 });
 

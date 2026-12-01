@@ -97,6 +97,9 @@
 //     Builder decision, not a user decision — say so if questioned.
 //
 
+// Entry Radius 200 Everywhere v1 (`sq-entry-radius-200-everywhere-v1`): one shared entry radius.
+import { ENTRY_RADIUS_METERS } from './roomRadius.js';
+
 export const HOME_STORAGE_MARKER_V1 = 'sq-your-place-v1';
 export const HOME_STORAGE_MARKER_V1_1 = 'sq-your-place-v1-1';
 export const HOME_DROP_MARKER_V1 = 'sq-home-drop-v1';
@@ -120,7 +123,9 @@ export const HOME_FLOOR_W = 1600;
 export const HOME_FLOOR_H = 900;
 
 // GPS radius of a home room on the map (same as a created place).
-export const HOME_ROOM_RADIUS = 60;
+// Entry Radius 200 Everywhere v1 (`sq-entry-radius-200-everywhere-v1`):
+// home rooms are 200m now, like every other room.
+export const HOME_ROOM_RADIUS = ENTRY_RADIUS_METERS;
 
 // NUMBERS THE USER DID NOT DECIDE (picked here, documented):
 //   - Home storage has NO capacity limit (your place is your place)
