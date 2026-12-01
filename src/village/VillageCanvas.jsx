@@ -1254,6 +1254,12 @@ export default function VillageCanvas({ room, profile, onLeave, onReturnHome, lo
           // report a flyer from the board — one flag per player,
           // never your own flyer. Guests can report flyers too.
           onReport={(flyerId) => gameRef.current?.scene?.getScene('VillageScene')?.noticeBoardSystem?.reportFlyer?.(flyerId) || { ok: false, reason: 'error' }}
+          // Board Strike Button v1 (`sq-board-strike-button-v1`):
+          // strike a flyer from the board itself — moderators only,
+          // never your own flyer. Same strikeFlyer the flagged
+          // panel uses; roomId is optional (the board is always
+          // the current room), so pass just the flyer id.
+          onStrike={(flyerId) => gameRef.current?.scene?.getScene('VillageScene')?.noticeBoardSystem?.strikeFlyer?.(flyerId) || { ok: false, reason: 'error' }}
           isModerator={isModerator}
           onClose={() => setOpenNoticeBoard(false)}
         />

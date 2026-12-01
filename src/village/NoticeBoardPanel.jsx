@@ -17,12 +17,22 @@
 //   onReport(flyerId) — returns { ok, reason? } (`sq-flyer-report-strike-v1`)
 //     (NoticeBoardSystem.reportFlyer) — flags a flyer for a
 //     moderator. One flag per player, never your own flyer.
+//   onStrike(flyerId) — returns { ok, reason? }
+//     (Board Strike Button v1, `sq-board-strike-button-v1`)
+//     (NoticeBoardSystem.strikeFlyer) — takes the flyer down AND
+//     records a strike against its author, in the SHARED pool.
+//     Moderators only, never your own flyer. The board is always
+//     the current room, so no roomId is passed.
 //   isModerator — whether this player is a moderator (VillageCanvas
 //     prop); moderators can take down any flyer, everyone else only
 //     their own. The server re-validates either way.
 //   onClose()
 
 import React, { useEffect, useState } from 'react';
+
+// Board Strike Button v1 — the kit marker, exported so tests can
+// pin it (same pattern as NOTE_GUEST_BLOCK_MARKER in noteState.js).
+export const BOARD_STRIKE_BUTTON_MARKER = 'sq-board-strike-button-v1';
 
 const REASON_TEXT = {
   'not-found': 'That flyer is no longer on the board.',
@@ -41,12 +51,34 @@ const REPORT_REASON_TEXT = {
   error: 'Something went wrong — try again.',
 };
 
-export default function NoticeBoardPanel({ getState, onRemove, onReport, isModerator, onClose }) {
+// Board Strike Button v1 (`sq-board-strike-button-v1`): strike
+// refusal words, mirroring STRIKE_REASON_TEXT in NotePanel.jsx
+// (`sq-notes-strikes-v1.1`) — the server re-checks every one of
+// these, so these are only the client-side answers before
+// anything is emitted.
+const STRIKE_REASON_TEXT = {
+  'not-found': 'That flyer is already gone.',
+  'not-allowed': 'Only a moderator can strike a flyer.',
+  'own-flyer': 'You can’t strike your own flyer.',
+  'rate-limited': 'Slow down a moment — try again shortly.',
+  offline: 'You seem to be offline — try again when you’re connected.',
+  'not-available': 'There is no notice board in this room.',
+  'not-joined': 'You’re not in the room yet — try again in a moment.',
+  error: 'Something went wrong — try again.',
+};
+
+export default function NoticeBoardPanel({ getState, onRemove, onReport, onStrike, isModerator, onClose }) {
   const [state, setState] = useState(() => {
     try { return getState ? getState() : null; } catch { return null; }
   });
   const [notice, setNotice] = useState('');
   const [reader, setReader] = useState(null); // flyer being read, or null
+  // Board Strike Button v1 (`sq-board-strike-button-v1`): the flyer
+  // id whose strike button is armed — a strike is a real
+  // consequence, so the button asks twice (first tap arms it,
+  // second tap strikes). An id, not a boolean, because the list
+  // has many flyers (same shape as the flagged panel).
+  const [confirmStrikeFlyerId, setConfirmStrikeFlyerId] = useState(null);
 
   useEffect(() => {
     const t = setInterval(() => {
@@ -101,6 +133,35 @@ export default function NoticeBoardPanel({ getState, onRemove, onReport, isModer
       return;
     }
     setNotice(REPORT_REASON_TEXT[res?.reason] || REPORT_REASON_TEXT.error);
+    refresh();
+  };
+
+  // Board Strike Button v1 (`sq-board-strike-button-v1`): take this
+  // flyer down AND strike its author — moderators only, from the
+  // board itself, so a bad flyer you are reading can be struck
+  // without hunting for it in the flagged list (and a flyer nobody
+  // flagged yet is strikable at all). Same two-tap confirm as the
+  // note read popup (`sq-notes-strikes-v1.1`): first tap arms it,
+  // second tap strikes. The server removes the flyer first, so a
+  // strike can never land on an already-gone flyer, and refuses
+  // your own flyer.
+  const runStrike = (flyer) => {
+    if (!flyer) return;
+    if (confirmStrikeFlyerId !== flyer.id) {
+      setConfirmStrikeFlyerId(flyer.id);
+      setNotice('Tap again to strike — this takes the flyer down and records a strike against its author.');
+      return;
+    }
+    setConfirmStrikeFlyerId(null);
+    let res = { ok: false, reason: 'error' };
+    try { res = onStrike ? onStrike(flyer.id) : res; } catch { res = { ok: false, reason: 'error' }; }
+    if (res && res.ok) {
+      setNotice('Taking it down and recording the strike…');
+      setReader(null);
+      refresh();
+      return;
+    }
+    setNotice(STRIKE_REASON_TEXT[res?.reason] || STRIKE_REASON_TEXT.error);
     refresh();
   };
 
@@ -171,6 +232,24 @@ export default function NoticeBoardPanel({ getState, onRemove, onReport, isModer
                   Take down
                 </button>
               )}
+              {/* Board Strike Button v1 (`sq-board-strike-button-v1`):
+                  strike from the board itself — moderators only,
+                  never your own flyer (the server refuses that
+                  anyway). Two taps: first arms it ("Strike them?"),
+                  second strikes. */}
+              {isModerator && String(reader.addedBy) !== String(state.myUserId) && (
+                <button
+                  onClick={() => runStrike(reader)}
+                  style={{
+                    ...btnStyle,
+                    background: confirmStrikeFlyerId === reader.id ? '#92400e' : 'transparent',
+                    color: confirmStrikeFlyerId === reader.id ? '#fff' : '#92400e',
+                    border: '1px solid #92400e',
+                  }}
+                >
+                  {confirmStrikeFlyerId === reader.id ? 'Strike them?' : 'Take down + strike'}
+                </button>
+              )}
               {/* Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`):
                   flag a flyer for a moderator — not your own, and
                   once you have reported it the button becomes a
@@ -188,6 +267,13 @@ export default function NoticeBoardPanel({ getState, onRemove, onReport, isModer
                 )
               )}
             </div>
+            {/* Board Strike Button v1 (`sq-board-strike-button-v1`):
+                the notice also shows in the reader view — a strike
+                refusal from here would otherwise be invisible (the
+                list branch below is the only place it rendered). */}
+            {notice && (
+              <div style={{ fontSize: 13, marginTop: 10, color: '#92400e' }}>{notice}</div>
+            )}
           </div>
         ) : (
           <>
@@ -228,6 +314,24 @@ export default function NoticeBoardPanel({ getState, onRemove, onReport, isModer
                             style={{ ...btnStyle, background: 'transparent', color: '#92400e', border: '1px solid #92400e' }}
                           >
                             Take down
+                          </button>
+                        )}
+                        {/* Board Strike Button v1 (`sq-board-strike-button-v1`):
+                            strike from the board itself — moderators
+                            only, never your own flyer. Two taps:
+                            first arms it ("Strike them?"), second
+                            strikes. */}
+                        {isModerator && !isMine && (
+                          <button
+                            onClick={() => runStrike(flyer)}
+                            style={{
+                              ...btnStyle,
+                              background: confirmStrikeFlyerId === flyer.id ? '#92400e' : 'transparent',
+                              color: confirmStrikeFlyerId === flyer.id ? '#fff' : '#92400e',
+                              border: '1px solid #92400e',
+                            }}
+                          >
+                            {confirmStrikeFlyerId === flyer.id ? 'Strike them?' : 'Take down + strike'}
                           </button>
                         )}
                         {/* Flyer Report/Strike v1 (`sq-flyer-report-strike-v1`):
