@@ -33,6 +33,13 @@ export const NOTICE_BOARD_MARKER = 'sq-notice-board-v1';
 // Boards in every location (not just Agora) — marker for the
 // everywhere landing check.
 export const NOTICE_BOARD_EVERYWHERE_MARKER = 'sq-notice-board-everywhere-v1';
+// Notice Board Guest Pin Block v1 (`sq-board-guest-pin-block-v1`):
+// guests can READ the board but cannot pin a flyer to it. The exact
+// words a guest is told are the user's own, parallel to the notes
+// message ("you need an account before you can post notes"). The
+// server sends these words in the board_pin_result refusal, so the
+// client never hardcodes its own copy.
+export const GUEST_BOARD_MESSAGE = 'you need an account before you can pin a flyer';
 export const NOTICE_BOARD_MAX_FLYERS = 10;
 // Flyers are the inventory v1 flyers: same limits.
 export const NOTICE_BOARD_TITLE_MAX = 60;

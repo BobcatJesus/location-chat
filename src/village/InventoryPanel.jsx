@@ -69,6 +69,11 @@ import { muteUntilLabel, myStrikesLine } from './strikeState.js';
 // user's own words, shared with the server so the panel and the
 // refusal say the same thing.
 import { GUEST_NOTE_MESSAGE } from './noteState.js';
+// Notice Board Guest Pin Block v1 (`sq-board-guest-pin-block-v1`):
+// the words a guest sees instead of the pin button — the user's
+// own words, shared with the server so the panel and the refusal
+// say the same thing.
+import { GUEST_BOARD_MESSAGE } from './noticeBoardState.js';
 
 // Mailbox v1.2 (`sq-mailbox-v1.2`): the pocket line naming where
 // your mailbox(es) are — the real room name(s), never a generic
@@ -104,6 +109,11 @@ const REASON_TEXT = {
   'puzzle-piece-use-board': 'Place it on the puzzle board — that frees the slot.',
   'puzzle-piece-no-drop': 'Puzzle pieces can’t be dropped — place them on the puzzle board.',
   'not-flyer': 'Only flyers can be pinned to the notice board.',
+  // Notice Board Guest Pin Block v1 (`sq-board-guest-pin-block-v1`):
+  // belt-and-braces — if the pin action ever returns a guest
+  // refusal (the panel gate bypassed), the panel notice shows the
+  // user's own words, not a generic error.
+  'guest': GUEST_BOARD_MESSAGE,
   'not-decoration': 'Only decorations can be placed like that.',
   'not-hat': 'Only the Santa hat goes on the cat.',
   'not-near-cat': 'Walk up to the cat to put the hat on her.',
@@ -566,7 +576,18 @@ export default function InventoryPanel({
                           Open puzzle board 🧩
                         </button>
                       )}
-                      {item.type === 'flyer' && (
+                      {/* Notice Board Guest Pin Block v1
+                          (`sq-board-guest-pin-block-v1`): a guest can
+                          READ the board but cannot pin a flyer to
+                          it — no pin button, just the message (the
+                          user's own words). Making a flyer stays
+                          open to guests; only pinning is blocked.
+                          The rest of the pocket still works. */}
+                      {item.type === 'flyer' && (isGuest ? (
+                        <div style={{ fontSize: 13, color: '#92400e', marginTop: 2 }}>
+                          {GUEST_BOARD_MESSAGE}
+                        </div>
+                      ) : (
                         <button
                           onClick={() => run(
                             () => onPinFlyer && onPinFlyer(item.id),
@@ -577,7 +598,7 @@ export default function InventoryPanel({
                         >
                           Pin to board 📌
                         </button>
-                      )}
+                      ))}
                       {item.type === 'decoration' && (
                         <button
                           onClick={() => run(

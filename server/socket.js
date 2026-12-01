@@ -154,6 +154,7 @@ import {
 } from './moderators.js';
 import {
   NOTICE_BOARD_MAX_FLYERS,
+  GUEST_BOARD_MESSAGE,
   createNoticeBoardState,
   pinFlyer,
   removeFlyer,
@@ -3567,6 +3568,21 @@ io.on('connection', (socket) => {
     if (!roomId) return;
     if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
     const userId = socketUserMap[socket.id] || socket.id;
+    // NOTICE BOARD GUEST PIN BLOCK (`sq-board-guest-pin-block-v1`):
+    // guests can READ the board but cannot pin a flyer to it.
+    // Checked FIRST, before the rate limit, so a guest pin never
+    // burns a rate-limit slot and never touches the board. The
+    // refusal goes through the board_pin_result answer (ok:false,
+    // reason 'guest') to the requesting socket ONLY — never a
+    // broadcast. The exact refusal words travel in the payload
+    // (message), so the client never hardcodes its own copy.
+    // Guests can still read the board; only pinning is blocked.
+    if (socketIsGuest[socket.id]) {
+      socket.emit('board_pin_result', {
+        id, ok: false, reason: 'guest', message: GUEST_BOARD_MESSAGE,
+      });
+      return;
+    }
     const rate = checkRateLimit(userId);
     if (!rate.allowed) return;
     // Notice board persistence (`sq-notice-board-persist-v1`): load

@@ -39,9 +39,11 @@ import {
   NOTICE_BOARD_MARKER,
   NOTICE_BOARD_EVERYWHERE_MARKER,
   NOTICE_BOARD_MAX_FLYERS,
+  GUEST_BOARD_MESSAGE,
   createNoticeBoardState,
   parseNoticeBoardState,
 } from './noticeBoardState.js';
+import { isGuestProfile } from './noteState.js';
 
 // How close you must stand to read the board (E key) or click it.
 const BOARD_OPEN_RANGE = 170; // px, same as the bartender's talk range
@@ -130,6 +132,19 @@ export class NoticeBoardSystem {
    * pin never lands, nothing is lost. Returns { ok, pending?, reason? }. */
   pinFlyer(title, text, itemId) {
     if (!this.enabled) return { ok: false, reason: 'not-available' };
+    // Notice Board Guest Pin Block v1 (`sq-board-guest-pin-block-v1`):
+    // guests can READ the board but cannot pin a flyer to it. This
+    // is the client-side check only (the pocket hides the pin
+    // button from guests too); the server re-checks in board_pin
+    // and refuses with the same words, so a bad client cannot pin
+    // anyway. Checked first, before the empty-flyer and offline
+    // gates, so a guest never starts a pending pin and never loses
+    // the flyer. The source of truth is the scene's profile (see
+    // isGuestProfile in noteState.js).
+    if (isGuestProfile(this.scene?.profile)) {
+      try { this.scene?.onSystemNotice?.(GUEST_BOARD_MESSAGE); } catch {}
+      return { ok: false, reason: 'guest' };
+    }
     if (!this.scene?.socket?.connected) return { ok: false, reason: 'offline' };
     const cleanTitle = String(title || '').trim().slice(0, 60);
     const cleanText = String(text || '').trim().slice(0, 200);
@@ -145,6 +160,29 @@ export class NoticeBoardSystem {
       return { ok: false, reason: 'error' };
     }
     return { ok: true, pending: true, id };
+  }
+
+  /** The server answered a pin (board_pin_result). ok:true needs
+   * nothing — the board_state broadcast confirms the pin (see
+   * applyState). ok:false clears the pending pin and shows the
+   * server's message. A refusal for a different pin id is ignored
+   * (it belongs to another attempt). The guest refusal travels
+   * here: the server sends the exact words in the payload's
+   * `message`, so this falls back to the shared constant only
+   * when the message is missing. */
+  onPinResult(payload = {}) {
+    if (!payload || payload.ok) return;
+    if (!this._pendingPin) return;
+    if (payload.id && String(payload.id) !== String(this._pendingPin.id)) return;
+    this._pendingPin = null;
+    // The server sends the exact words in the payload's `message`,
+    // so the fallback below only matters when the message is
+    // missing — and then only a guest refusal gets the guest words.
+    const msg = String(payload.message || '')
+      || (payload.reason === 'guest'
+        ? GUEST_BOARD_MESSAGE
+        : '📌 The room didn\u2019t take that — try again.');
+    try { this.scene?.onSystemNotice?.(msg); } catch {}
   }
 
   // ---- removing ------------------------------------------------------------

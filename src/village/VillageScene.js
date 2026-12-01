@@ -2842,6 +2842,12 @@ export class VillageScene extends Phaser.Scene {
     socket.on('board_state', (payload = {}) => {
       this.noticeBoardSystem?.applyState(payload);
     });
+    // Notice Board Guest Pin Block v1 (`sq-board-guest-pin-block-v1`):
+    // the server's answer to a refused pin (guest) — clears the
+    // pending pin and shows the server's message.
+    socket.on('board_pin_result', (payload = {}) => {
+      this.noticeBoardSystem?.onPinResult(payload);
+    });
 
     // Pick-Up Notes state (shared for the whole room — one floor
     // of notes per room, in-memory on the server like the notice
