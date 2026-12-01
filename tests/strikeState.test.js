@@ -30,6 +30,7 @@ import {
   muteUntilLabel,
   mutedRefusalMessage,
   strikeNoticeMessage,
+  myStrikesLine,
   STRIKES_CLEARED_MESSAGE,
 } from '../src/village/strikeState.js';
 
@@ -206,5 +207,66 @@ describe('muteUntilLabel + messages', () => {
   it('the cleared message says notes are open again', () => {
     expect(STRIKES_CLEARED_MESSAGE).toMatch(/cleared/i);
     expect(STRIKES_CLEARED_MESSAGE).toMatch(/leave notes again/);
+  });
+});
+
+// My Strikes Display v1 (`sq-my-strikes-display-v1`): the line
+// the write form shows for MY OWN active strike count, from the
+// same get_my_note_status answer the mute comes from — so a
+// warning stays visible after the strike toast fades, and a
+// player struck while offline sees it here too.
+describe('myStrikesLine', () => {
+  it('shows nothing with 0 strikes', () => {
+    expect(myStrikesLine({ activeCount: 0, muted: false, mutedUntil: 0 }, NOW)).toBe('');
+    expect(myStrikesLine({ activeCount: 0 }, NOW)).toBe('');
+    expect(myStrikesLine(null, NOW)).toBe('');
+    expect(myStrikesLine(undefined, NOW)).toBe('');
+  });
+
+  it('1 strike, not muted: a warning line mirroring the strike-1 toast', () => {
+    const line = myStrikesLine({ activeCount: 1, muted: false, mutedUntil: 0 }, NOW);
+    expect(line).toMatch(/You have 1 strike/);
+    expect(line).toMatch(/warning/i);
+    expect(line).toMatch(/Another strike could stop you leaving notes/);
+    expect(line).not.toMatch(/can.t leave notes right now/);
+  });
+
+  it('2 strikes, not muted: names the 7-day mute the next strike would bring', () => {
+    const line = myStrikesLine({ activeCount: 2, muted: false, mutedUntil: 0 }, NOW);
+    expect(line).toMatch(/You have 2 strikes/);
+    expect(line).toMatch(/Another strike would stop you leaving notes for 7 days/);
+  });
+
+  it('3 strikes, not muted: same 7-day warning, plural', () => {
+    const line = myStrikesLine({ activeCount: 3, muted: false, mutedUntil: 0 }, NOW);
+    expect(line).toMatch(/You have 3 strikes/);
+    expect(line).toMatch(/7 days/);
+  });
+
+  it('muted with 2 strikes: the muted line with the count and the wait', () => {
+    const line = myStrikesLine({ activeCount: 2, muted: true, mutedUntil: NOW + DAY }, NOW);
+    expect(line).toMatch(/You have 2 strikes/);
+    expect(line).toMatch(/can.t leave notes right now/);
+    expect(line).toMatch(/breaking the rules/);
+    expect(line).toMatch(/Try again in ~24 hours/);
+  });
+
+  it('muted with 3 strikes: same, plural and the longer wait', () => {
+    const line = myStrikesLine({ activeCount: 3, muted: true, mutedUntil: NOW + 7 * DAY }, NOW);
+    expect(line).toMatch(/You have 3 strikes/);
+    expect(line).toMatch(/can.t leave notes right now/);
+    expect(line).toMatch(/Try again in ~7 days/);
+  });
+
+  it('a mute whose window already ran out is treated as not muted', () => {
+    const line = myStrikesLine({ activeCount: 2, muted: true, mutedUntil: NOW - 1000 }, NOW);
+    expect(line).toMatch(/You have 2 strikes/);
+    expect(line).not.toMatch(/can.t leave notes right now/);
+  });
+
+  it('muted with no count still says the mute plainly, never "0 strikes"', () => {
+    const line = myStrikesLine({ activeCount: 0, muted: true, mutedUntil: NOW + DAY }, NOW);
+    expect(line).toMatch(/can.t leave notes right now/);
+    expect(line).not.toMatch(/0 strikes/);
   });
 });

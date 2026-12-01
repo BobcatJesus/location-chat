@@ -60,7 +60,9 @@ import React, { useEffect, useRef, useState } from 'react';
 // Notes Strike System v1 (`sq-notes-strikes-v1`): the plain-words
 // wait for a mutedUntil ("in ~2 days"), shared with the server
 // so the form and the refusal say the same thing.
-import { muteUntilLabel } from './strikeState.js';
+// My Strikes Display v1 (`sq-my-strikes-display-v1`): the line
+// for my own active strike count, from the same status.
+import { muteUntilLabel, myStrikesLine } from './strikeState.js';
 
 // Notes Guest Block v1 (`sq-notes-guest-block-v1`): the exact
 // words a guest sees instead of the write-a-note form — the
@@ -214,6 +216,20 @@ export default function InventoryPanel({
   const noteMuteLabel = noteMuted
     ? muteUntilLabel(Number(noteStatus.mutedUntil), Number(noteStatus.now || Date.now()))
     : '';
+  // My Strikes Display v1 (`sq-my-strikes-display-v1`): my own
+  // active strike count, from the same polled status the mute
+  // comes from — '' when I have no strikes, so nothing extra
+  // shows. The 500ms poll above keeps it live while the form
+  // stays open (a strike landing, a mute expiring, or strikes
+  // being cleared all show up without reopening).
+  const myStrikesLineText = myStrikesLine(
+    {
+      activeCount: noteStatus?.activeCount,
+      muted: noteMuted,
+      mutedUntil: noteStatus?.mutedUntil,
+    },
+    noteStatus?.now || Date.now(),
+  );
   // Pick-Up Notes v1.1 (`sq-pickup-notes-v1.1`): sheets of note
   // paper in the pocket, read off the described items (the stack
   // carries its sheetsLeft, same as wrapping paper).
@@ -836,22 +852,38 @@ export default function InventoryPanel({
                       the form. The mute is note-writing only; the
                       rest of the pocket still works. The server
                       still enforces it, so this is display, not
-                      the gate. */}
+                      the gate.
+                      My Strikes Display v1
+                      (`sq-my-strikes-display-v1`): the form also
+                      shows MY OWN active strike count — a warning
+                      stays visible after the strike toast fades,
+                      and a player struck while offline sees it
+                      here too. When muted, the count rides inside
+                      the muted line; when not muted, the warning
+                      sits above the paper/cost line. Guests never
+                      see it: the guest message replaces this
+                      whole form. */}
                   {noteMuted ? (
                     <div style={{ fontSize: 13, color: '#92400e', marginTop: 6 }}>
-                      🚫 You can’t leave notes right now — your notes were removed for breaking the rules.
-                      Try again {noteMuteLabel}.
+                      {myStrikesLineText}
                     </div>
                   ) : (
-                    <div style={{ fontSize: 12.5, color: '#3d6a8a', marginTop: 2 }}>
-                      Costs one sheet of note paper — 2 coins for 3 sheets at the Agora bar.
-                      {notePaperSheets > 0
-                        ? ` You have ${notePaperSheets} ${notePaperSheets === 1 ? 'sheet' : 'sheets'}.`
-                        : ` You have no note paper — buy some at the Agora bar first.`}
-                      {' '}It lands on the floor where you’re standing —
-                      anyone here can read it, no name is shown, and it
-                      fades away after 48 hours.
-                    </div>
+                    <>
+                      {myStrikesLineText ? (
+                        <div style={{ fontSize: 13, color: '#92400e', marginTop: 6 }}>
+                          {myStrikesLineText}
+                        </div>
+                      ) : null}
+                      <div style={{ fontSize: 12.5, color: '#3d6a8a', marginTop: 2 }}>
+                        Costs one sheet of note paper — 2 coins for 3 sheets at the Agora bar.
+                        {notePaperSheets > 0
+                          ? ` You have ${notePaperSheets} ${notePaperSheets === 1 ? 'sheet' : 'sheets'}.`
+                          : ` You have no note paper — buy some at the Agora bar first.`}
+                        {' '}It lands on the floor where you’re standing —
+                        anyone here can read it, no name is shown, and it
+                        fades away after 48 hours.
+                      </div>
+                    </>
                   )}
                   <textarea
                     value={noteText}

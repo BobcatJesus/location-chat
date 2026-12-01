@@ -144,6 +144,41 @@ export function strikeNoticeMessage({ strikeCount, muted, mutedUntil } = {}, now
   return `⚠️ A moderator removed one of your notes for breaking the rules. That’s strike ${n} — you can’t leave notes for ${days}.${when}`;
 }
 
+/**
+ * My Strikes Display v1 (`sq-my-strikes-display-v1`): the line
+ * the write form shows for MY OWN active strike count, from the
+ * same get_my_note_status answer the mute comes from — so a
+ * warning stays visible after the strike toast fades, and a
+ * player struck while offline sees it here too. Returns '' when
+ * there is nothing to show (no strikes). The panel calls this
+ * with noteStatus; the wording lives here, never in the panel.
+ *   Not muted, 1 strike: a warning mirroring the strike-1 toast.
+ *   Not muted, 2+ strikes: the mute has run out but the strikes
+ *     are still active — name the 7-day mute the next strike
+ *     would bring.
+ *   Muted: the muted line with the count and the wait. (The
+ *     apostrophe is the curly one, matching the panel's existing
+ *     muted line byte-for-byte apart from the added count.)
+ */
+export function myStrikesLine(input = {}, now = Date.now()) {
+  const { activeCount, muted, mutedUntil } = input || {};
+  const n = Math.floor(Number(activeCount) || 0);
+  const t = Number(now) || Date.now();
+  const stillMuted = Boolean(muted) && Number(mutedUntil) > t;
+  if (stillMuted) {
+    const wait = muteUntilLabel(mutedUntil, t);
+    if (n >= 1) {
+      return `🚫 You have ${n} ${n === 1 ? 'strike' : 'strikes'} — you can’t leave notes right now — your notes were removed for breaking the rules. Try again ${wait}.`;
+    }
+    return `🚫 You can’t leave notes right now — your notes were removed for breaking the rules. Try again ${wait}.`;
+  }
+  if (n <= 0) return '';
+  if (n === 1) {
+    return '⚠️ You have 1 strike — a warning. Another strike could stop you leaving notes for a while.';
+  }
+  return `⚠️ You have ${n} strikes. Another strike would stop you leaving notes for 7 days.`;
+}
+
 /** The exact words a player sees when a moderator clears their
  * strikes (server sends this verbatim in the note_strike_notice,
  * so the client never hardcodes its own copy). */
