@@ -38,7 +38,7 @@ export const OSM_POI_CAP = 5;
 // place becomes a room; remove one and it stops. Everything not
 // listed here is dropped — all office types, bank, atm, pharmacy,
 // clinic, doctors, dentist, veterinary, post_office, fuel, school,
-// and the retail/errand shops (clothes, music, art,
+// playground, and the retail/errand shops (clothes, music, art,
 // hairdresser, beauty, car_parts, hardware, florist, gift, shoes,
 // jewelry, mobile_phone, electronics, laundry, dry_cleaning,
 // bicycle, pet, optician, variety_store, mall, department_store,
@@ -71,7 +71,12 @@ export const GATHERING_POI_TYPES = new Set([
   'leisure:garden',
   'leisure:nature_reserve',
   'leisure:dog_park',
-  'leisure:playground',
+  // Drop playgrounds v1 (`sq-drop-playgrounds-v1`): leisure=playground
+  // was here — removed. Playgrounds are where children play, and
+  // this app rewards being near a place to enter its room, so a
+  // playground room would incentivise adults to hang around where
+  // kids play. Playgrounds must never become pins/rooms. (Schools
+  // were already excluded; see the dropped list in the header.)
   'leisure:swimming_pool',
   'leisure:marina',
   'leisure:fishing',
