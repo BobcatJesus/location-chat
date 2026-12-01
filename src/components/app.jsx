@@ -18,6 +18,10 @@ import { RIVER_OAKS_CENTER, BARNES_AND_NOBLE_ROOM_ID, BARNES_AND_NOBLE_POI, reso
 import { findHomeRooms, homeCreateState, defaultHomeName, HOME_ROOM_RADIUS, ownerKeyFromProfile } from '../village/homeStorage.js';
 // Entry Radius 200 Everywhere v1 (`sq-entry-radius-200-everywhere-v1`):
 // one shared entry radius for every room type.
+// Top Buttons Enlarge v1 (`sq-top-buttons-enlarge-v1`): the
+// top-right header buttons ("edit avatar" and "Log out") are
+// enlarged to fontSize 14 with 6px 12px padding so they are
+// easy to tap. Client-only; the button actions are unchanged.
 import { ENTRY_RADIUS_METERS, resolveEntryRadius } from '../village/roomRadius.js';
 // Places Sync v1 (`sq-places-sync-v1`): the player's places follow
 // them between devices — each device uploads its local home places
@@ -2046,8 +2050,11 @@ function App() {
                 <div style={{ color: '#fbbf24', fontWeight: 'bold' }}>
                   {profile?.mode === 'guest' ? 'Guest Traveler' : profile?.profile?.characterName || profile?.profile?.email?.split('@')[0] || 'Traveler'}
                 </div>
-                <button onClick={openEditProfile} style={{ background: 'none', border: '1px solid #334155', color: '#94a3b8', fontSize: 10, cursor: 'pointer', padding: '1px 5px', fontFamily: 'monospace' }}>
-                  edit
+                {/* Top Buttons Enlarge v1 (`sq-top-buttons-enlarge-v1`): the
+                    edit button is enlarged and renamed to "edit avatar" so
+                    it is easy to tap. */}
+                <button onClick={openEditProfile} style={{ background: 'none', border: '1px solid #334155', color: '#94a3b8', fontSize: 14, cursor: 'pointer', padding: '6px 12px', fontFamily: 'monospace' }}>
+                  edit avatar
                 </button>
               </div>
               <button
@@ -2082,7 +2089,9 @@ function App() {
               >
                 Open Shepherd Park
               </button>
-              <button onClick={handleLogout} style={{ marginTop: 4, background: 'none', border: '1px solid #334155', color: '#475569', fontSize: 10, cursor: 'pointer', padding: '2px 6px', fontFamily: 'monospace', textTransform: 'uppercase' }}>
+              {/* Top Buttons Enlarge v1 (`sq-top-buttons-enlarge-v1`): the
+                  Log out button is enlarged to match the edit avatar button. */}
+              <button onClick={handleLogout} style={{ marginTop: 4, background: 'none', border: '1px solid #334155', color: '#475569', fontSize: 14, cursor: 'pointer', padding: '6px 12px', fontFamily: 'monospace', textTransform: 'uppercase' }}>
                 Log out
               </button>
             </div>
