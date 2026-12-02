@@ -22,10 +22,11 @@
 //   3. THE GROUND-FLOOR GATE. The six Agora ground-floor systems
 //      (puzzle, tree, lights, hat, present, key) are disabled off
 //      the ground floor, so none of them leak onto the patio or
-//      upstairs. The cat was deliberately NOT gated by this kit —
-//      but Agora Cat Ground Floor v1 (`sq-agora-cat-ground-floor-v1`)
-//      gates her too (see tests/agoraCatGroundFloor.test.js), so
-//      she stays on the ground floor as well.
+//      upstairs. The cat is NOT gated — she may be on any Agora
+//      floor — but there is exactly ONE of her (Agora Cat Single
+//      Instance v1, `sq-agora-cat-single-v1`, see
+//      tests/agoraCatSingle.test.js). A ground-floor gate
+//      (`sq-agora-cat-ground-floor-v1`) was built and reverted.
 //   4. THE SNOWFALL GATE. A patio/beer-garden floor is outdoors
 //      for snow even though the room is indoors; the gate is
 //      re-evaluated on floor switches (refresh()).
@@ -400,18 +401,19 @@ describe('ground-floor gate', () => {
     expect(obj.enabled).toBe(true);
   });
 
-  // Agora Cat Ground Floor v1 (`sq-agora-cat-ground-floor-v1`):
-  // the areas kit left the cat ungated and she wandered out to
-  // the patio and upstairs; the user asked her to stay on the
-  // ground floor, so she is now gated like the other six systems.
-  it('the cat is gated to the ground floor — never on the patio or upstairs', () => {
+  // Agora Cat Single Instance v1 (`sq-agora-cat-single-v1`):
+  // the cat is NOT ground-floor-gated — she may be on any Agora
+  // floor (ground, upstairs, patio) — but there is exactly ONE
+  // of her (see tests/agoraCatSingle.test.js). A ground-floor
+  // gate (`sq-agora-cat-ground-floor-v1`) was built and reverted.
+  it('the cat is enabled on any Agora floor — single instance, not ground-floor-gated', () => {
     const cat = Object.create(CafeCat.prototype);
     cat.scene = { roomId: 'agora-houston', currentFloor: 0 };
     expect(cat.enabled).toBe(true);
     cat.scene = { roomId: 'agora-houston', currentFloor: 1 };
-    expect(cat.enabled).toBe(false);
+    expect(cat.enabled).toBe(true);
     cat.scene = { roomId: 'agora-houston', currentFloor: 2 };
-    expect(cat.enabled).toBe(false);
+    expect(cat.enabled).toBe(true);
     cat.scene = { roomId: 'lolas-depot', currentFloor: 0 };
     expect(cat.enabled).toBe(false);
     // A scene that has not set currentFloor yet counts as ground.

@@ -21,12 +21,24 @@
 import { DEPTH } from './depth.js';
 import { HUNGRY_CAT_BUBBLE_TEXT } from './catHunger.js';
 import { comicCatKey } from './comicStyle.js';
-// Agora Cat Ground Floor v1 (`sq-agora-cat-ground-floor-v1`): the
-// cat stays on the Agora ground floor — see the `enabled` gate
-// below (same ground-floor rule as the other Agora systems).
-import { isSceneOnGroundFloor } from './areaFloors.js';
+// Agora Cat Single Instance v1 (`sq-agora-cat-single-v1`): the
+// cat is in exactly ONE place at a time — she follows the
+// player's floor (ground, upstairs, or patio), but there is never
+// more than one of her. This REPLACES the ground-floor-only gate
+// from sq-agora-cat-ground-floor-v1 (reverted — the user wants her
+// on any floor, just never in two places at once). See the
+// `enabled` gate below and the scene-keyed live-cat registry.
+export const CAFE_CAT_SINGLE_MARKER = 'sq-agora-cat-single-v1';
 
-export const CAFE_CAT_GROUND_FLOOR_MARKER = 'sq-agora-cat-ground-floor-v1';
+// One cat per scene, structurally. Every CafeCat registers the
+// container it spawns for its scene; _clearEntities destroys any
+// live container already registered for that scene — whether it
+// belongs to this instance or a stale one — before a new one is
+// spawned. So even if a second CafeCat is ever constructed for
+// the same scene, or a refresh is re-entered, there is never more
+// than one cat container alive for that scene. Keyed by scene
+// (WeakMap) so scenes never leak and other rooms are untouched.
+const LIVE_CAT_BY_SCENE = new WeakMap();
 
 const AGORA_ROOM_ID = 'agora-houston';
 const WANDER_SPEED = 26;   // px/sec
@@ -205,16 +217,17 @@ export class CafeCat {
     this.onCatPet = null; // quest hook (Cat Cuddles): set by VillageScene
   }
 
-  // Agora Cat Ground Floor v1 (`sq-agora-cat-ground-floor-v1`):
-  // the cat stays on the Agora ground floor (floor 0) and never
-  // appears on the patio (floor 2) or upstairs (floor 1). Same
-  // ground-floor rule as the other Agora systems (puzzle, tree,
-  // lights, hat, present, hidden key): `refresh()` funnels through
-  // `enabled`, so one gate covers spawn, floor-switch respawn and
-  // the 1s update — off the ground floor she is cleared, back on
-  // it she respawns with her pets/asleep state intact. Agora only.
+  // Agora Cat Single Instance v1 (`sq-agora-cat-single-v1`):
+  // the cat may be on ANY Agora floor (ground, upstairs, patio)
+  // — the ground-floor-only gate from
+  // sq-agora-cat-ground-floor-v1 was wrong and is reverted. The
+  // single-instance rule lives in refresh() + _clearEntities
+  // (the scene-keyed registry below): exactly one cat container
+  // per scene, on the player's current floor, never two at once.
+  // `refresh()` funnels through `enabled`, so one gate covers
+  // spawn, floor-switch respawn and the 1s update. Agora only.
   get enabled() {
-    return this.scene?.roomId === AGORA_ROOM_ID && isSceneOnGroundFloor(this.scene);
+    return this.scene?.roomId === AGORA_ROOM_ID;
   }
 
   _wanderBounds() {
@@ -284,6 +297,10 @@ export class CafeCat {
     };
     container.on('pointerdown', () => this.petCat(true));
     this.cat = catRef;
+    // Single-instance registry: this container is now the scene's
+    // one live cat (any stale container for this scene was already
+    // destroyed by _clearEntities at the top of refresh()).
+    try { LIVE_CAT_BY_SCENE.set(scene, { container }); } catch {}
     this._applyHatVisibility();
     // If we re-spawned while the server says the cat is asleep, show that.
     if (this.asleep) this._showAsleep();
@@ -561,8 +578,23 @@ export class CafeCat {
   }
 
   _clearEntities() {
-    try { this.cat?.container?.destroy(); } catch {}
+    // Destroy MY container.
+    const mine = this.cat?.container;
+    try { mine?.destroy(); } catch {}
     this.cat = null;
+    // Single-instance guarantee (Agora Cat Single Instance v1):
+    // destroy any OTHER live cat container registered for this
+    // scene — e.g. left behind by a stale CafeCat instance — so
+    // there is never more than one cat for the scene, on any
+    // floor. A same-container double destroy is skipped (the
+    // registry entry is cleared either way).
+    try {
+      const live = LIVE_CAT_BY_SCENE.get(this.scene);
+      if (live?.container && live.container !== mine) {
+        try { live.container.destroy(); } catch {}
+      }
+      LIVE_CAT_BY_SCENE.delete(this.scene);
+    } catch {}
     try { this.sunbeam?.destroy(); } catch {}
     this.sunbeam = null;
     this._hideZzz();

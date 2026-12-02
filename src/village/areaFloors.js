@@ -21,14 +21,18 @@
 //      getters now also require the ground floor (isGroundFloor) —
 //      every draw path in those systems (refresh, the 1s update
 //      respawn check, and applyState's _drawAll) already funnels
-//      through `enabled`, so one gate covers all three. The cat
-//      was deliberately NOT gated by this kit — she wandered out
-//      to the patio and upstairs with the player — but Agora Cat
-//      Ground Floor v1 (`sq-agora-cat-ground-floor-v1`) gates her
-//      too: CafeCat.enabled now requires the ground floor, so she
-//      stays in the cafe and never appears on the patio or
-//      upstairs (her pets/asleep state survives the trip — refresh
-//      clears only her entities, not her state).
+//      through `enabled`, so one gate covers all three. The cat is
+//      NOT ground-floor-gated — she follows the player's floor
+//      (ground, upstairs, or patio) — but there is exactly ONE of
+//      her: Agora Cat Single Instance v1
+//      (`sq-agora-cat-single-v1`) makes CafeCat own a single
+//      container per scene (a scene-keyed registry in CafeCat.js;
+//      refresh destroys any live cat container for the scene
+//      before spawning). A ground-floor-only gate
+//      (`sq-agora-cat-ground-floor-v1`) was built and then
+//      REVERTED — the user wants her on any floor, just never in
+//      two places at once. Her pets/asleep state survives floor
+//      switches (refresh clears only her entities, not her state).
 //   2. OUTDOOR FLOORS. A patio/beer-garden floor carries
 //      `outdoor: true` in its layout definition. The room itself
 //      stays an indoor room (isOutdoorLocation is room-level), so
