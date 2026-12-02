@@ -224,7 +224,11 @@ export const agora = {
       // both sampled from the user's reference image. The old pale
       // butter carpet and charcoal walls are gone. The comic wood
       // floor (RoomLayout._drawAgoraFloor) paints over the interior;
-      // the carpet is the base the mask repaints with.
+      // the carpet is the base the mask repaints with. The wall
+      // yellow is now actually painted, not just data: Agora Real
+      // Walls v1 (`sq-agora-real-walls-v1`) draws the north and west
+      // walls from this wallColor (RoomLayout._drawAgoraWalls) —
+      // south and east stay open, dollhouse view.
       carpet: 0xc98f4e,
       wallColor: 0xfcc960,
       zones: F1_ZONES,

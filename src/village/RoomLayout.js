@@ -60,6 +60,28 @@ const AGORA_COUCH_MUSTARD = 0xf6b649;
 // jukebox cabinet, sampled from the reference image.
 const AGORA_JUKEBOX_RED = 0xdb5533;
 
+// Agora Real Walls v1 (`sq-agora-real-walls-v1`): the wall-fill
+// render path. The graphic-novel kit put the wall yellow in the
+// layout data, but the engine never painted it — the `wall` zone
+// only strokes a boundary (and the polygon boundary skips it), so
+// the walls were invisible. This kit paints them for real, north
+// and west sides only (the dollhouse view in the reference image:
+// the north wall behind the coffee bar and the west wall with the
+// door are the visible walls; south and east stay open so you can
+// look into the room). The yellow comes from the layout data
+// (`floor.wallColor`, 0xfcc960 for the Agora ground floor); the
+// wainscot is the image's wood panelling below the yellow, with a
+// darker rail between them and an ink outline where the wall meets
+// the floor. Gated to the comic Agora ground floor only — every
+// other room keeps its current look (many layouts define a
+// wallColor, e.g. library/bookstore/home at 0x2b2b33, and painting
+// north+west walls for all of them would change rooms the user
+// never asked about). Visual only: no zone, no solid, no interact.
+export const AGORA_REAL_WALLS_MARKER = 'sq-agora-real-walls-v1';
+export const AGORA_WALL_WAINSCOT = 0x9c6b30; // warm medium wood panelling
+export const AGORA_WALL_WAINSCOT_RAIL = 0x6b4423; // dark wood rail above the wainscot
+const AGORA_WALL_BAND = 22; // wainscot height/depth in px along the wall's base edge
+
 function isAgoraLayout(layout = {}) {
   const id = String(layout?.id || '').toLowerCase();
   const name = String(layout?.name || '').toLowerCase();
@@ -264,6 +286,13 @@ export class RoomLayout {
       this._agoraCouchIndex = 0;
       if (!floor.outdoor) this._drawAgoraFloor();
     }
+    // Agora Real Walls v1 (`sq-agora-real-walls-v1`): north and west
+    // walls, ground floor only — the dollhouse view. South and east
+    // stay open. The patio (outdoor) and the upstairs never get
+    // walls; other rooms never reach this gate at all.
+    if (this._isComicAgora() && this.currentFloor === 0 && !floor.outdoor) {
+      this._drawAgoraWalls();
+    }
 
     // Draw all zones
     // Notice Board everywhere v1 (`sq-notice-board-everywhere-v1`):
@@ -398,6 +427,119 @@ export class RoomLayout {
     for (let i = 1; i < points.length; i++) g.lineTo(points[i].x, points[i].y);
     g.closePath();
     g.strokePath();
+  }
+
+  // Agora Real Walls v1 (`sq-agora-real-walls-v1`): the wall color
+  // for this floor, read from the layout data — `floor.wallColor`
+  // first, then the `wall` zone's color. Returns null when neither
+  // is a finite color, in which case no wall fill is drawn.
+  _getWallFillColor(floor) {
+    if (Number.isFinite(floor?.wallColor)) return floor.wallColor;
+    const wall = floor?.zones?.find((z) => z.type === 'wall');
+    if (Number.isFinite(wall?.color)) return wall.color;
+    return null;
+  }
+
+  // Agora Real Walls v1 (`sq-agora-real-walls-v1`): paint the north
+  // and west walls for real. Geometry comes from the room
+  // boundary's bounding box: the north wall is the strip above the
+  // room's top edge (x minX..maxX, y 0..minY) and the west wall is
+  // the strip left of the room's left edge (x 0..minX, y 0..maxY —
+  // full height, so it covers the north-west corner and the two
+  // walls meet cleanly). The south and east sides are never painted:
+  // they stay dimmed by the outside mask, open, so you look into
+  // the room. Each wall is the layout's wall color with a wood
+  // wainscot along its base edge (where the wall meets the floor),
+  // a dark rail above the wainscot, faint halftone dots on the
+  // yellow, panel seams on the wainscot, and an ink outline where
+  // the wall meets the floor plus a thin ink frame on the outer
+  // edge. Drawn into the same ground graphics object as the floor
+  // (DEPTH.GROUND + 1), after the outside mask, so the walls paint
+  // over the dimmed outside region and sit below every player,
+  // pet, furniture piece and zone — they can never cover or block
+  // anything. Visual only: no zone, no solid, no interact.
+  _drawAgoraWalls() {
+    const g = this.gfx;
+    const floor = this.layout?.floors?.[this.currentFloor];
+    if (!floor || floor.outdoor) return;
+    const wallColor = this._getWallFillColor(floor);
+    if (wallColor === null) return;
+    const boundary = this.roomBoundary;
+    let minX;
+    let maxX;
+    let minY;
+    let maxY;
+    if (boundary?.type === 'polygon' && Array.isArray(boundary.points) && boundary.points.length >= 3) {
+      const xs = boundary.points.map((p) => p.x);
+      const ys = boundary.points.map((p) => p.y);
+      minX = Math.min(...xs);
+      maxX = Math.max(...xs);
+      minY = Math.min(...ys);
+      maxY = Math.max(...ys);
+    } else if (boundary?.type === 'rect') {
+      minX = boundary.x;
+      maxX = boundary.x + boundary.w;
+      minY = boundary.y;
+      maxY = boundary.y + boundary.h;
+    } else {
+      return;
+    }
+    const band = AGORA_WALL_BAND;
+
+    // North wall: the strip above the room's top edge.
+    if (minY > 0 && maxX > minX) {
+      g.fillStyle(wallColor, 1);
+      g.fillRect(minX, 0, maxX - minX, minY);
+      // Faint halftone dots on the yellow, above the wainscot.
+      g.fillStyle(AGORA_INK, 0.06);
+      for (let y = 18; y < minY - band - 3; y += 36) {
+        for (let x = minX + 18; x < maxX; x += 36) g.fillCircle(x, y, 2);
+      }
+      // Wood wainscot along the base edge, dark rail above it.
+      g.fillStyle(AGORA_WALL_WAINSCOT, 1);
+      g.fillRect(minX, minY - band, maxX - minX, band);
+      g.fillStyle(AGORA_WALL_WAINSCOT_RAIL, 1);
+      g.fillRect(minX, minY - band - 3, maxX - minX, 3);
+      // Vertical panel seams on the wainscot.
+      g.lineStyle(1.5, AGORA_INK, 0.25);
+      for (let x = minX + 44; x < maxX; x += 44) {
+        g.lineBetween(x, minY - band, x, minY);
+      }
+      // Ink outline where the wall meets the floor, ink frame on
+      // the outer (top) edge.
+      g.lineStyle(3, AGORA_INK, 1);
+      g.lineBetween(minX, minY, maxX, minY);
+      g.lineStyle(2, AGORA_INK, 1);
+      g.lineBetween(minX, 0, maxX, 0);
+    }
+
+    // West wall: the strip left of the room's left edge, full
+    // height (covers the north-west corner).
+    if (minX > 0 && maxY > 0) {
+      g.fillStyle(wallColor, 1);
+      g.fillRect(0, 0, minX, maxY);
+      // Faint halftone dots on the yellow, left of the wainscot.
+      g.fillStyle(AGORA_INK, 0.06);
+      for (let y = 18; y < maxY; y += 36) {
+        for (let x = 18; x < minX - band - 3; x += 36) g.fillCircle(x, y, 2);
+      }
+      // Wood wainscot along the base edge, dark rail left of it.
+      g.fillStyle(AGORA_WALL_WAINSCOT, 1);
+      g.fillRect(minX - band, 0, band, maxY);
+      g.fillStyle(AGORA_WALL_WAINSCOT_RAIL, 1);
+      g.fillRect(minX - band - 3, 0, 3, maxY);
+      // Horizontal panel seams on the wainscot.
+      g.lineStyle(1.5, AGORA_INK, 0.25);
+      for (let y = 44; y < maxY; y += 44) {
+        g.lineBetween(minX - band, y, minX, y);
+      }
+      // Ink outline where the wall meets the floor, ink frame on
+      // the outer (left) edge.
+      g.lineStyle(3, AGORA_INK, 1);
+      g.lineBetween(minX, 0, minX, maxY);
+      g.lineStyle(2, AGORA_INK, 1);
+      g.lineBetween(0, 0, 0, maxY);
+    }
   }
 
   // Horizontal scanline of y across a polygon → [[x1, x2], ...] segments.
