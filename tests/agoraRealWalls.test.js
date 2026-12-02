@@ -249,32 +249,37 @@ describe('wainscot, rail and ink outline', () => {
 describe('wall content sits ON the walls', () => {
   it('the door with its wreath is painted on the west wall', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    // Door body (x 55..145, y 250..400) in warm brown, fully on
+    // Door body (x 55..145, y 215..345) in warm brown, fully on
     // the west wall (x < 200), clear of the wainscot (x 178..200).
+    // Agora West Wall v1 (`sq-agora-west-wall-v1`): shorter and
+    // wider than the old 90x150 door, so it reads as part of the
+    // wall composition instead of dominating it.
     const door = fillRects(gfx, 0x7a4a28).find(
-      (c) => c.args[0] === 55 && c.args[1] === 250 && c.args[2] === 90 && c.args[3] === 150,
+      (c) => c.args[0] === 55 && c.args[1] === 215 && c.args[2] === 90 && c.args[3] === 130,
     );
-    expect(door, 'door body (55, 250, 90, 150) in #7a4a28').toBeDefined();
-    // Wreath: green ring on the door (centre 100,292).
+    expect(door, 'door body (55, 215, 90, 130) in #7a4a28').toBeDefined();
+    // Wreath: green ring on the door (centre 100,252).
     const wreath = gfx.calls.find(
-      (c) => c.method === 'fillCircle' && c.fill === 0x166534 && c.args[0] === 100 && c.args[1] === 292,
+      (c) => c.method === 'fillCircle' && c.fill === 0x166534 && c.args[0] === 100 && c.args[1] === 252,
     );
-    expect(wreath, 'wreath green circle at (100, 292)').toBeDefined();
+    expect(wreath, 'wreath green circle at (100, 252)').toBeDefined();
   });
 
   it('the window with plants on the sill is painted on the west wall', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    // Window frame (x 45..165, y 70..170) in cream, fully on the
-    // west wall (x < 200).
+    // Window frame (x 35..165, y 45..165) in cream, fully on the
+    // west wall (x < 200). Agora West Wall v1
+    // (`sq-agora-west-wall-v1`): larger than the old 120x100
+    // window, sitting directly above the door.
     const win = fillRects(gfx, 0xfdf3d8).find(
-      (c) => c.args[0] === 45 && c.args[1] === 70 && c.args[2] === 120 && c.args[3] === 100,
+      (c) => c.args[0] === 35 && c.args[1] === 45 && c.args[2] === 130 && c.args[3] === 120,
     );
-    expect(win, 'window frame (45, 70, 120, 100) in #fdf3d8').toBeDefined();
-    // Sill plants: two green pots on the sill (y ~162).
+    expect(win, 'window frame (35, 45, 130, 120) in #fdf3d8').toBeDefined();
+    // Sill plants: three green pots on the sill (y ~157).
     const pots = gfx.calls.filter(
-      (c) => c.method === 'fillCircle' && c.fill === 0x15803d && c.args[1] === 162,
+      (c) => c.method === 'fillCircle' && c.fill === 0x15803d && c.args[1] === 157,
     );
-    expect(pots.length).toBeGreaterThanOrEqual(2);
+    expect(pots.length).toBeGreaterThanOrEqual(3);
   });
 
   it('the hanging plant is painted on the north wall', () => {

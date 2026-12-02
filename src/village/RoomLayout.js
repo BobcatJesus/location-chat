@@ -103,6 +103,20 @@ const AGORA_WALL_BAND = 22; // wainscot height/depth in px along the wall's base
 // the camera minimum (1600x900), so the void around the room gets
 // a dark warm "table" color instead of the bare canvas background.
 export const AGORA_SHRINK_WALLS_MARKER = 'sq-agora-shrink-walls-v1';
+// Agora West Wall v1 (`sq-agora-west-wall-v1`): the west wall
+// recomposed to match the reference image. The shrink kit's west
+// wall was a bare wall with one big centered door (90x150) and a
+// thin window floating far above it, and the wreath's "bow" was a
+// single red dot. In the picture the west wall is a composed scene:
+// a larger framed window with sky and plants on the sill sits
+// directly above a shorter, wider door, the wreath on the door has
+// a real red bow at its bottom, and a big monstera in a terracotta
+// pot stands on the floor beside the door. This kit redraws the
+// door (90x130), window (130x120), wreath + bow, and adds the
+// monstera — all inside the west wall band (x < 200), clear of the
+// wainscot, the stairs and the floor. The door stays decorative:
+// visual only, no zone, no solid, no interact, exactly as before.
+export const AGORA_WEST_WALL_MARKER = 'sq-agora-west-wall-v1';
 export const ROOM_VOID_COLOR = 0x241a12; // dark warm brown "table" under a small room
 
 function isAgoraLayout(layout = {}) {
@@ -591,50 +605,96 @@ export class RoomLayout {
   // west wall clear of the wainscot (x 178..200), the hanging
   // plant on the north wall clear of the posters. All inside their
   // wall band, so they never touch the floor or any furniture.
+  // Agora West Wall v1 (`sq-agora-west-wall-v1`): the west wall
+  // recomposed to match the reference image — a larger framed
+  // window with sky and three plants on the sill sits directly
+  // above a shorter, wider door, the wreath on the door has a real
+  // red bow at its bottom, and a big monstera in a terracotta pot
+  // stands on the floor beside the door. All inside the west wall
+  // band (x < 200), clear of the wainscot (x 178..200), the stairs
+  // (x 215..285) and the floor. The door stays decorative.
   _drawAgoraWallItems(g) {
-    // Door with Christmas wreath, west wall (x 55..145, y 250..400).
-    g.fillStyle(0x7a4a28, 1);
-    g.fillRect(55, 250, 90, 150);
+    // Window with plants on the sill, west wall (x 35..165, y 45..165).
+    g.fillStyle(0xfdf3d8, 1);
+    g.fillRect(35, 45, 130, 120);
     g.lineStyle(3, AGORA_INK, 1);
-    g.strokeRect(55, 250, 90, 150);
+    g.strokeRect(35, 45, 130, 120);
+    g.fillStyle(0xbae6fd, 1);
+    g.fillRect(42, 52, 116, 106);
+    // Two little clouds in the sky.
+    g.fillStyle(0xffffff, 1);
+    g.fillCircle(70, 78, 9);
+    g.fillCircle(82, 82, 7);
+    g.fillCircle(128, 132, 8);
+    // Cross mullions.
+    g.lineStyle(2, AGORA_INK, 0.9);
+    g.lineBetween(100, 52, 100, 158);
+    g.lineBetween(42, 105, 158, 105);
+    // Sill + three little potted plants on it.
+    g.fillStyle(0x7a4a28, 1);
+    g.fillRect(30, 165, 140, 10);
+    g.fillStyle(0x15803d, 1);
+    g.fillCircle(55, 157, 8);
+    g.fillCircle(100, 157, 8);
+    g.fillCircle(145, 157, 8);
+    g.fillStyle(0xd96c3f, 1);
+    g.fillRect(49, 161, 12, 8);
+    g.fillRect(94, 161, 12, 8);
+    g.fillRect(139, 161, 12, 8);
+
+    // Door with Christmas wreath, west wall (x 55..145, y 215..345).
+    // Shorter and wider than before (90x130, not 90x150) so it
+    // reads as part of the wall composition instead of dominating it.
+    g.fillStyle(0x7a4a28, 1);
+    g.fillRect(55, 215, 90, 130);
+    g.lineStyle(3, AGORA_INK, 1);
+    g.strokeRect(55, 215, 90, 130);
     g.fillStyle(0x8b5a2b, 1);
-    g.fillRect(63, 258, 74, 134);
+    g.fillRect(63, 223, 74, 114);
     g.lineStyle(1.5, AGORA_INK, 0.7);
-    g.strokeRect(70, 266, 60, 52);
-    g.strokeRect(70, 330, 60, 52);
-    // Wreath: green ring with red berries + bow, on the door.
+    g.strokeRect(70, 231, 60, 44);
+    g.strokeRect(70, 283, 60, 44);
+    // Wreath: green ring with red berries, on the door's upper panel.
     g.fillStyle(0x166534, 1);
-    g.fillCircle(100, 292, 22);
+    g.fillCircle(100, 252, 19);
     g.fillStyle(0xfcc960, 1);
-    g.fillCircle(100, 292, 12);
+    g.fillCircle(100, 252, 9);
     g.fillStyle(0xdc2626, 1);
-    g.fillCircle(88, 280, 3);
-    g.fillCircle(112, 280, 3);
-    g.fillCircle(100, 306, 3);
-    g.fillCircle(100, 314, 4);
+    g.fillCircle(87, 242, 3);
+    g.fillCircle(113, 242, 3);
+    g.fillCircle(100, 238, 3);
+    // Red bow at the bottom of the wreath: two loops, a knot, two tails.
+    g.fillTriangle(100, 272, 81, 263, 81, 281);
+    g.fillTriangle(100, 272, 119, 263, 119, 281);
+    g.fillTriangle(97, 276, 89, 292, 97, 292);
+    g.fillTriangle(103, 276, 111, 292, 103, 292);
+    g.fillCircle(100, 272, 4.5);
     // Brass knob.
     g.fillStyle(0xfbbf24, 1);
-    g.fillCircle(130, 330, 4);
+    g.fillCircle(130, 290, 4);
 
-    // Window with plants on the sill, west wall (x 45..165, y 70..170).
-    g.fillStyle(0xfdf3d8, 1);
-    g.fillRect(45, 70, 120, 100);
-    g.lineStyle(3, AGORA_INK, 1);
-    g.strokeRect(45, 70, 120, 100);
-    g.fillStyle(0xbae6fd, 1);
-    g.fillRect(52, 77, 106, 86);
-    g.lineStyle(2, AGORA_INK, 0.9);
-    g.lineBetween(105, 77, 105, 163);
-    g.lineBetween(52, 120, 158, 120);
-    // Sill + two little potted plants on it.
-    g.fillStyle(0x7a4a28, 1);
-    g.fillRect(40, 170, 130, 10);
+    // Monstera on the floor beside the door, at the base of the
+    // west wall (pot x 138..178, leaves rising to y ~355, just
+    // below the door). All x < 200, clear of the stairs (x 215..)
+    // and the floor interior; the leaves overlap the wainscot
+    // strip, drawn after it, so they read as standing in front
+    // of the wall.
+    g.lineStyle(2, 0x15803d, 1);
+    g.lineBetween(158, 590, 150, 520);
+    g.lineBetween(158, 590, 172, 470);
+    g.lineBetween(158, 590, 140, 480);
+    g.lineBetween(158, 590, 165, 420);
+    g.lineBetween(158, 590, 185, 500);
     g.fillStyle(0x15803d, 1);
-    g.fillCircle(70, 162, 9);
-    g.fillCircle(140, 162, 9);
+    g.fillEllipse(150, 520, 32, 120);
+    g.fillEllipse(172, 470, 30, 140);
+    g.fillEllipse(140, 480, 28, 120);
+    g.fillEllipse(165, 420, 30, 130);
+    g.fillEllipse(185, 500, 24, 110);
     g.fillStyle(0xd96c3f, 1);
-    g.fillRect(64, 166, 12, 8);
-    g.fillRect(134, 166, 12, 8);
+    g.fillRect(138, 590, 40, 32);
+    g.lineStyle(2, AGORA_INK, 1);
+    g.strokeRect(138, 590, 40, 32);
 
     // Hanging plant, north wall (pot x 905..955, y 12..34, vines to y 80).
     g.fillStyle(0xd96c3f, 1);
