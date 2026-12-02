@@ -21,6 +21,14 @@
 //      is (990,400,170,55) and the point is (1075,495) — the open
 //      floor east of the escalators, next to the Group Work
 //      tables (which read as cafe seating).
+//      Barrier Extension (`sq-barnes-noble-barrier-v1`): the room
+//      boundary for B&N is now the EXTENDED polygon (bnBarrier.js),
+//      a superset of the real footprint in the southwest and
+//      identical in the east, so the cafe — east side, untouched
+//      by the extension — is inside the current boundary too
+//      (pinned in tests/bnBarrier.test.js). The old-footprint
+//      assertions below still hold and still prove the placement
+//      against the original boundary.
 //   2. THE COIN FLOW. Buying costs exactly 2 coins and only when
 //      the player has 2+ coins; fewer than 2 refuses with the
 //      balance and nothing is spent; the purchase goes through
@@ -61,7 +69,7 @@ import {
 import { TEMP_DRINK_KINDS } from '../src/village/temperature.js';
 import {
   KRAMPUS_ROOM_ID,
-  KRAMPUS_REGISTER_POINT,
+  KRAMPUS_REGISTER_RECT,
   KRAMPUS_HIDE_SPOT,
 } from '../src/village/krampusState.js';
 import { bookstore } from '../src/village/layouts/bookstore.js';
@@ -332,12 +340,15 @@ describe('cafe counter placement (the Krampus-lesson regression)', () => {
   });
 
   it('the cafe stays clear of the Krampus doll (no two features fight over one spot)', () => {
-    // 665px from the register point, 552px from the hiding spot.
-    expect(Math.hypot(BN_CAFE_POINT.x - KRAMPUS_REGISTER_POINT.x, BN_CAFE_POINT.y - KRAMPUS_REGISTER_POINT.y))
+    // ~844px from the Check Out counter rect, ~640px from the
+    // hiding spot. (Barrier Extension: the v1.2 register
+    // interaction point is gone — the separation is measured
+    // from the real counter now.)
+    expect(distanceToRect(BN_CAFE_POINT.x, BN_CAFE_POINT.y, KRAMPUS_REGISTER_RECT))
       .toBeGreaterThanOrEqual(200);
     expect(Math.hypot(BN_CAFE_POINT.x - KRAMPUS_HIDE_SPOT.x, BN_CAFE_POINT.y - KRAMPUS_HIDE_SPOT.y))
       .toBeGreaterThanOrEqual(150);
-    expect(distanceToRect(KRAMPUS_REGISTER_POINT.x, KRAMPUS_REGISTER_POINT.y, BN_CAFE_COUNTER_RECT))
+    expect(distanceToRect(BN_CAFE_POINT.x, BN_CAFE_POINT.y, KRAMPUS_REGISTER_RECT))
       .toBeGreaterThan(BN_CAFE_RANGE);
   });
 });

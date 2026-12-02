@@ -1,4 +1,4 @@
-// tests/krampusDoll.test.js — Krampus Doll v1 (`sq-krampus-doll-v1`; v1.1 spot fix, `sq-krampus-doll-v1.1`; v1.2 register fix, `sq-krampus-doll-v1.2`).
+// tests/krampusDoll.test.js — Krampus Doll v1 (`sq-krampus-doll-v1`; v1.1 spot fix, `sq-krampus-doll-v1.1`; v1.2 register fix, `sq-krampus-doll-v1.2`; Barnes & Noble Barrier Extension v1, `sq-barnes-noble-barrier-v1`).
 //
 // The corrected flow (the user clarified Dec 1, 2026: the doll is
 // a PURCHASE, not a reward): find the doll hidden in the toy
@@ -29,19 +29,13 @@ import {
   KRAMPUS_TOY_SECTION,
   KRAMPUS_HIDE_SPOT,
   KRAMPUS_REGISTER_RECT,
-  KRAMPUS_REGISTER_POINT,
   isBarnesAndNobleRoom,
   isKrampusStatus,
   parseKrampusStatus,
   findRegisterZone,
   distanceToRect,
-  distanceToRegisterPoint,
   isNearRegister,
-  isNearRegisterPoint,
-  isNearRegisterAny,
   isClickOnRegister,
-  isClickOnRegisterPoint,
-  isClickOnRegisterAny,
   isInToySection,
   createKrampusState,
   getKrampusStatus,
@@ -60,6 +54,7 @@ import {
   clearKrampusStatus,
 } from '../server/krampusPersist.js';
 import { bookstore, FLOOR_W, FLOOR_H } from '../src/village/layouts/bookstore.js';
+import { BN_EXTENDED_BOUNDARY_POINTS } from '../src/village/bnBarrier.js';
 import { getInventory, getItem, addItem, ITEM_TYPES, KRAMPUS_DOLL_ITEM_ID } from '../src/village/items.js';
 
 // Chainable stand-in for a Phaser GameObject: every draw call used
@@ -226,20 +221,23 @@ describe('toy section + hiding spot (against the real bookstore layout)', () => 
     expect(KRAMPUS_HIDE_SPOT.y).toBeLessThanOrEqual(FLOOR_H);
   });
 
-  it('the spot sits in the open floor northeast of the third Children\'s shelf (v1.1)', () => {
+  it('the spot sits among the shelves, 15px north of the third Children\'s shelf (barrier extension)', () => {
     const shelves = f1.zones.filter((z) => z.label === "Children's");
     const third = shelves[2];
     expect(third).toMatchObject({ x: 410, y: 560, w: 55, h: 140 });
-    // v1.1: the spot is NO LONGER behind the shelf — v1's (437,545)
-    // was outside the room barrier (the Children's shelves are
-    // outside the B&N footprint; see 'hiding spot reachability'
-    // below). It is in the open floor just northeast of the shelf
-    // row — east of the third shelf and north of its north edge —
-    // the closest walkable ground to the Children's shelves.
-    // Still in the toy section, still near the shelves.
-    expect(KRAMPUS_HIDE_SPOT.x).toBeGreaterThan(third.x + third.w);
-    expect(KRAMPUS_HIDE_SPOT.y).toBeLessThan(third.y);
-    expect(distanceToRect(KRAMPUS_HIDE_SPOT.x, KRAMPUS_HIDE_SPOT.y, third)).toBeLessThanOrEqual(200);
+    // Barrier Extension: the spot is BACK where v1 designed it —
+    // right at the shelf row, not in the open floor. v1.1 moved
+    // it to (530,405) only because the old footprint cut the
+    // shelves off; the extended boundary includes them now, so
+    // the doll hides among the shelves where it belongs. The
+    // third shelf is the visible landmark: the spot is 15px north
+    // of its north edge, inside its x-range — clicking the
+    // shelf's north edge counts (it is within the 50px zone).
+    expect(KRAMPUS_HIDE_SPOT).toEqual({ x: 437, y: 545 });
+    expect(KRAMPUS_HIDE_SPOT.y).toBe(third.y - 15);
+    expect(KRAMPUS_HIDE_SPOT.x).toBeGreaterThanOrEqual(third.x);
+    expect(KRAMPUS_HIDE_SPOT.x).toBeLessThanOrEqual(third.x + third.w);
+    expect(distanceToRect(KRAMPUS_HIDE_SPOT.x, KRAMPUS_HIDE_SPOT.y, third)).toBeLessThanOrEqual(20);
     expect(isInToySection(KRAMPUS_HIDE_SPOT.x, KRAMPUS_HIDE_SPOT.y)).toBe(true);
   });
 
@@ -250,50 +248,19 @@ describe('toy section + hiding spot (against the real bookstore layout)', () => 
   });
 });
 
-describe('hiding spot reachability (v1.1 regression)', () => {
-  // v1.1: the v1 hiding spot (437,545) was OUTSIDE the room
-  // barrier — the B&N room boundary is the real building
-  // footprint, and its southwest edge cuts off the whole
-  // Children's-shelf area. The user confirmed it live: the
-  // Children's shelves are outside the room barrier, so the doll
-  // could never be found. These polygons pin that boundary as
-  // data, so the spot can never silently drift back outside it:
-  //   - REAL_BN_FOOTPRINT: OSM way 207778027 (retail, 26 points),
-  //     the closest building way to the B&N node 2180297848 by
-  //     mean-center distance — the one /api/building-footprint
-  //     returns — projected to floor coords by
-  //     RoomLayout._projectSceneRoomShape (scale 1498216.4 px/deg,
-  //     72px padding). 25 points (closing point removed).
-  //   - FALLBACK_ELLIPSE: the local radius-fallback footprint
-  //     (VillageCanvas.createLocalRadiusFallbackFootprint, 200m,
-  //     12-point ring) projected the same way — the boundary the
-  //     room gets when the footprint fetch fails.
+describe('hiding spot reachability (barrier extension)', () => {
+  // Barrier Extension: the room boundary for Barnes & Noble is
+  // now the EXTENDED polygon (bnBarrier.js) — the real footprint
+  // bulged southwest to include the Children's shelves and the
+  // Check Out counter. The old footprint / fallback ellipse are
+  // no longer the boundary here, so the reachability tests run
+  // against the extended polygon only. The v1 spot (437,545) is
+  // back: it was unreachable under the old footprint (134px
+  // outside it, no walkable tile within 140px) and reachable now.
   // Pure point-in-polygon / edge-distance helpers (the same
   // ray-cast RoomLayout._pointInPolygon uses), so the test needs
   // no Phaser and no live fetch.
-  const REAL_BN_FOOTPRINT = [
-    { x: 241.9, y: 84.9 }, { x: 241.9, y: 203.5 },
-    { x: 175.5, y: 207.0 }, { x: 182.6, y: 350.1 },
-    { x: 241.3, y: 350.7 }, { x: 238.4, y: 377.9 },
-    { x: 370.4, y: 389.0 }, { x: 489.5, y: 419.9 },
-    { x: 615.2, y: 475.6 }, { x: 691.9, y: 528.1 },
-    { x: 765.1, y: 447.8 }, { x: 768.1, y: 403.0 },
-    { x: 807.0, y: 402.4 }, { x: 824.5, y: 712.9 },
-    { x: 897.7, y: 828.0 }, { x: 1424.5, y: 828.0 },
-    { x: 1423.9, y: 696.0 }, { x: 1351.2, y: 695.4 },
-    { x: 1345.4, y: 400.0 }, { x: 1344.6, y: 358.3 },
-    { x: 1343.8, y: 285.8 }, { x: 1037.8, y: 289.4 },
-    { x: 1036.9, y: 222.4 }, { x: 814.0, y: 225.1 },
-    { x: 812.2, y: 72.0 },
-  ];
-  const FALLBACK_ELLIPSE = [
-    { x: 800.0, y: 72.0 }, { x: 1006.2, y: 117.4 },
-    { x: 1160.8, y: 253.4 }, { x: 1229.5, y: 450.0 },
-    { x: 1160.8, y: 646.6 }, { x: 1006.2, y: 782.6 },
-    { x: 800.0, y: 828.0 }, { x: 593.8, y: 782.6 },
-    { x: 439.2, y: 646.6 }, { x: 370.5, y: 450.0 },
-    { x: 439.2, y: 253.4 }, { x: 593.8, y: 117.4 },
-  ];
+  const EXTENDED = BN_EXTENDED_BOUNDARY_POINTS;
 
   function pointInPolygon(x, y, points) {
     let inside = false;
@@ -358,51 +325,38 @@ describe('hiding spot reachability (v1.1 regression)', () => {
     return best;
   }
 
-  it('the new spot is inside the real footprint with room to spare', () => {
-    expect(pointInPolygon(KRAMPUS_HIDE_SPOT.x, KRAMPUS_HIDE_SPOT.y, REAL_BN_FOOTPRINT)).toBe(true);
-    // 30px of margin — well past the 18px movement-step margin.
-    expect(distanceToPolygonEdge(KRAMPUS_HIDE_SPOT.x, KRAMPUS_HIDE_SPOT.y, REAL_BN_FOOTPRINT)).toBeGreaterThanOrEqual(20);
+  it('the spot is the v1 spot again, deep inside the extended polygon', () => {
+    expect(KRAMPUS_HIDE_SPOT).toEqual({ x: 437, y: 545 });
+    expect(pointInPolygon(KRAMPUS_HIDE_SPOT.x, KRAMPUS_HIDE_SPOT.y, EXTENDED)).toBe(true);
+    // 194px of margin — the spot is nowhere near an edge now.
+    expect(distanceToPolygonEdge(KRAMPUS_HIDE_SPOT.x, KRAMPUS_HIDE_SPOT.y, EXTENDED)).toBeGreaterThanOrEqual(20);
   });
 
-  it('the new spot is inside the radius-fallback ellipse too', () => {
-    expect(pointInPolygon(KRAMPUS_HIDE_SPOT.x, KRAMPUS_HIDE_SPOT.y, FALLBACK_ELLIPSE)).toBe(true);
-    // 136px of margin under the fallback.
-    expect(distanceToPolygonEdge(KRAMPUS_HIDE_SPOT.x, KRAMPUS_HIDE_SPOT.y, FALLBACK_ELLIPSE)).toBeGreaterThanOrEqual(20);
+  it('the player can stand right at the spot (a walkable tile within search range)', () => {
+    // The spot itself is 15px north of the third shelf, so the
+    // player cannot stand ON it (the shelf is solid) — but the
+    // closest walkable tile is 5px away, so the player stands at
+    // the shelf row and clicks the spot. Either way a walkable
+    // tile exists within KRAMPUS_SEARCH_RANGE of the spot.
+    const nearest = nearestWalkableWithin(KRAMPUS_HIDE_SPOT.x, KRAMPUS_HIDE_SPOT.y, KRAMPUS_SEARCH_RANGE, EXTENDED);
+    expect(nearest).not.toBeNull();
+    expect(nearest.distance).toBeLessThanOrEqual(KRAMPUS_SEARCH_RANGE);
+    expect(nearest.distance).toBeLessThanOrEqual(10);
   });
 
-  it('the player can stand at the new spot (a walkable tile within search range)', () => {
-    // The spot itself is walkable under BOTH boundaries: inside
-    // with margin and clear of every solid. So a walkable tile
-    // exists within KRAMPUS_SEARCH_RANGE of the spot — the spot
-    // itself, distance 0.
-    for (const polygon of [REAL_BN_FOOTPRINT, FALLBACK_ELLIPSE]) {
-      expect(isWalkable(KRAMPUS_HIDE_SPOT.x, KRAMPUS_HIDE_SPOT.y, polygon)).toBe(true);
-      const nearest = nearestWalkableWithin(KRAMPUS_HIDE_SPOT.x, KRAMPUS_HIDE_SPOT.y, KRAMPUS_SEARCH_RANGE, polygon);
-      expect(nearest).not.toBeNull();
-      expect(nearest.distance).toBeLessThanOrEqual(KRAMPUS_SEARCH_RANGE);
-    }
-  });
-
-  it('the v1 spot (437,545) is OUTSIDE the real footprint (regression)', () => {
-    expect(pointInPolygon(437, 545, REAL_BN_FOOTPRINT)).toBe(false);
-    // 134px outside the polygon — deep outside, not a rounding wobble.
-    expect(distanceToPolygonEdge(437, 545, REAL_BN_FOOTPRINT)).toBeGreaterThan(100);
-  });
-
-  it('no walkable tile exists within search range of the v1 spot (regression)', () => {
-    // The v1 spot failed because no standable point was ever
-    // within the 140px search range of it under the real boundary.
-    expect(nearestWalkableWithin(437, 545, KRAMPUS_SEARCH_RANGE, REAL_BN_FOOTPRINT)).toBeNull();
-  });
-
-  it("the Children's shelves themselves are outside the real footprint", () => {
-    // This is why 'behind the shelf' could never work: the shelf
-    // row sits southwest of the footprint's diagonal edge.
+  it("the Children's shelves themselves are inside the extended polygon now", () => {
+    // The flip from v1.1: under the old footprint the shelf row
+    // sat southwest of the diagonal edge, outside the room. The
+    // extension exists so the shelves are inside.
     const shelves = bookstore.floors[0].zones.filter((z) => z.label === "Children's");
     expect(shelves).toHaveLength(3);
     for (const s of shelves) {
-      expect(pointInPolygon(s.x + s.w / 2, s.y + s.h / 2, REAL_BN_FOOTPRINT)).toBe(false);
+      expect(pointInPolygon(s.x + s.w / 2, s.y + s.h / 2, EXTENDED)).toBe(true);
     }
+  });
+
+  it('the v1.1 workaround spot (530,405) is not the hiding spot anymore', () => {
+    expect(KRAMPUS_HIDE_SPOT).not.toEqual({ x: 530, y: 405 });
   });
 });
 
@@ -437,7 +391,7 @@ describe('register — the Check Out counter (against the real layout)', () => {
 
   it('near-register and click-on-register geometry', () => {
     const rect = KRAMPUS_REGISTER_RECT;
-    expect(isNearRegister(250, 647, rect, KRAMPUS_BUY_RANGE)).toBe(true); // 10px east of the counter
+    expect(isNearRegister(300, 730, rect, KRAMPUS_BUY_RANGE)).toBe(true); // 81px from the counter, south of the shelves
     expect(isNearRegister(500, 647, rect, KRAMPUS_BUY_RANGE)).toBe(false);
     expect(isClickOnRegister(150, 647, rect, KRAMPUS_REGISTER_CLICK_PAD)).toBe(true);
     // 587 is above the pad's top edge (620 - 30 = 590).
@@ -445,43 +399,15 @@ describe('register — the Check Out counter (against the real layout)', () => {
   });
 });
 
-describe('register interaction point (v1.2)', () => {
-  // v1.2: the Check Out counter is OUTSIDE the room boundary
-  // (its centre is 284px outside the real footprint, 273px
-  // outside the fallback ellipse; the closest standable point
-  // is 277px / 199px away), so the 110px buy range could never
-  // be reached and the doll could be carried but never bought.
-  // The fix adds a register interaction point — the walkable
-  // spot nearest the counter, inside the boundary under BOTH
-  // footprints — and the buy is allowed within the normal 110px
-  // range of that point (the counter rect stays a target too).
-  // These tests pin the point as data, using the same footprint
-  // polygons and walkability rule as the v1.1 reachability
-  // block, so the point can never silently drift outside the
-  // room or into buy range of the hiding spot.
-  const REAL_BN_FOOTPRINT = [
-    { x: 241.9, y: 84.9 }, { x: 241.9, y: 203.5 },
-    { x: 175.5, y: 207.0 }, { x: 182.6, y: 350.1 },
-    { x: 241.3, y: 350.7 }, { x: 238.4, y: 377.9 },
-    { x: 370.4, y: 389.0 }, { x: 489.5, y: 419.9 },
-    { x: 615.2, y: 475.6 }, { x: 691.9, y: 528.1 },
-    { x: 765.1, y: 447.8 }, { x: 768.1, y: 403.0 },
-    { x: 807.0, y: 402.4 }, { x: 824.5, y: 712.9 },
-    { x: 897.7, y: 828.0 }, { x: 1424.5, y: 828.0 },
-    { x: 1423.9, y: 696.0 }, { x: 1351.2, y: 695.4 },
-    { x: 1345.4, y: 400.0 }, { x: 1344.6, y: 358.3 },
-    { x: 1343.8, y: 285.8 }, { x: 1037.8, y: 289.4 },
-    { x: 1036.9, y: 222.4 }, { x: 814.0, y: 225.1 },
-    { x: 812.2, y: 72.0 },
-  ];
-  const FALLBACK_ELLIPSE = [
-    { x: 800.0, y: 72.0 }, { x: 1006.2, y: 117.4 },
-    { x: 1160.8, y: 253.4 }, { x: 1229.5, y: 450.0 },
-    { x: 1160.8, y: 646.6 }, { x: 1006.2, y: 782.6 },
-    { x: 800.0, y: 828.0 }, { x: 593.8, y: 782.6 },
-    { x: 439.2, y: 646.6 }, { x: 370.5, y: 450.0 },
-    { x: 439.2, y: 253.4 }, { x: 593.8, y: 117.4 },
-  ];
+describe('register — the real Check Out counter (barrier extension)', () => {
+  // Barrier Extension: the Check Out counter is INSIDE the room
+  // now, so the buy is at the counter itself within the normal
+  // 110px buy range. The v1.2 register interaction point
+  // (420,380) is gone — it was only ever a workaround for the
+  // counter being outside the room. These tests pin the counter
+  // as the buy target, using the extended polygon and the same
+  // walkability rule as the reachability block above.
+  const EXTENDED = BN_EXTENDED_BOUNDARY_POINTS;
 
   function pointInPolygon(x, y, points) {
     let inside = false;
@@ -527,84 +453,61 @@ describe('register interaction point (v1.2)', () => {
     return pointInPolygon(x, y, polygon) && distanceToPolygonEdge(x, y, polygon) >= margin && clearsSolids(x, y);
   }
 
-  it('the point is inside both boundaries with margin to spare', () => {
-    for (const polygon of [REAL_BN_FOOTPRINT, FALLBACK_ELLIPSE]) {
-      expect(pointInPolygon(KRAMPUS_REGISTER_POINT.x, KRAMPUS_REGISTER_POINT.y, polygon)).toBe(true);
-      // 21px inside the real footprint, 24px inside the
-      // fallback — past the 18px movement-step margin, so a
-      // projection wobble of a pixel or two cannot push it out.
-      expect(distanceToPolygonEdge(KRAMPUS_REGISTER_POINT.x, KRAMPUS_REGISTER_POINT.y, polygon))
-        .toBeGreaterThanOrEqual(20);
+  it('the counter is inside the extended polygon with margin', () => {
+    for (const [cx, cy] of [
+      [KRAMPUS_REGISTER_RECT.x, KRAMPUS_REGISTER_RECT.y],
+      [KRAMPUS_REGISTER_RECT.x + KRAMPUS_REGISTER_RECT.w, KRAMPUS_REGISTER_RECT.y],
+      [KRAMPUS_REGISTER_RECT.x, KRAMPUS_REGISTER_RECT.y + KRAMPUS_REGISTER_RECT.h],
+      [KRAMPUS_REGISTER_RECT.x + KRAMPUS_REGISTER_RECT.w, KRAMPUS_REGISTER_RECT.y + KRAMPUS_REGISTER_RECT.h],
+      [KRAMPUS_REGISTER_RECT.x + KRAMPUS_REGISTER_RECT.w / 2, KRAMPUS_REGISTER_RECT.y + KRAMPUS_REGISTER_RECT.h / 2],
+    ]) {
+      expect(pointInPolygon(cx, cy, EXTENDED)).toBe(true);
     }
+    // The west corners sit 20px inside the west leg (x=40) —
+    // past the 18px movement-step margin.
+    expect(distanceToPolygonEdge(KRAMPUS_REGISTER_RECT.x, KRAMPUS_REGISTER_RECT.y + KRAMPUS_REGISTER_RECT.h / 2, EXTENDED))
+      .toBeGreaterThanOrEqual(18);
   });
 
-  it('the player can stand at the point under both boundaries', () => {
-    for (const polygon of [REAL_BN_FOOTPRINT, FALLBACK_ELLIPSE]) {
-      expect(isWalkable(KRAMPUS_REGISTER_POINT.x, KRAMPUS_REGISTER_POINT.y, polygon)).toBe(true);
-    }
-    expect(clearsSolids(KRAMPUS_REGISTER_POINT.x, KRAMPUS_REGISTER_POINT.y)).toBe(true);
+  it('a walkable buy stance exists within the 110px buy range of the counter', () => {
+    // (300,730): south of the shelves, east of the counter
+    // column — 81px from the counter rect, 30px clear of the
+    // shelves, 50px inside the south edge.
+    expect(isWalkable(300, 730, EXTENDED)).toBe(true);
+    expect(isNearRegister(300, 730, KRAMPUS_REGISTER_RECT, KRAMPUS_BUY_RANGE)).toBe(true);
+    expect(isWalkable(280, 720, EXTENDED)).toBe(true);
+    expect(isNearRegister(280, 720, KRAMPUS_REGISTER_RECT, KRAMPUS_BUY_RANGE)).toBe(true);
   });
 
-  it('the point is the closest walkable ground to the register under both', () => {
-    // Grid-scan the register-side floor for the walkable point
-    // (margin 20, both boundaries) nearest the counter rect;
-    // the point must be within 15px of that best point, so it
-    // cannot silently drift away from the register area.
-    let best = Infinity;
-    for (let gy = 330; gy <= 560; gy += 5) {
-      for (let gx = 330; gx <= 520; gx += 5) {
-        if (!isWalkable(gx, gy, REAL_BN_FOOTPRINT, 20)) continue;
-        if (!isWalkable(gx, gy, FALLBACK_ELLIPSE, 20)) continue;
-        best = Math.min(best, distanceToRect(gx, gy, KRAMPUS_REGISTER_RECT));
-      }
-    }
-    expect(best).toBeLessThan(Infinity);
-    expect(distanceToRect(KRAMPUS_REGISTER_POINT.x, KRAMPUS_REGISTER_POINT.y, KRAMPUS_REGISTER_RECT))
-      .toBeLessThanOrEqual(best + 15);
-    // And it is far closer to the counter than any spot the
-    // player could previously reach: the old nearest standable
-    // point was 277px away under the real footprint.
-    expect(distanceToRect(KRAMPUS_REGISTER_POINT.x, KRAMPUS_REGISTER_POINT.y, KRAMPUS_REGISTER_RECT))
-      .toBeLessThanOrEqual(310);
-  });
-
-  it('the hiding spot is outside the buy range of the point (find and buy stay separate)', () => {
-    // 112.8px — just outside the 110px buy range. A player
-    // standing at the hiding spot after finding the doll cannot
-    // buy from there; they must walk southwest toward the
-    // register. If the point ever moves within 110px of the
-    // hiding spot, the find and the buy collapse into one spot.
-    const d = distanceToRegisterPoint(KRAMPUS_HIDE_SPOT.x, KRAMPUS_HIDE_SPOT.y);
+  it('the hiding spot is outside the buy range of the counter (find and buy stay separate)', () => {
+    // 210.8px — a player standing at the hiding spot after
+    // finding the doll cannot buy from there; they must walk to
+    // the register. If the counter ever moves within 110px of
+    // the hiding spot, the find and the buy collapse into one spot.
+    const d = distanceToRect(KRAMPUS_HIDE_SPOT.x, KRAMPUS_HIDE_SPOT.y, KRAMPUS_REGISTER_RECT);
     expect(d).toBeGreaterThan(KRAMPUS_BUY_RANGE);
-    expect(isNearRegisterPoint(KRAMPUS_HIDE_SPOT.x, KRAMPUS_HIDE_SPOT.y)).toBe(false);
-    expect(isNearRegisterAny(KRAMPUS_HIDE_SPOT.x, KRAMPUS_HIDE_SPOT.y, KRAMPUS_REGISTER_RECT)).toBe(false);
+    expect(isNearRegister(KRAMPUS_HIDE_SPOT.x, KRAMPUS_HIDE_SPOT.y, KRAMPUS_REGISTER_RECT, KRAMPUS_BUY_RANGE)).toBe(false);
   });
 
-  it('pure point geometry: near the point buys, far from it does not, range not widened', () => {
-    expect(isNearRegisterPoint(KRAMPUS_REGISTER_POINT.x, KRAMPUS_REGISTER_POINT.y)).toBe(true);
-    expect(isNearRegisterAny(KRAMPUS_REGISTER_POINT.x, KRAMPUS_REGISTER_POINT.y, KRAMPUS_REGISTER_RECT)).toBe(true);
-    // 110px from the point is the edge; 111px is out.
-    expect(isNearRegisterPoint(KRAMPUS_REGISTER_POINT.x + KRAMPUS_BUY_RANGE, KRAMPUS_REGISTER_POINT.y)).toBe(true);
-    expect(isNearRegisterPoint(KRAMPUS_REGISTER_POINT.x + KRAMPUS_BUY_RANGE + 1, KRAMPUS_REGISTER_POINT.y)).toBe(false);
-    expect(isNearRegisterPoint(1000, 100)).toBe(false);
-    expect(isNearRegisterAny(1000, 100, KRAMPUS_REGISTER_RECT)).toBe(false);
-    // The counter rect still buys from its own range (kept for
-    // a future layout/boundary that puts it back inside).
-    expect(isNearRegisterAny(250, 647, KRAMPUS_REGISTER_RECT)).toBe(true);
-    // Clicking the point (+pad) counts as a register click;
+  it('pure counter geometry: near the counter buys, far from it does not, range not widened', () => {
+    expect(isNearRegister(300, 730, KRAMPUS_REGISTER_RECT, KRAMPUS_BUY_RANGE)).toBe(true);
+    // 110px from the counter rect is the edge; 111px is out.
+    expect(isNearRegister(240 + KRAMPUS_BUY_RANGE, 647, KRAMPUS_REGISTER_RECT, KRAMPUS_BUY_RANGE)).toBe(true);
+    expect(isNearRegister(240 + KRAMPUS_BUY_RANGE + 1, 647, KRAMPUS_REGISTER_RECT, KRAMPUS_BUY_RANGE)).toBe(false);
+    expect(isNearRegister(1000, 100, KRAMPUS_REGISTER_RECT, KRAMPUS_BUY_RANGE)).toBe(false);
+    // Clicking the counter (+pad) counts as a register click;
     // clicking the open floor far away does not.
-    expect(isClickOnRegisterPoint(KRAMPUS_REGISTER_POINT.x, KRAMPUS_REGISTER_POINT.y)).toBe(true);
-    expect(isClickOnRegisterAny(KRAMPUS_REGISTER_POINT.x, KRAMPUS_REGISTER_POINT.y, KRAMPUS_REGISTER_RECT)).toBe(true);
-    expect(isClickOnRegisterAny(800, 400, KRAMPUS_REGISTER_RECT)).toBe(false);
+    expect(isClickOnRegister(150, 647, KRAMPUS_REGISTER_RECT, KRAMPUS_REGISTER_CLICK_PAD)).toBe(true);
+    expect(isClickOnRegister(800, 400, KRAMPUS_REGISTER_RECT, KRAMPUS_REGISTER_CLICK_PAD)).toBe(false);
   });
 
-  it('a player standing at the point can buy (E-key path)', () => {
+  it('a player standing at the buy stance can buy (E-key path)', () => {
     const { scene, emitted } = fakeScene();
     const wallet = fakeWallet(100);
     const sys = makeSystem(scene, wallet);
     findDoll(sys);
-    scene.player.gx = KRAMPUS_REGISTER_POINT.x;
-    scene.player.gy = KRAMPUS_REGISTER_POINT.y;
+    scene.player.gx = 300;
+    scene.player.gy = 730;
     expect(sys.nearestRegister()).not.toBeNull();
     const res = sys.attemptBuy();
     expect(res).toMatchObject({ ok: true, buying: true });
@@ -621,8 +524,8 @@ describe('register interaction point (v1.2)', () => {
     const wallet = fakeWallet(100);
     const sys = makeSystem(scene, wallet);
     findDoll(sys);
-    // Still standing where the doll was found — the point is
-    // 112.8px away, just past the 110px buy range.
+    // Still standing where the doll was found — the counter is
+    // 210.8px away, far past the 110px buy range.
     expect(sys.nearestRegister()).toBeNull();
     expect(sys.attemptBuy()).toMatchObject({ ok: false, reason: 'not-near-register' });
     expect(wallet.balance()).toBe(100);
@@ -641,7 +544,7 @@ describe('register interaction point (v1.2)', () => {
     expect(sys.attemptBuy()).toMatchObject({ ok: false, reason: 'not-near-register' });
     expect(emitted.filter(([ev]) => ev === 'krampus_buy')).toHaveLength(0);
     // Mid-floor, between the toy section and the register but
-    // outside both ranges, also cannot buy.
+    // outside the buy range, also cannot buy.
     scene.player.gx = 800;
     scene.player.gy = 450;
     expect(sys.nearestRegister()).toBeNull();
@@ -649,75 +552,53 @@ describe('register interaction point (v1.2)', () => {
     sys.destroy();
   });
 
-  it('clicking the point buys it', () => {
+  it('clicking the counter from the buy stance buys it', () => {
     const { scene, emitted } = fakeScene();
     const wallet = fakeWallet(100);
     const sys = makeSystem(scene, wallet);
     findDoll(sys);
-    scene.player.gx = KRAMPUS_REGISTER_POINT.x;
-    scene.player.gy = KRAMPUS_REGISTER_POINT.y;
-    expect(sys.registerTapAt(KRAMPUS_REGISTER_POINT.x, KRAMPUS_REGISTER_POINT.y))
-      .toMatchObject({ ok: true, buying: true });
-    expect(wallet.balance()).toBe(50);
-    expect(emitted.filter(([ev]) => ev === 'krampus_buy')).toHaveLength(1);
-    sys.destroy();
-  });
-
-  it('clicking the counter from the point buys it too', () => {
-    // Its own `it` on purpose: the first buy leaves a pending
-    // marker in localStorage, and a second system in the same
-    // test would refund it on load. Each `it` gets a fresh
-    // localStorage stub, so the marker cannot leak across.
-    const { scene, emitted } = fakeScene();
-    const wallet = fakeWallet(100);
-    const sys = makeSystem(scene, wallet);
-    findDoll(sys);
-    scene.player.gx = KRAMPUS_REGISTER_POINT.x;
-    scene.player.gy = KRAMPUS_REGISTER_POINT.y;
-    // The visible counter is the click target; the player is
-    // near the point, so the click buys.
+    scene.player.gx = 300;
+    scene.player.gy = 730;
     expect(sys.registerTapAt(150, 647)).toMatchObject({ ok: true, buying: true });
     expect(wallet.balance()).toBe(50);
     expect(emitted.filter(([ev]) => ev === 'krampus_buy')).toHaveLength(1);
     sys.destroy();
   });
 
-  it('clicking the point while standing at the hiding spot does not buy (tap path uses the buy range for the point)', () => {
+  it('clicking the counter while standing at the hiding spot does not buy (too far)', () => {
     const { scene, emitted } = fakeScene();
     const wallet = fakeWallet(100);
     const sys = makeSystem(scene, wallet);
     findDoll(sys);
-    // Still at the hiding spot: the click is on the point, but
-    // the player is 112.8px from it — past the 110px buy range
-    // the tap path uses for the point.
-    expect(sys.registerTapAt(KRAMPUS_REGISTER_POINT.x, KRAMPUS_REGISTER_POINT.y))
-      .toMatchObject({ ok: false, reason: 'too-far' });
+    // Still at the hiding spot: the click is on the counter, but
+    // the player is 210.8px from it — past the 140px the tap
+    // path allows.
+    expect(sys.registerTapAt(150, 647)).toMatchObject({ ok: false, reason: 'too-far' });
     expect(wallet.balance()).toBe(100);
     expect(emitted.filter(([ev]) => ev === 'krampus_buy')).toHaveLength(0);
     sys.destroy();
   });
 
   it('full find→carry→buy flow, completable from walkable positions only (regression)', () => {
-    // Both ends of the flow are standable under BOTH
-    // boundaries: the find position (the hiding spot) and the
-    // buy position (the register point). The v1.1 find fix and
-    // the v1.2 buy fix together make the loop completable.
-    for (const polygon of [REAL_BN_FOOTPRINT, FALLBACK_ELLIPSE]) {
-      expect(isWalkable(KRAMPUS_HIDE_SPOT.x, KRAMPUS_HIDE_SPOT.y, polygon)).toBe(true);
-      expect(isWalkable(KRAMPUS_REGISTER_POINT.x, KRAMPUS_REGISTER_POINT.y, polygon)).toBe(true);
-    }
+    // Both ends of the flow are standable under the extended
+    // boundary: the find stance (435,540, right at the shelf
+    // row) and the buy stance (300,730, south of the shelves).
+    // The barrier extension makes the whole loop completable
+    // from walkable positions — no workaround point needed.
+    expect(isWalkable(435, 540, EXTENDED)).toBe(true);
+    expect(isWalkable(300, 730, EXTENDED)).toBe(true);
     const { scene, emitted } = fakeScene();
     const wallet = fakeWallet(100);
     const sys = makeSystem(scene, wallet);
-    // Find: standing at the hiding spot, 3 taps.
-    scene.player.gx = KRAMPUS_HIDE_SPOT.x;
-    scene.player.gy = KRAMPUS_HIDE_SPOT.y;
+    // Find: standing at the shelf row, 3 taps at the spot.
+    scene.player.gx = 435;
+    scene.player.gy = 540;
     findDoll(sys);
     expect(sys.isCarrying).toBe(true);
-    // Carry: walk southwest to the register point (the closest
-    // walkable ground to the counter) and buy with E.
-    scene.player.gx = KRAMPUS_REGISTER_POINT.x;
-    scene.player.gy = KRAMPUS_REGISTER_POINT.y;
+    // Carry: walk to the register (south of the shelves) and buy
+    // with E at the real Check Out counter.
+    scene.player.gx = 300;
+    scene.player.gy = 730;
     expect(sys.nearestRegister()).not.toBeNull();
     expect(sys.attemptBuy()).toMatchObject({ ok: true, buying: true });
     expect(wallet.balance()).toBe(50);
@@ -951,8 +832,8 @@ describe('finding — multi-click search, no coins for finding', () => {
 
 describe('buying — 50 coins at the register, only while carrying', () => {
   function nearRegister(sys, scene) {
-    scene.player.gx = 250;
-    scene.player.gy = 647;
+    scene.player.gx = 300;
+    scene.player.gy = 730;
     expect(sys.nearestRegister()).not.toBeNull();
   }
 
@@ -997,8 +878,8 @@ describe('buying — 50 coins at the register, only while carrying', () => {
     const wallet = fakeWallet(100);
     const sys = makeSystem(scene, wallet);
     findDoll(sys);
-    scene.player.gx = 250;
-    scene.player.gy = 647;
+    scene.player.gx = 300;
+    scene.player.gy = 730;
     expect(sys.attemptBuy()).toMatchObject({ ok: true, buying: true });
     expect(wallet.balance()).toBe(50);
     sys.onBuyResult({ ok: false, reason: 'not-carrying' });
@@ -1013,8 +894,8 @@ describe('buying — 50 coins at the register, only while carrying', () => {
     const wallet = fakeWallet(100);
     const sys = makeSystem(scene, wallet);
     findDoll(sys);
-    scene.player.gx = 250;
-    scene.player.gy = 647;
+    scene.player.gx = 300;
+    scene.player.gy = 730;
     sys.attemptBuy();
     sys.applyState({ status: 'owned' });
     emitted.length = 0;
@@ -1029,8 +910,8 @@ describe('buying — 50 coins at the register, only while carrying', () => {
     const wallet = fakeWallet(100);
     const sys = makeSystem(scene, wallet);
     // Not carrying yet: no buy, wherever you stand.
-    scene.player.gx = 250;
-    scene.player.gy = 647;
+    scene.player.gx = 300;
+    scene.player.gy = 730;
     expect(sys.attemptBuy()).toMatchObject({ ok: false, reason: 'not-carrying' });
     // Walk back to the toy section and find it first.
     scene.player.gx = KRAMPUS_HIDE_SPOT.x;
@@ -1047,8 +928,8 @@ describe('buying — 50 coins at the register, only while carrying', () => {
     const wallet = fakeWallet(100);
     const sys = makeSystem(scene, wallet);
     findDoll(sys);
-    scene.player.gx = 250;
-    scene.player.gy = 647;
+    scene.player.gx = 300;
+    scene.player.gy = 730;
     expect(sys.registerTapAt(800, 400)).toMatchObject({ ok: false, reason: 'no-spot' });
     expect(sys.registerTapAt(150, 647)).toMatchObject({ ok: true, buying: true });
     expect(wallet.balance()).toBe(50);
@@ -1059,15 +940,15 @@ describe('buying — 50 coins at the register, only while carrying', () => {
   it('the register prompt only appears while carrying and near the counter', () => {
     const { scene } = fakeScene();
     const sys = makeSystem(scene, fakeWallet(100));
-    scene.player.gx = 250;
-    scene.player.gy = 647;
+    scene.player.gx = 300;
+    scene.player.gy = 730;
     expect(sys.nearestRegister()).toBeNull(); // not carrying yet
     // Walk back to the toy section and find it first.
     scene.player.gx = KRAMPUS_HIDE_SPOT.x;
     scene.player.gy = KRAMPUS_HIDE_SPOT.y;
     findDoll(sys);
-    scene.player.gx = 250;
-    scene.player.gy = 647;
+    scene.player.gx = 300;
+    scene.player.gy = 730;
     expect(sys.nearestRegister()).not.toBeNull();
     expect(sys.nearestRegister().rect).toEqual(KRAMPUS_REGISTER_RECT);
     scene.player.gx = 1000;
@@ -1098,8 +979,8 @@ describe('dropping — the carried doll goes back to the toy section', () => {
     const { scene, emitted } = fakeScene();
     const sys = makeSystem(scene, fakeWallet(100));
     findDoll(sys);
-    scene.player.gx = 250;
-    scene.player.gy = 647;
+    scene.player.gx = 300;
+    scene.player.gy = 730;
     sys.attemptBuy();
     sys.applyState({ status: 'owned' });
     emitted.length = 0;
@@ -1221,5 +1102,17 @@ describe('marker', () => {
     expect(sysSrc).toContain('sq-krampus-doll-v1');
     const testSrc = fs.readFileSync(new URL('./krampusDoll.test.js', import.meta.url), 'utf8');
     expect(testSrc).toContain('sq-krampus-doll-v1.2');
+  });
+
+  it('the barrier marker is in the pure module and the system, and the register point is gone', async () => {
+    const fs = await import('node:fs');
+    const stateSrc = fs.readFileSync(new URL('../src/village/krampusState.js', import.meta.url), 'utf8');
+    expect(stateSrc).toContain('sq-barnes-noble-barrier-v1');
+    expect(stateSrc).not.toContain('KRAMPUS_REGISTER_POINT');
+    const sysSrc = fs.readFileSync(new URL('../src/village/KrampusDollSystem.js', import.meta.url), 'utf8');
+    expect(sysSrc).toContain('sq-barnes-noble-barrier-v1');
+    expect(sysSrc).not.toContain('KRAMPUS_REGISTER_POINT');
+    const testSrc = fs.readFileSync(new URL('./krampusDoll.test.js', import.meta.url), 'utf8');
+    expect(testSrc).toContain('sq-barnes-noble-barrier-v1');
   });
 });

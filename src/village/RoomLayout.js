@@ -2,6 +2,9 @@ import { DEPTH } from './depth.js';
 import { C, SPINES } from './layouts/bookstore.js';
 import { resolveNoticeBoardSpot } from './noticeBoardPlacement.js';
 import { isComicStyleOn } from './comicStyle.js';
+// Barnes & Noble Barrier Extension v1 (`sq-barnes-noble-barrier-v1`):
+// the extended B&N boundary polygon (Barnes & Noble only).
+import { getBnExtendedBoundary } from './bnBarrier.js';
 
 const LABEL_STYLE = {
   fontSize: '8px', fontFamily: 'Courier New, monospace',
@@ -611,6 +614,27 @@ export class RoomLayout {
   }
 
   _computeBoundary(floor) {
+    // Barnes & Noble Barrier Extension v1 (`sq-barnes-noble-barrier-v1`):
+    // Barnes & Noble ONLY gets the extended boundary polygon — the
+    // real footprint bulged southwest to include the Children's
+    // shelves and the Check Out counter column (see bnBarrier.js).
+    // Checked FIRST, before the wall_polygon / projected-footprint
+    // / fallback paths, so it wins whatever footprint the room
+    // would otherwise get (real OSM footprint or the radius
+    // fallback ellipse). Every other room — including other
+    // bookshops sharing the bookstore layout — gets null here and
+    // keeps its standard boundary. The floor art follows the
+    // boundary automatically: _drawOutsideRoomMask repaints the
+    // roomBoundary interior with carpet, so the new area is on
+    // carpet, not on void.
+    const bnBoundary = getBnExtendedBoundary(this.scene?.roomId, this.scene?.roomName);
+    if (Array.isArray(bnBoundary) && bnBoundary.length >= 3) {
+      this.roomBoundary = { type: 'polygon', points: bnBoundary };
+      const centroid = bnBoundary.reduce((acc, p) => ({ x: acc.x + p.x, y: acc.y + p.y }), { x: 0, y: 0 });
+      this._boundaryCentroid = { x: centroid.x / bnBoundary.length, y: centroid.y / bnBoundary.length };
+      return;
+    }
+
     const polygonWall = floor?.zones?.find((z) => z.type === 'wall_polygon' && Array.isArray(z.points) && z.points.length >= 3);
     if (polygonWall) {
       const points = polygonWall.points.map((p) => ({ x: Number(p.x), y: Number(p.y) }))
