@@ -33,6 +33,7 @@ import {
   MILO_DISPLAY_HEIGHT,
   MILO_PLAYER_AVATAR_TARGET_HEIGHT,
   PRACTICE_MILO_PLAYER_TARGET_HEIGHT,
+  PRACTICE_MILO_NPC_HEIGHT,
   MILO_DISPLAY_WIDTH,
   MILO_CLICK_RADIUS,
   MILO_TALK_RADIUS,
@@ -1173,12 +1174,15 @@ export class VillageScene extends Phaser.Scene {
       }
       // Milo NPC v1 (`sq-milo-npc-v1`): click Milo to talk to her —
       // same scene-level pointerdown pattern as the bartender. Her
-      // centre is half her height above her feet (she is 96px
-      // tall), so the click radius is measured from there, not
-      // from her feet.
+      // centre is half her height above her feet, so the click
+      // radius is measured from there, not from her feet. v1.2
+      // (`sq-human-avatar-milo-v1.2`): the height is the NPC's
+      // own (180px in the practice room, 120px live) — the old
+      // code used MILO_DISPLAY_HEIGHT (120) for both, which
+      // would aim the click at the 180px practice Milo's waist.
       const milo = this._miloNpc();
       if (milo
-        && Math.hypot(ptr.worldX - milo.gx, ptr.worldY - (milo.gy - MILO_DISPLAY_HEIGHT / 2)) < MILO_CLICK_RADIUS
+        && Math.hypot(ptr.worldX - milo.gx, ptr.worldY - (milo.gy - (milo.displayHeight || MILO_DISPLAY_HEIGHT) / 2)) < MILO_CLICK_RADIUS
         && Math.hypot(this.player.gx - milo.gx, this.player.gy - milo.gy) <= MILO_ORDER_RADIUS) {
         this._openMiloPanel();
         this.target = null;
@@ -2322,7 +2326,7 @@ export class VillageScene extends Phaser.Scene {
     this._miloPanel = null;
     this._buildMiloPanel();
     const anchor = milo
-      ? { x: milo.gx, y: milo.gy - 60 }
+      ? { x: milo.gx, y: milo.gy - (milo.displayHeight || MILO_DISPLAY_HEIGHT) / 2 }
       : { x: PRACTICE_MILO.PANEL_ANCHOR.x, y: PRACTICE_MILO.PANEL_ANCHOR.y };
     this._miloPanel.setPosition(anchor.x, anchor.y).setVisible(true);
     this._miloPanelUntil = this.time.now + MILO_PANEL_TIMEOUT_MS;
@@ -4672,7 +4676,14 @@ export class VillageScene extends Phaser.Scene {
   // at the bar — and her avatar is the sprite-based one from
   // _createMiloAvatar, not a chibi animal.
   _spawnMiloNpc(employee, index, renderVersion) {
-    const avatar = this._createMiloAvatar(employee.x, employee.y);
+    // v1.2 (`sq-human-avatar-milo-v1.2`): in the practice room
+    // the barista is PRACTICE_MILO_NPC_HEIGHT (180px) — the same
+    // height as the player Milo there, head to shoe. Live rooms
+    // keep the 120px NPC.
+    const npcHeight = (this._isPracticeRoom?.() && this.currentFloor === 0)
+      ? PRACTICE_MILO_NPC_HEIGHT
+      : MILO_DISPLAY_HEIGHT;
+    const avatar = this._createMiloAvatar(employee.x, employee.y, npcHeight);
     if (!avatar) return;
     if (this._isShuttingDown || renderVersion !== this._npcRenderVersion) {
       avatar.destroy();
@@ -4684,6 +4695,7 @@ export class VillageScene extends Phaser.Scene {
       id: `${this.layout?.id || 'layout'}::${this.currentFloor}::${index}`,
       name: 'Milo',
       isMilo: true,
+      displayHeight: npcHeight,
       avatar,
       gx: employee.x,
       gy: employee.y,
@@ -4707,11 +4719,18 @@ export class VillageScene extends Phaser.Scene {
   // destroy / active / _label), so the loop needs no special case.
   // She stands still at the bar — setMovementState is a no-op and
   // tick only does a gentle idle bob.
-  _createMiloAvatar(x, y) {
+  // v1.2 (`sq-human-avatar-milo-v1.2`): height is a parameter —
+  // 120px in live rooms, PRACTICE_MILO_NPC_HEIGHT (180px) in the
+  // practice room, where the barista must match the player Milo
+  // head to shoe. The width follows the sprite aspect, and the
+  // label rides height + 8 above her feet either way.
+  _createMiloAvatar(x, y, height = MILO_DISPLAY_HEIGHT) {
+    const h = Number(height) || MILO_DISPLAY_HEIGHT;
+    const w = Math.round((h * MILO_SPRITE_W) / MILO_SPRITE_H);
     const c = this.add.container(x, y).setDepth(DEPTH.ACTOR_MIN + Math.round(y));
     const img = this.add.image(0, 0, MILO_SPRITE_KEY).setOrigin(0.5, 1);
-    img.setDisplaySize(MILO_DISPLAY_WIDTH, MILO_DISPLAY_HEIGHT);
-    const label = this.add.text(0, -(MILO_DISPLAY_HEIGHT + 8), 'Milo', {
+    img.setDisplaySize(w, h);
+    const label = this.add.text(0, -(h + 8), 'Milo', {
       fontSize: '13px',
       color: '#fff',
       backgroundColor: 'rgba(0,0,0,0.55)',
@@ -5072,9 +5091,9 @@ export class VillageScene extends Phaser.Scene {
     this.player.gx = safeSpawn.x;
     this.player.gy = safeSpawn.y;
     this.player.sync();
-    // Human Milo size fix (`sq-human-avatar-milo-v1.1`): a Milo
-    // player is 285px on the practice room's ground floor (the
-    // painted Milo there is a ~285px person) and 120px everywhere
+    // Human Milo size fix (`sq-human-avatar-milo-v1.2`): a Milo
+    // player is 180px on the practice room's ground floor (the
+    // same height as the code Milo NPC at the bar there) and 120px everywhere
     // else — including the practice room's patio, which is the
     // live Agora's patio at live scale. MiloAvatar picks the
     // right height at spawn; floor switches need the live

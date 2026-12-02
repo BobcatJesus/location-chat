@@ -93,8 +93,10 @@
 //   "Agora, practice" button next to the other room buttons.
 
 import { agora } from './agora.js';
+import { PRACTICE_MILO_NPC_HEIGHT } from '../miloState.js';
 
 export const PRACTICE_ROOM_MARKER = 'sq-practice-room-v1.1';
+export const PRACTICE_ROOM_V12_MARKER = 'sq-human-avatar-milo-v1.2';
 export const PRACTICE_ROOM_ID = 'agora-practice';
 export const PRACTICE_ROOM_NAME = 'Agora Practice';
 
@@ -119,7 +121,14 @@ const s = (v) => Math.round(v * PRACTICE_ROOM_SCALE);
 // needed): 1280x854, copied from `image-c3522aeb.png`, drawn at
 // the scaled size below — same picture, same aspect, smaller.
 export const PRACTICE_ROOM_IMAGE_KEY = 'agora-practice-room';
-export const PRACTICE_ROOM_IMAGE_PATH = '/assets/sprites/agora-practice-room.jpg';
+// v1.2 (`sq-human-avatar-milo-v1.2`): the PAINTED Milo is masked
+// OUT of this image — the rectangle where she stood (illustration
+// x 540–715, y 110–345) is filled with sampled wall yellow +
+// wainscot, so no giant painted barista remains. A CODE Milo NPC
+// (see PRACTICE_MILO_NPC below) stands at the bar instead, at
+// the same 180px as the player Milo. The rest of the picture is
+// the reference, untouched.
+export const PRACTICE_ROOM_IMAGE_PATH = '/assets/sprites/agora-practice-room-v12.jpg';
 export const PRACTICE_ROOM_W = s(PRACTICE_IMAGE_W);
 export const PRACTICE_ROOM_H = s(PRACTICE_IMAGE_H);
 
@@ -145,6 +154,25 @@ export const PRACTICE_MILO = {
   // Where her dialogue panel anchors (over the bar).
   // v1: (615, 320).
   PANEL_ANCHOR: { x: s(615), y: s(320) },
+};
+
+// v1.2 (`sq-human-avatar-milo-v1.2`): the CODE Milo NPC at the
+// bar — she replaces the painted Milo, who is masked out of the
+// image above. Feet at (341, 260): just south of the counter
+// (counter zone y 198–237), the same spot the live Milo stands
+// relative to her bar (live: (580, 300), counter (280, 210,
+// 600x64)). Height PRACTICE_MILO_NPC_HEIGHT (180px) — the SAME
+// height as the player Milo in this room, head to shoe, same
+// sprite, same render path, so the two figures match by
+// construction. Her employee zone (below) makes VillageScene's
+// _renderStaticNpcs spawn her via _spawnMiloNpc, so clicking
+// her, pressing E near the bar, and her drink panel all go
+// through the normal Milo NPC path — the painted-Milo fallback
+// in VillageScene is now only a safety net if she fails to spawn.
+export const PRACTICE_MILO_NPC = {
+  x: s(620),
+  y: s(470),
+  height: PRACTICE_MILO_NPC_HEIGHT,
 };
 
 // Pure helpers for the painted-Milo interaction (no Phaser, so
@@ -206,6 +234,12 @@ const GROUND_ZONES = [
   // coins, instant buy — this room is not 'agora-houston', so
   // no decor shop).
   { type: 'counter', x: s(280), y: s(360), w: s(520), h: s(70), label: '☕ Coffee Bar', interact: true, solid: true },
+
+  // v1.2 (`sq-human-avatar-milo-v1.2`): the code Milo NPC at the
+  // bar (PRACTICE_MILO_NPC above). _renderStaticNpcs spawns her
+  // from this employee zone; _spawnMiloNpc sizes her to
+  // PRACTICE_MILO_NPC_HEIGHT (180px) in this room.
+  { type: 'employee', x: PRACTICE_MILO_NPC.x, y: PRACTICE_MILO_NPC.y, w: 40, h: 56, label: 'Milo', sprite: 'milo' },
 
   // The west door exit to the patio (see PRACTICE_WEST_DOOR_EXIT).
   { type: 'door', x: PRACTICE_WEST_DOOR_EXIT.x, y: PRACTICE_WEST_DOOR_EXIT.y, w: PRACTICE_WEST_DOOR_EXIT.w, h: PRACTICE_WEST_DOOR_EXIT.h, label: '🌿 Outside', toFloor: 1, solid: false, westDoorExit: true },

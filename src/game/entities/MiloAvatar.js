@@ -1,6 +1,6 @@
 // MiloAvatar.js — Milo as a playable HUMAN avatar
-// (`sq-human-avatar-milo-v1`, practice-room size fix
-// `sq-human-avatar-milo-v1.1`).
+// (`sq-human-avatar-milo-v1`, practice-room size fixes
+// `sq-human-avatar-milo-v1.1` then `sq-human-avatar-milo-v1.2`).
 //
 // The Agora bartender, as a player: the same full-body transparent
 // sprite the NPC uses (public/assets/sprites/milo.png — the
@@ -11,17 +11,16 @@
 // figure are the same height in every live room — ~117px of
 // actual figure at display height 120.
 //
-// IN THE AGORA PRACTICE ROOM (ground floor only) she is much
-// bigger: PRACTICE_MILO_PLAYER_TARGET_HEIGHT (285). The v1 claim
-// that 120 matched the painted Milo was wrong — it compared the
-// painted Milo's VISIBLE upper body (~215px in the illustration,
-// head + shoulders, legs hidden behind the bar) to the player's
-// FULL body. The real yardstick is the head: painted ~111px in
-// the illustration, ~61px at the practice scale 0.55; the sprite
-// head is ~161px of 768, so a 285px player has a ~60px head —
-// within ~2% (see miloState.js for the full derivation). At 120
-// her head was ~25px, 2.4x too small — the half-size look in
-// screenshot `image-6fbbe6c5.png`. The patio (floor 1) is the
+// IN THE AGORA PRACTICE ROOM (ground floor only) she is
+// 180px: PRACTICE_MILO_PLAYER_TARGET_HEIGHT, the SAME height
+// as the code Milo NPC who now stands at the bar there (the
+// painted Milo was masked out of the practice image in v1.2 —
+// see miloState.js). v1.1's 285px overshot badly (screenshot
+// `image-f346ece7.png`: legs filling the frame, one shoe as
+// big as the painted Milo's head), because it scaled ONLY the
+// player to match a painted figure. Same sprite, same height,
+// same render path for player and barista now, so they match
+// head to shoe by construction. The patio (floor 1) is the
 // live Agora's patio at live scale, so she shrinks back to 120
 // out there; _switchFloor in VillageScene calls setTargetHeight
 // for that. Live rooms are untouched.
@@ -32,8 +31,8 @@
 // the 'milo' fill entry in the base class. The name label is
 // parked above her head (targetHeight + 8, like the NPC's label)
 // instead of the base class's chibi-tuned 42px, which would sit
-// mid-torso on a 120px person — and at 285px in the practice
-// room it sits 293px above her feet, clear of her beanie.
+// mid-torso on a 120px person — and at 180px in the practice
+// room it sits 188px above her feet, clear of her beanie.
 
 import SpriteAvatarBase from './SpriteAvatarBase';
 import { AVATAR_FRAME_KEYS } from './avatarTextures';
@@ -44,6 +43,7 @@ import {
 
 export const MILO_AVATAR_MARKER = 'sq-human-avatar-milo-v1';
 export const MILO_AVATAR_V11_MARKER = 'sq-human-avatar-milo-v1.1';
+export const MILO_AVATAR_V12_MARKER = 'sq-human-avatar-milo-v1.2';
 
 // The practice-room height for a Milo player: the ground floor
 // of the practice room is the reference illustration scaled by

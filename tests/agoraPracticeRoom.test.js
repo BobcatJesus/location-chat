@@ -186,7 +186,7 @@ describe('marker and identity', () => {
     // Aspect preserved — the picture is smaller, not warped.
     expect(Math.abs((PRACTICE_ROOM_W / PRACTICE_ROOM_H) - (1280 / 854))).toBeLessThan(0.01);
     expect(PRACTICE_ROOM_IMAGE_KEY).toBe('agora-practice-room');
-    expect(PRACTICE_ROOM_IMAGE_PATH).toBe('/assets/sprites/agora-practice-room.jpg');
+    expect(PRACTICE_ROOM_IMAGE_PATH).toBe('/assets/sprites/agora-practice-room-v12.jpg');
   });
 
   it('ships the reference image as a real asset', () => {
@@ -209,11 +209,12 @@ describe('scale yardsticks: the player and the live Agora are untouched', () => 
 
   it('the live Milo is still 120px tall — the yardstick the scale was picked from', () => {
     expect(MILO_DISPLAY_HEIGHT).toBe(120);
-    // v1.1 correction (`sq-human-avatar-milo-v1.1`): the painted Milo's VISIBLE height (~215px
+    // v1.2 correction (`sq-human-avatar-milo-v1.2`): the painted Milo's VISIBLE height (~215px
     // at 1:1) is head + shoulders only, NOT her full height —
-    // it must never be compared to a player's full body. The
-    // head is the yardstick (see humanAvatarMilo.test.js): a
-    // Milo player is 285px in this room, 120px in live rooms.
+    // it must never be compared to a player's full body. She is
+    // masked out of the practice image now, and a code Milo NPC
+    // stands at the bar at 180px — the same height as the player
+    // Milo in this room (see humanAvatarMilo.test.js).
     expect(Math.round(215 * PRACTICE_ROOM_SCALE)).toBe(118);
   });
 
@@ -270,9 +271,15 @@ describe('ground floor geometry (measured from the reference, scaled 0.55)', () 
     expect(bar.h).toBe(39);
   });
 
-  it('has NO employee zone — Milo is the painted Milo, not a sprite', () => {
-    expect(ground.zones.some((z) => z.type === 'employee')).toBe(false);
-    expect(ground.zones.some((z) => z.label === 'Milo')).toBe(false);
+  it('has a code Milo employee zone — v1.2 masked the painted Milo out', () => {
+    // v1.2 (`sq-human-avatar-milo-v1.2`): the painted Milo is
+    // masked out of the practice image, so a code Milo NPC
+    // stands at the bar instead, at the same 180px as the
+    // player Milo. Exactly one employee zone, and it is her.
+    const employees = ground.zones.filter((z) => z.type === 'employee');
+    expect(employees).toHaveLength(1);
+    expect(employees[0].label).toBe('Milo');
+    expect(employees[0].sprite).toBe('milo');
   });
 
   it('has NO notice board, poster, portrait or rug zones — the picture carries them', () => {
