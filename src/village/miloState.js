@@ -54,6 +54,20 @@ export const MILO_DISPLAY_WIDTH = Math.round(
   (MILO_DISPLAY_HEIGHT * MILO_SPRITE_W) / MILO_SPRITE_H,
 );
 
+// Playable human avatar (`sq-human-avatar-milo-v1`): Milo as a
+// PLAYER avatar uses this same sprite at this same height — the
+// yardstick is the NPC above, not the chibis: display height 120
+// in every room (MiloAvatar.js passes this as its targetHeight).
+// In the Agora Practice Room the painted Milo reads ~118px tall
+// (215px visible in the illustration × 0.55 scale), so the player
+// figure (opaque figure 751/768 of the frame → ~117px at display
+// height 120) matches her within ~1px — the same person, the
+// same height, not taller, not shorter. The NPC's own figure is
+// the same 751/768 × 120 ≈ 117px, so player and NPC figures are
+// identical heights wherever they stand.
+export const MILO_PLAYER_AVATAR_MARKER = 'sq-human-avatar-milo-v1';
+export const MILO_PLAYER_AVATAR_TARGET_HEIGHT = MILO_DISPLAY_HEIGHT;
+
 // Interaction radii (px), matching the bartender's: click her within
 // MILO_CLICK_RADIUS of her centre, talk to her (E) within
 // MILO_TALK_RADIUS, and the panel follows her while you stay within

@@ -11,6 +11,13 @@ export const AVATAR_MODELS = [
   { id: 'wisp', label: 'Wisp', previewSrc: '/avatars/wisp/front-step1.png' },
   { id: 'bat', label: 'Bat', previewSrc: '/avatars/bat/front-step1.png' },
   { id: 'gator', label: 'Gator', previewSrc: '/avatars/gator/front-step1.png' },
+  // Human avatar (`sq-human-avatar-milo-v1`): Milo, the Agora
+  // bartender, as a playable person — the same full-body
+  // transparent sprite the NPC uses (miloState.js), at the NPC's
+  // display height. Appended last so the 8 chibi entries keep
+  // their order; the picker (AvatarSetupFields.jsx) renders this
+  // list, so Milo appears there with no picker change.
+  { id: 'milo', label: 'Milo (Human)', previewSrc: '/assets/sprites/milo.png' },
 ];
 
 export const AVATAR_MODEL_MAP = Object.fromEntries(AVATAR_MODELS.map((m) => [m.id, m]));
@@ -25,6 +32,12 @@ export function normalizeAvatarModel(model) {
   if (['wisp', 'ghost', 'imp', 'wisp-avatar', 'ghost-chibi'].includes(value)) return 'wisp';
   if (['bat', 'bat-avatar', 'flitter'].includes(value)) return 'bat';
   if (['gator', 'alligator', 'croc', 'crocodile', 'gator-avatar'].includes(value)) return 'gator';
+  // Human avatar (`sq-human-avatar-milo-v1`): only the explicit
+  // 'milo' ids resolve here. The legacy 'human' / 'human-chibi'
+  // aliases still fall through to 'bunny' below — they predate
+  // the Milo avatar and some saved profiles carry them meaning
+  // the old human-chibi fallback, so they must not flip to Milo.
+  if (['milo', 'milo-avatar', 'barista', 'milo-human'].includes(value)) return 'milo';
   if (['hoodie', 'human', 'human-chibi', 'chibi', 'male', 'female'].includes(value)) return 'bunny';
   return 'bunny';
 }

@@ -41,5 +41,10 @@ export function createAvatarEntity(scene, x, y, options = {}) {
   if (avatarModel === 'gator') {
     return buildAvatar(scene, x, y, options, () => import('./GatorAvatar.js'));
   }
+  // Human avatar (`sq-human-avatar-milo-v1`): Milo as a playable
+  // person — same sprite, same height as the Milo NPC.
+  if (avatarModel === 'milo') {
+    return buildAvatar(scene, x, y, options, () => import('./MiloAvatar.js'));
+  }
   return buildAvatar(scene, x, y, options, () => import('./ModularAvatar.js'));
 }

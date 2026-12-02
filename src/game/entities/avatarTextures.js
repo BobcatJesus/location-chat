@@ -1,4 +1,19 @@
+// Human avatar (`sq-human-avatar-milo-v1`): Milo as a playable
+// person uses the NPC's own transparent sprite (miloState.js) —
+// one full-body frame, shared by every direction and both walk
+// steps (a static illustration has no walk cycle; the base class
+// still bobs it while moving). Distinct keys per direction/step
+// so SpriteAvatarBase's frame resolution works unchanged; the
+// paths all point at the same file, so preload loads it once per
+// key and the NPC key ('milo') never collides with these.
+import { MILO_SPRITE_PATH } from '../../village/miloState.js';
+
 export const AVATAR_FRAME_KEYS = {
+  milo: {
+    front: ['milo-front-step1', 'milo-front-step2'],
+    back: ['milo-back-step1', 'milo-back-step2'],
+    side: ['milo-side-step1', 'milo-side-step2'],
+  },
   og: {
     front: ['demon-front-step1', 'demon-front-step2'],
     back: ['demon-back-step1', 'demon-back-step2'],
@@ -51,7 +66,16 @@ export const AVATAR_FRAME_KEYS = {
   },
 };
 
-const AVATAR_FRAME_PATHS = {
+export const AVATAR_FRAME_PATHS = {
+  // Human avatar (`sq-human-avatar-milo-v1`): every Milo frame is
+  // the NPC's transparent sprite — see the AVATAR_FRAME_KEYS
+  // note above. Exported (not module-private) so tests can assert
+  // the avatar loads exactly MILO_SPRITE_PATH, nothing else.
+  milo: {
+    front: [MILO_SPRITE_PATH, MILO_SPRITE_PATH],
+    back: [MILO_SPRITE_PATH, MILO_SPRITE_PATH],
+    side: [MILO_SPRITE_PATH, MILO_SPRITE_PATH],
+  },
   hoodie: {
     front: ['/avatars/hoodie/front-step1.png', '/avatars/hoodie/front-step2.png'],
     back: ['/avatars/hoodie/back-step1.png', '/avatars/hoodie/back-step2.png'],

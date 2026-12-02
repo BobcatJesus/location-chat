@@ -426,7 +426,11 @@ export default class SpriteAvatarBase extends Phaser.GameObjects.Container {
 
     // How much of the sprite frame the character art actually fills —
     // the mug has to meet the drawn face, not the frame's top edge.
-    const FILL = { demon: 0.62, bunny: 0.72, turtle: 0.92, snake: 0.92, sheep: 0.92, wisp: 1.0, bat: 0.78, gator: 0.95, hoodie: 0.9, male: 0.9 };
+    // Human avatar (`sq-human-avatar-milo-v1`): Milo's face sits
+    // ~92px above her feet at targetHeight 120 (eyes ~0.23 of the
+    // 768px frame down), so fill 0.96 puts the mug/glass at her
+    // mouth, not her chest.
+    const FILL = { demon: 0.62, bunny: 0.72, turtle: 0.92, snake: 0.92, sheep: 0.92, wisp: 1.0, bat: 0.78, gator: 0.95, hoodie: 0.9, male: 0.9, milo: 0.96 };
     const key = String(this._frameKeys?.front?.[0] || '');
     const model = key.split('-')[0];
     const fill = FILL[model] ?? 0.85;
@@ -477,7 +481,9 @@ export default class SpriteAvatarBase extends Phaser.GameObjects.Container {
     const scene = this.scene;
     const sprite = this._sprite;
 
-    const FILL = { demon: 0.62, bunny: 0.72, turtle: 0.92, snake: 0.92, sheep: 0.92, wisp: 1.0, bat: 0.78, gator: 0.95, hoodie: 0.9, male: 0.9 };
+    // Human avatar (`sq-human-avatar-milo-v1`): same face height
+    // as playDrink above — fill 0.96 puts the glass at her mouth.
+    const FILL = { demon: 0.62, bunny: 0.72, turtle: 0.92, snake: 0.92, sheep: 0.92, wisp: 1.0, bat: 0.78, gator: 0.95, hoodie: 0.9, male: 0.9, milo: 0.96 };
     const key = String(this._frameKeys?.front?.[0] || '');
     const model = key.split('-')[0];
     const fill = FILL[model] ?? 0.85;
