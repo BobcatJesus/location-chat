@@ -38,6 +38,7 @@ import {
   AGORA_PERSPECTIVE_34_MARKER,
   AGORA_PERSPECTIVE_34_V11_MARKER,
   AGORA_PERSPECTIVE_34_V2_MARKER,
+  AGORA_PERSPECTIVE_34_V21_MARKER,
   AGORA_WALL_LIGHT,
   AGORA_WALL_DARK,
   AGORA_COUCH_TEAL_DARK,
@@ -71,12 +72,12 @@ const WALL_YELLOW = 0xfcc960;
 const WEST_TOP_X = 104; // minX - 96: the angled wall's top inner corner
 const PLANK_SEAM = 0xb57e3e;
 const BAR = { x: 280, y: 210, w: 600, h: 64 };
-// 3/4 Perspective v2 (`sq-agora-perspective-34-v2`): the door
+// 3/4 Perspective v2.1 (`sq-agora-perspective-34-v2.1`): the door
 // and window are strong parallelograms on the angled west wall
 // face. These are their BOUNDING boxes (for the no-solid guard);
 // the exact corners come from skewedRectCorners().
-const DOOR = { x: 2, y: 100, w: 94, h: 260 };
-const WINDOW = { x: 78, y: 100, w: 74, h: 160 };
+const DOOR = { x: 1, y: 100, w: 129, h: 260 };
+const WINDOW = { x: 73, y: 100, w: 91, h: 160 };
 const V1_DOOR = { x: 10, y: 30, w: 75, h: 300 };
 const V1_WINDOW = { x: 95, y: 30, w: 75, h: 160 };
 const V12_DOOR = { x: 8, y: 45, w: 166, h: 80 };
@@ -176,6 +177,7 @@ describe('marker + gate', () => {
     expect(AGORA_PERSPECTIVE_34_MARKER).toBe('sq-agora-perspective-34-v1');
     expect(AGORA_PERSPECTIVE_34_V11_MARKER).toBe('sq-agora-perspective-34-v1.1');
     expect(AGORA_PERSPECTIVE_34_V2_MARKER).toBe('sq-agora-perspective-34-v2');
+    expect(AGORA_PERSPECTIVE_34_V21_MARKER).toBe('sq-agora-perspective-34-v2.1');
   });
 
   it('the 3/4 gate is true on the Agora ground floor only', () => {
@@ -546,6 +548,7 @@ describe('nothing moved — the geometry regression guard', () => {
       ['cafe_table', 500, 575, null, null],
       ['stairs', 215, 500, 70, 110],
       ['door', 800, 615, 90, 35],
+      ['door', 200, 210, 70, 120],
       ['poster', 400, 70, 400, 30],
       ['poster', 240, 85, 150, 40],
       ['poster', 810, 85, 110, 30],

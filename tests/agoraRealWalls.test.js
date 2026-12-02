@@ -25,7 +25,8 @@
 // south. The north wall extends west to that top corner so the two
 // walls meet cleanly, and the wainscot, rail and dots follow the
 // diagonal. The door and window are STRONG parallelograms ON that
-// angled face (their top edges shifted west by 34px / 26px), and
+// angled face (their top edges shifted west by 69px / 43px — the
+// wall's own 15-degree lean, v2.1), and
 // the diagonal runs the full height of the door, so the whole
 // door and window sit on it. The monstera is a moderate potted
 // plant. The wall is still 200px of wall band; only its shape
@@ -370,12 +371,12 @@ describe('wall content sits ON the walls', () => {
     );
     expect(door, 'door body parallelogram in #7a4a28').toBeDefined();
     expect(door.args[0]).toEqual(skewedRectCorners(AGORA_WEST_DOOR));
-    // Wreath: green ring on the door (centre ~43.77, 190).
+    // Wreath: green ring on the door (centre ~54.88, 190).
     const wreath = gfx.calls.find(
       (c) => c.method === 'fillCircle' && c.fill === 0x166534
-        && Math.abs(c.args[0] - 43.77) < 0.1 && c.args[1] === 190,
+        && Math.abs(c.args[0] - 54.88) < 0.1 && c.args[1] === 190,
     );
-    expect(wreath, 'wreath green circle at (43.77, 190)').toBeDefined();
+    expect(wreath, 'wreath green circle at (54.88, 190)').toBeDefined();
   });
 
   it('the window with plants on the sill is painted on the west wall', () => {

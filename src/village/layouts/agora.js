@@ -144,6 +144,28 @@ const F1_ZONES = [
   { type: 'stairs', x: 215, y: 500, w: 70, h: 110, label: '▲ Upstairs', toFloor: 1, solid: false },
   { type: 'door', x: 800, y: 615, w: 90, h: 35, label: '🌿 Patio', toFloor: 2, solid: false },
 
+  // Agora 3/4 Perspective v2.1 (`sq-agora-perspective-34-v2.1`):
+  // the WEST door is a real exit now — the user asked for the
+  // door on the west wall to lead to the outside area. This is
+  // the same walk-through pattern as the south patio door above:
+  // type 'door', toFloor 2, solid false, so the scene's
+  // escalator check switches the player to the patio (the same
+  // outside area, landing at the patio spawn by the south door).
+  // The painted door itself sits OUTSIDE the walkable boundary
+  // (on the wall, x 1..130), so the player can never step on
+  // it — this strip is the floor in front of it, inside the
+  // boundary, clear of the bar (x >= 280), the teal couch
+  // (y >= 340) and the stairs (y >= 500). Reachable by walking
+  // north up the west wall, or by clicking the door (tap-to-move
+  // clamps the click to the boundary, inside this strip).
+  // `westDoorExit` tells RoomLayout's 'door' case to register
+  // the escalator zone WITHOUT painting a lit gold rectangle on
+  // the floor — the painted door IS the door, a second floor
+  // rectangle would be a fake one. Its '🌿 Outside' label is
+  // painted under the door on the wall instead (RoomLayout
+  // _drawAgoraWallItems).
+  { type: 'door', x: 200, y: 210, w: 70, h: 120, label: '🌿 Outside', toFloor: 2, solid: false, westDoorExit: true },
+
   // Agora Graphic-Novel v1 (`sq-agora-graphic-novel-v1`): the wall
   // signs and posters from the user's reference image, as 'poster'
   // decor zones (wooden boards, drawn by RoomLayout). Decor only —

@@ -19,20 +19,25 @@ import {
   BAR_TRIM,
   BAR_ITEM_BASE_DY,
 } from './barCounter.js';
-// Agora 3/4 Perspective v2 (`sq-agora-perspective-34-v2`): FRESH
-// rewrite of the angled west wall — v1.1's skew (10px) was
-// invisible and its diagonal (y 0..200) ended above the door, so
-// the door sat on the straight wall facing east and live still
-// showed it facing the wrong way. v2's diagonal runs the full
-// height of the door/window (y 0..360) and the skews are large
-// enough to see (34px / 26px). The geometry lives in
-// agoraWestWall.js as pure functions; this file only draws them.
+// Agora 3/4 Perspective v2.1 (`sq-agora-perspective-34-v2.1`):
+// v2's door still READ as upright live (screenshot
+// `image-099ab043.png`) even though its code leaned 7.5 degrees
+// — half the wall diagonal's 15 degrees, and a different lean
+// from the window's 9.2 degrees. v2.1 gives both ONE shared lean
+// — the wall's own diagonal — and computes the window's sill,
+// plant and clouds from the constants instead of hard-coding
+// them, so nothing on the door or window can fight the lean.
+// The west door is also a REAL exit to the patio now (see
+// AGORA_WEST_DOOR_EXIT in agoraWestWall.js / layouts/agora.js).
+// The geometry lives in agoraWestWall.js as pure functions;
+// this file only draws them.
 import {
   AGORA_WEST_WALL_ANGLE,
   AGORA_WEST_WALL_DIAG_END_Y,
   AGORA_WEST_DOOR,
   AGORA_WEST_WINDOW,
   AGORA_WEST_MONSTERA,
+  AGORA_WEST_DOOR_EXIT_LABEL,
   westWallInnerEdgeX,
   westWallFacePoints,
   skewedX,
@@ -224,6 +229,19 @@ export const AGORA_PERSPECTIVE_34_V11_MARKER = 'sq-agora-perspective-34-v1.1';
 // the screenshot was the LIGHTS prompt — v2 clamps every
 // player-following prompt (see VillageScene).
 export const AGORA_PERSPECTIVE_34_V2_MARKER = 'sq-agora-perspective-34-v2';
+// Agora 3/4 Perspective v2.1 (`sq-agora-perspective-34-v2.1`):
+// v2's door still READ as upright live (screenshot
+// `image-099ab043.png`) even though its code leaned 7.5 degrees
+// — the pixels prove it leaned, but 7.5 degrees is half the wall
+// diagonal's 15 degrees and a different lean from the window's
+// 9.2 degrees, so door, window and wall did not match. v2.1
+// gives both ONE shared lean — the wall's own diagonal, about
+// 15 degrees (door skew 69px, window skew 43px) — and computes
+// the window's sill, plant and clouds from the constants
+// instead of hard-coding them. The west door is also a REAL exit
+// to the patio now (walk-through `door` zone, toFloor 2 — see
+// layouts/agora.js).
+export const AGORA_PERSPECTIVE_34_V21_MARKER = 'sq-agora-perspective-34-v2.1';
 // Wall-face shading for the 3/4 view: a lighter yellow where the
 // light falls at the top of the wall, a deeper yellow low on the
 // north wall above the wainscot. Both from the reference image's
@@ -886,30 +904,39 @@ export class RoomLayout {
     // its Christmas wreath and the window with plants on the sill
     // on the west wall, the hanging plant on the north wall. Drawn
     // last so they sit on top of the wall fill, dots and wainscot.
-    // Visual only: no zone, no solid, no interact.
+    // v2.1 (`sq-agora-perspective-34-v2.1`): the west door is a
+    // real exit to the patio now — the walk-through zone in front
+    // of it (layouts/agora.js) switches floors; the painted door
+    // itself is still visual only, no solid.
     this._drawAgoraWallItems(g);
   }
 
-  // Agora 3/4 Perspective v2 (`sq-agora-perspective-34-v2`):
-  // FRESH rewrite of the wall content. v1.1's door/window were
-  // "slight" parallelograms (skew 10px/8px, about 2 degrees) and
-  // sat mostly BELOW the diagonal (which ended at y=200 while
-  // the door started at y=150), so live they read as upright
-  // rectangles flat on a straight wall, facing east — the user
-  // said, again, "the door and window are facing the wrong way"
-  // (screenshot `image-82207a45.png`). v2 makes the angle
-  // impossible to miss: the diagonal runs to y=360 (the door's
-  // bottom edge), the door and window sit ENTIRELY on it, and
-  // their skews are 34px/26px (about 8-9 degrees), so every
-  // edge — body, planks, mullions, sill — leans the same way
-  // and the fronts face southeast, toward the viewer, like the
-  // reference image. Every element position is COMPUTED from
-  // AGORA_WEST_DOOR / AGORA_WEST_WINDOW via skewedX, never
-  // hard-coded, so the geometry and the drawing can never drift
-  // apart again. The monstera stays the moderate potted plant
-  // from v1.1 and the hanging plant on the north wall is
-  // unchanged. The door stays decorative: visual only, no zone,
-  // no solid, no interact.
+  // Agora 3/4 Perspective v2.1 (`sq-agora-perspective-34-v2.1`):
+  // v2's door still READ as upright live (screenshot
+  // `image-099ab043.png`) even though its code leaned — I measured
+  // the screenshot's pixels: the door's left edge moves 0 -> 34px
+  // east over the visible height and its planks slant 31px. It
+  // read as upright anyway, because its lean (7.5 degrees) was
+  // half the wall diagonal's 15 degrees and a different lean from
+  // the window's 9.2 degrees — door, window and wall did not
+  // match — and its left edge sat on the room's vertical outer
+  // ink line. v2.1 gives door and window ONE shared lean, the
+  // wall's own diagonal (about 15 degrees: door skew 69px,
+  // window skew 43px), moves the door's bottom east so the whole
+  // door sits visibly inside the angled face, and computes the
+  // window's sill, plant and clouds from the window constants
+  // instead of hard-coding them (v2's axis-aligned sill and
+  // hard-coded pot/leaves/clouds fought the frame's lean). Every
+  // element position is COMPUTED from AGORA_WEST_DOOR /
+  // AGORA_WEST_WINDOW via skewedX, never hard-coded, so the
+  // geometry and the drawing can never drift apart again. The
+  // monstera stays the moderate potted plant from v1.1 and the
+  // hanging plant on the north wall is unchanged. NEW in v2.1:
+  // the west door is a REAL exit to the patio — the walk-through
+  // zone in front of it switches floors (see layouts/agora.js),
+  // and its '🌿 Outside' label is painted here, under the door
+  // on the wall, because the generic 'door' floor drawing is
+  // skipped for it.
   _drawAgoraWallItems(g) {
     const door = AGORA_WEST_DOOR;
     const doorBottom = door.y + door.h;
@@ -932,10 +959,11 @@ export class RoomLayout {
       { x: doorX(doorBottom - 7, door.x + door.w - 7), y: doorBottom - 7 },
       { x: doorX(doorBottom - 7, door.x + 7), y: doorBottom - 7 },
     ], true);
-    // Planks: slanted lines following the skew (they lean west as
+    // Planks: slanted lines following the lean (they lean west as
     // they rise, like the door's edges), and a horizontal mid rail.
+    // Bottom-x values are inside the door's bottom edge (70..130).
     g.lineStyle(1.5, AGORA_INK, 0.6);
-    for (const bx of [48, 60, 72, 84]) {
+    for (const bx of [82, 94, 106, 118]) {
       g.lineBetween(doorX(110, bx), 110, doorX(350, bx), 350);
     }
     g.lineBetween(doorX(230, door.x), 230, doorX(230, door.x + door.w), 230);
@@ -984,28 +1012,46 @@ export class RoomLayout {
       { x: winX(winBottom - 6, win.x + win.w - 6), y: winBottom - 6 },
       { x: winX(winBottom - 6, win.x + 6), y: winBottom - 6 },
     ], true);
-    // Two little clouds in the sky.
+    // Two little clouds in the sky — computed from the window
+    // constants via winX, so they sit inside the leaning glass
+    // instead of at hard-coded upright positions (v2's hard-coded
+    // clouds fought the frame's lean).
     g.fillStyle(0xffffff, 1);
-    g.fillCircle(105, 140, 6);
-    g.fillCircle(118, 146, 4.5);
-    g.fillCircle(128, 190, 5);
-    // Cross mullions — the long arm follows the skew (it is the
+    g.fillCircle(winX(140, 128), 140, 6);
+    g.fillCircle(winX(146, 141), 146, 4.5);
+    g.fillCircle(winX(190, 140), 190, 5);
+    // Cross mullions — the long arm follows the lean (it is the
     // window's vertical), the short arm is horizontal at mid height.
     g.lineStyle(2, AGORA_INK, 0.9);
     g.lineBetween(winX(win.y + 6, win.x + win.w / 2), win.y + 6, winX(winBottom - 6, win.x + win.w / 2), winBottom - 6);
     g.lineBetween(winX(180, win.x), 180, winX(180, win.x + win.w), 180);
     // Sill + one small potted plant on it, like the close-up.
+    // The sill is a parallelogram leaning WITH the window (its
+    // bottom edge shifts east by the lean over its 10px depth),
+    // not the axis-aligned slab v2 drew — and the pot and leaves
+    // are computed from the window's centre line, not hard-coded.
+    const sillLean = win.skew / win.h;
     g.fillStyle(0x7a4a28, 1);
     g.fillPoints([
       { x: win.x - 4, y: winBottom },
       { x: win.x + win.w + 4, y: winBottom },
-      { x: win.x + win.w + 3, y: winBottom + 10 },
-      { x: win.x - 5, y: winBottom + 10 },
+      { x: win.x + win.w + 4 + sillLean * 10, y: winBottom + 10 },
+      { x: win.x - 4 + sillLean * 10, y: winBottom + 10 },
     ], true);
+    const sillPlantCx = winX(winBottom - 8, win.x + win.w / 2);
     g.fillStyle(0xd96c3f, 1);
-    g.fillRect(128, winBottom - 8, 12, 8);
+    g.fillRect(sillPlantCx - 6, winBottom - 8, 12, 8);
     g.fillStyle(0x15803d, 1);
-    g.fillCircle(134, winBottom - 14, 6);
+    g.fillCircle(sillPlantCx, winBottom - 14, 6);
+
+    // Agora 3/4 Perspective v2.1 (`sq-agora-perspective-34-v2.1`):
+    // the west door is a real exit to the patio — its label is
+    // painted here, under the door's foot on the wall, because
+    // the generic 'door' floor drawing is skipped for the exit
+    // zone (a lit rectangle on the floor would be a second, fake
+    // door). The label sits on the wall face below the door,
+    // clear of the door itself and of the monstera.
+    this._lbl(AGORA_WEST_DOOR_EXIT_LABEL.x, AGORA_WEST_DOOR_EXIT_LABEL.y, '🌿 Outside', { ...SIGN_STYLE, backgroundColor: undefined, color: '#2b2b33' }, 0.5, 0);
 
     // Monstera, scaled down to a moderate potted plant on the
     // floor below the window (pot x 138..168, y 520..544; leaves
@@ -2379,13 +2425,24 @@ export class RoomLayout {
         // carries a toFloor, stepping on it switches floors (the
         // scene's escalator check + _switchFloor). Drawn as a warm
         // lit opening with a frame and a label.
-        g.fillStyle(0x3f2d1e, 1);
-        g.fillRect(x, y, w, h);
-        g.fillStyle(0xfbbf24, 0.9);
-        g.fillRect(x + 6, y + 6, w - 12, h - 12);
-        g.lineStyle(2, C.WALL, 1);
-        g.strokeRect(x, y, w, h);
-        this._lbl(x + w / 2, y + h / 2, z.label || 'Door', { ...SIGN_STYLE, backgroundColor: undefined, color: '#2b2b33' }, 0.5, 0.5);
+        // Agora 3/4 Perspective v2.1 (`sq-agora-perspective-34-v2.1`):
+        // the WEST door exit (`westDoorExit`) is the exception: its
+        // painted door already stands on the west wall — drawing
+        // the lit gold rectangle + label here would put a SECOND,
+        // fake door on the floor in front of it. So for that zone
+        // only the escalator registration happens (the switch to
+        // the patio still works exactly like the south door's);
+        // its '🌿 Outside' label is painted under the door on the
+        // wall instead, in _drawAgoraWallItems.
+        if (!z.westDoorExit) {
+          g.fillStyle(0x3f2d1e, 1);
+          g.fillRect(x, y, w, h);
+          g.fillStyle(0xfbbf24, 0.9);
+          g.fillRect(x + 6, y + 6, w - 12, h - 12);
+          g.lineStyle(2, C.WALL, 1);
+          g.strokeRect(x, y, w, h);
+          this._lbl(x + w / 2, y + h / 2, z.label || 'Door', { ...SIGN_STYLE, backgroundColor: undefined, color: '#2b2b33' }, 0.5, 0.5);
+        }
         if (z.toFloor !== undefined) this.escalatorZones.push({ x, y, w, h, toFloor: z.toFloor, type: z.type });
         break;
       }

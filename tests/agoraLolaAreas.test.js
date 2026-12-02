@@ -259,14 +259,19 @@ describe('existing ground-floor content is unchanged', () => {
 });
 
 describe('transitions', () => {
-  it('Agora ground floor registers the stairs up and the patio door', () => {
+  it('Agora ground floor registers the stairs up and both patio doors', () => {
     const drawn = drawLayout('agora-houston', 'Agora', agora, AGORA_FLOOR.GROUND);
     const stairs = drawn.escalatorZones.find((z) => z.type === 'stairs');
-    const door = drawn.escalatorZones.find((z) => z.type === 'door');
+    const doors = drawn.escalatorZones.filter((z) => z.type === 'door');
     expect(stairs).toMatchObject({ x: 215, y: 500, w: 70, h: 110, toFloor: AGORA_FLOOR.UPSTAIRS });
-    expect(door).toMatchObject({ x: 800, y: 615, w: 90, h: 35, toFloor: AGORA_FLOOR.PATIO });
+    // Two doors to the patio now: the south door and the west
+    // door exit (v2.1, `sq-agora-perspective-34-v2.1`).
+    expect(doors).toHaveLength(2);
+    expect(doors.find((z) => z.x === 800)).toMatchObject({ x: 800, y: 615, w: 90, h: 35, toFloor: AGORA_FLOOR.PATIO });
+    expect(doors.find((z) => z.x === 200)).toMatchObject({ x: 200, y: 210, w: 70, h: 120, toFloor: AGORA_FLOOR.PATIO });
     expect(drawn.checkEscalator(250, 555)).toMatchObject({ toFloor: AGORA_FLOOR.UPSTAIRS });
     expect(drawn.checkEscalator(845, 632)).toMatchObject({ toFloor: AGORA_FLOOR.PATIO });
+    expect(drawn.checkEscalator(235, 270)).toMatchObject({ toFloor: AGORA_FLOOR.PATIO });
     // The spawn and the coffee bar are not transitions.
     expect(drawn.checkEscalator(600, 560)).toBeNull();
     expect(drawn.checkEscalator(600, 242)).toBeNull();
@@ -318,6 +323,7 @@ describe('placement: every new zone is inside the boundary and reachable', () =>
     const ground = drawLayout('agora-houston', 'Agora', agora, AGORA_FLOOR.GROUND);
     expect(isWalkable(ground, 250, 555)).toBe(true); // stairs centre
     expect(isWalkable(ground, 845, 632)).toBe(true); // patio door centre
+    expect(isWalkable(ground, 235, 270)).toBe(true); // west door exit centre (v2.1)
     const upstairs = drawLayout('agora-houston', 'Agora', agora, AGORA_FLOOR.UPSTAIRS);
     expect(isWalkable(upstairs, 250, 555)).toBe(true); // stairs back down
     const patio = drawLayout('agora-houston', 'Agora', agora, AGORA_FLOOR.PATIO);
