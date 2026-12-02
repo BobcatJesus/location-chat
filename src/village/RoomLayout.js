@@ -19,9 +19,10 @@ import {
   BAR_TRIM,
   BAR_ITEM_BASE_DY,
 } from './barCounter.js';
-// Agora West Wall image panel v1 (`sq-agora-west-wall-image-v1`):
-// the drawn door/window are GONE — four code-drawn versions
-// (v1, v1.1, v1.2, v2, v2.1) all failed to match the reference
+// Agora West Wall image panel v1 (`sq-agora-west-wall-image-v1`)
+// + Walls image v2 (`sq-agora-walls-image-v2`): the drawn
+// door/window are GONE — four code-drawn versions (v1, v1.1,
+// v1.2, v2, v2.1) all failed to match the reference
 // illustration, the last one still reading as an upright slab
 // live (screenshot `image-099ab043.png`). The door and window
 // are the reference image itself now, as a panel texture on the
@@ -31,6 +32,13 @@ import {
 // (see AGORA_WEST_DOOR_EXIT in agoraWestWall.js /
 // layouts/agora.js). The geometry lives in agoraWestWall.js as
 // pure functions; this file only draws it.
+// v2 extends the same approach to the NORTH wall, including
+// the bar (see AGORA_NORTH_WALL_PANEL in agoraNorthWall.js):
+// the AGORA sign, posters, hanging plant and portrait are the
+// reference image too now, and the code versions of those are
+// suppressed on the ground floor so they never double. The bar
+// counter, Milo, the '☕ AGORA COFFEE BAR' sign and the tree
+// stay code-drawn, in the gaps the north panel masks out.
 import {
   AGORA_WEST_WALL_ANGLE,
   AGORA_WEST_WALL_DIAG_END_Y,
@@ -41,6 +49,10 @@ import {
   westWallInnerEdgeX,
   westWallFacePoints,
 } from './agoraWestWall.js';
+import {
+  AGORA_NORTH_WALL_IMAGE_KEY,
+  AGORA_NORTH_WALL_PANEL,
+} from './agoraNorthWall.js';
 
 const LABEL_STYLE = {
   fontSize: '8px', fontFamily: 'Courier New, monospace',
@@ -398,6 +410,7 @@ export class RoomLayout {
     this.debugLabels = [];
     this.destroyed = false;
     this._westWallImage = null; // Agora image panel (sq-agora-west-wall-image-v1): an Image, not graphics — drawFloor destroys it on redraw
+    this._northWallImage = null; // Agora north wall image panel (sq-agora-walls-image-v2): same pattern, placed in _drawAgoraWallItems
     this._agoraCouchIndex = 0; // Agora reskin: alternates couch colours
   }
 
@@ -430,6 +443,8 @@ export class RoomLayout {
     this.labels = [];
     this._westWallImage?.destroy?.();
     this._westWallImage = null;
+    this._northWallImage?.destroy?.();
+    this._northWallImage = null;
     this.escalatorZones = [];
     this.interactZones  = [];
     this.currentZones   = [];
@@ -932,7 +947,8 @@ export class RoomLayout {
     this._drawAgoraWallItems(g);
   }
 
-  // Agora West Wall image panel v1 (`sq-agora-west-wall-image-v1`):
+  // Agora West Wall image panel v1 (`sq-agora-west-wall-image-v1`)
+  // + Walls image v2 (`sq-agora-walls-image-v2`):
   // the door and window are the REFERENCE IMAGE now, not code
   // shapes. Four drawn versions failed live — v2.1's door still
   // read as an upright slab (screenshot `image-099ab043.png`)
@@ -948,7 +964,16 @@ export class RoomLayout {
   // destroys it on redraw (images are not part of gfx.clear()).
   // The painted door is still the real exit to the patio; its
   // label is painted under its foot, as before. The monstera
-  // and the hanging plant below are unchanged.
+  // below is unchanged.
+  // v2 adds the NORTH wall panel (AGORA_NORTH_WALL_PANEL, in
+  // agoraNorthWall.js): the AGORA sign, posters, hanging plant
+  // and portrait are the reference image too now — the code
+  // hanging plant below is suppressed on the ground floor, and
+  // the code 'poster'/'portrait' zones are suppressed in their
+  // own cases, so nothing doubles. The bar counter, Milo, the
+  // '☕ AGORA COFFEE BAR' sign and the tree stay code-drawn:
+  // the panel masks out the machine, Milo's head, the jukebox
+  // arch and the tree top exactly where those sit.
   _drawAgoraWallItems(g) {
     // The image panel: the reference illustration's west wall
     // (window + door), drawn flat at its panel rect, ground
@@ -962,6 +987,22 @@ export class RoomLayout {
       this._westWallImage?.destroy?.();
       const panel = AGORA_WEST_WALL_PANEL;
       this._westWallImage = this.scene.add.image(panel.x + panel.w / 2, panel.y + panel.h / 2, AGORA_WEST_WALL_IMAGE_KEY)
+        .setOrigin(0.5, 0.5)
+        .setDisplaySize(panel.w, panel.h)
+        .setDepth(DEPTH.GROUND + 1);
+    }
+
+    // The north wall panel (`sq-agora-walls-image-v2`): the
+    // reference illustration's north wall (AGORA sign, posters,
+    // hanging plant, portrait, guitar), drawn flat at its panel
+    // rect, ground floor only, same depth as the west panel.
+    // Same guard: missing texture, yellow wall fill shows.
+    if (this._isAgora34()
+      && this.scene?.textures?.exists?.(AGORA_NORTH_WALL_IMAGE_KEY)
+      && typeof this.scene?.add?.image === 'function') {
+      this._northWallImage?.destroy?.();
+      const panel = AGORA_NORTH_WALL_PANEL;
+      this._northWallImage = this.scene.add.image(panel.x + panel.w / 2, panel.y + panel.h / 2, AGORA_NORTH_WALL_IMAGE_KEY)
         .setOrigin(0.5, 0.5)
         .setDisplaySize(panel.w, panel.h)
         .setDepth(DEPTH.GROUND + 1);
@@ -998,21 +1039,28 @@ export class RoomLayout {
     g.strokeRect(monstera.pot.x, monstera.pot.y, monstera.pot.w, monstera.pot.h);
 
     // Hanging plant, north wall (pot x 905..955, y 12..34, vines to y 80).
-    g.fillStyle(0xd96c3f, 1);
-    g.fillRect(905, 12, 50, 22);
-    g.lineStyle(2, AGORA_INK, 1);
-    g.strokeRect(905, 12, 50, 22);
-    g.fillStyle(0x15803d, 1);
-    g.fillCircle(915, 40, 7);
-    g.fillCircle(930, 52, 8);
-    g.fillCircle(945, 44, 7);
-    g.fillCircle(922, 64, 7);
-    g.fillCircle(940, 70, 8);
-    g.fillCircle(952, 58, 6);
-    g.lineStyle(1.5, 0x15803d, 1);
-    g.lineBetween(915, 34, 915, 40);
-    g.lineBetween(930, 34, 930, 52);
-    g.lineBetween(945, 34, 945, 44);
+    // Walls image v2 (`sq-agora-walls-image-v2`): suppressed on the
+    // ground floor — the plant is painted in the north panel now
+    // (AGORA_NORTH_WALL_PAINTED.hangingPlant, game x 743..836,
+    // y 0..142), and a code pot would double it. The layout zone
+    // list is untouched; only this drawing is skipped.
+    if (!this._isAgora34()) {
+      g.fillStyle(0xd96c3f, 1);
+      g.fillRect(905, 12, 50, 22);
+      g.lineStyle(2, AGORA_INK, 1);
+      g.strokeRect(905, 12, 50, 22);
+      g.fillStyle(0x15803d, 1);
+      g.fillCircle(915, 40, 7);
+      g.fillCircle(930, 52, 8);
+      g.fillCircle(945, 44, 7);
+      g.fillCircle(922, 64, 7);
+      g.fillCircle(940, 70, 8);
+      g.fillCircle(952, 58, 6);
+      g.lineStyle(1.5, 0x15803d, 1);
+      g.lineBetween(915, 34, 915, 40);
+      g.lineBetween(930, 34, 930, 52);
+      g.lineBetween(945, 34, 945, 44);
+    }
   }
 
   // Agora 3/4 Perspective v1 (`sq-agora-perspective-34-v1`): the
@@ -2145,6 +2193,12 @@ export class RoomLayout {
       }
 
       case 'portrait': {
+        // Walls image v2 (`sq-agora-walls-image-v2`): on the Agora
+        // ground floor the portrait is painted in the north panel
+        // (AGORA_NORTH_WALL_PAINTED.portrait) — a code frame would
+        // double it. The layout zone stays (tests assert the zone
+        // list); only this drawing is skipped. Upstairs keeps it.
+        if (this._isAgora34()) break;
         // Framed portrait hanging on a wall: dark frame, warm canvas,
         // a sun and a simple hill. Not solid — it hangs above the floor.
         // Agora reskin (`sq-agora-reskin-v1`): darker frame, warmer
@@ -2503,6 +2557,14 @@ export class RoomLayout {
         break;
 
       case 'poster': {
+        // Walls image v2 (`sq-agora-walls-image-v2`): on the Agora
+        // ground floor the four posters are painted in the north
+        // panel (AGORA_NORTH_WALL_PAINTED) — a code board would
+        // double each one. The layout zones stay (tests assert
+        // the zone list); only this drawing is skipped. The
+        // '☕ AGORA COFFEE BAR' sign is a 'sign' zone, not a
+        // poster, so it still draws.
+        if (this._isAgora34()) break;
         // Agora Graphic-Novel v1 (`sq-agora-graphic-novel-v1`): a
         // wooden wall poster / sign board from the reference image
         // (the AGORA sign, the live-music poster, the open sign, the
@@ -2961,6 +3023,8 @@ export class RoomLayout {
     this.gfx?.destroy();
     this._westWallImage?.destroy?.();
     this._westWallImage = null;
+    this._northWallImage?.destroy?.();
+    this._northWallImage = null;
     this.labels.forEach(l => l.destroy());
     this.labels = [];
   }

@@ -403,15 +403,16 @@ describe('wall content sits ON the walls', () => {
     expect(gfx.calls.filter((c) => c.method === 'fillCircle' && c.fill === 0x15803d && c.args[1] === 246)).toHaveLength(0);
   });
 
-  it('the hanging plant is painted on the north wall', () => {
+  it('the code hanging plant is gone — it is painted in the north wall panel now', () => {
+    // Walls image v2 (`sq-agora-walls-image-v2`): the hanging
+    // plant is in the north panel (AGORA_NORTH_WALL_PAINTED.
+    // hangingPlant), so the code pot (905, 12, 50, 22) is NOT
+    // drawn on the ground floor any more — it would double it.
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    // Pot (x 905..955, y 12..34) in terracotta, fully on the north
-    // wall (y < 200), above the OPEN poster (y 85..115) so they
-    // never touch.
     const pot = fillRects(gfx, 0xd96c3f).find(
       (c) => c.args[0] === 905 && c.args[1] === 12 && c.args[2] === 50 && c.args[3] === 22,
     );
-    expect(pot, 'hanging-plant pot (905, 12, 50, 22) in #d96c3f').toBeDefined();
+    expect(pot, 'code hanging-plant pot (905, 12, 50, 22) must not be painted').toBeUndefined();
   });
 
   it('the four posters sit on the north wall surface', () => {

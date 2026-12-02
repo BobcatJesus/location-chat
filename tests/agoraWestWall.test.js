@@ -1,5 +1,11 @@
 // agoraWestWall.test.js — Agora West Wall, image-panel version
-// (`sq-agora-west-wall-image-v1`).
+// (`sq-agora-west-wall-image-v1`), plus the Walls image v2
+// (`sq-agora-walls-image-v2`) that extends the same approach
+// to the north wall, including the bar: the AGORA sign,
+// posters, hanging plant and portrait are the reference image
+// too now, with the code versions suppressed on the ground
+// floor. v2 also fixes the v1 west panel (it floated at y=60,
+// and the crop cut the door's right side).
 //
 // The door and window are the REFERENCE IMAGE now, not code
 // shapes. Four drawn versions failed live: v1.1's skew was
@@ -59,6 +65,14 @@ import {
   westWallFacePoints,
   clampAgoraPromptX,
 } from '../src/village/agoraWestWall.js';
+import {
+  AGORA_WALLS_IMAGE_V2_MARKER as NORTH_WALL_V2_MARKER,
+  AGORA_NORTH_WALL_IMAGE_KEY,
+  AGORA_NORTH_WALL_IMAGE_PATH,
+  AGORA_NORTH_WALL_IMAGE_CROP,
+  AGORA_NORTH_WALL_PANEL,
+  AGORA_NORTH_WALL_PAINTED,
+} from '../src/village/agoraNorthWall.js';
 import { agora } from '../src/village/layouts/agora.js';
 import { MILO_POSITION } from '../src/village/miloState.js';
 import { DEPTH } from '../src/village/depth.js';
@@ -220,6 +234,12 @@ describe('marker', () => {
     expect(WEST_WALL_IMAGE_MARKER).toBe('sq-agora-west-wall-image-v1');
   });
 
+  it('carries the walls-image v2 marker (west fix + north panel)', () => {
+    // Both wall modules export the same v2 marker — the kit
+    // that fixed the west panel and added the north panel.
+    expect(NORTH_WALL_V2_MARKER).toBe('sq-agora-walls-image-v2');
+  });
+
   it('keeps the older markers so older greps still match', () => {
     expect(AGORA_PERSPECTIVE_34_V21_MARKER).toBe('sq-agora-perspective-34-v2.1');
     expect(WEST_WALL_V21_MARKER).toBe('sq-agora-perspective-34-v2.1');
@@ -279,15 +299,17 @@ describe('the angled-wall geometry (pure)', () => {
   it('the painted door keeps the reference door proportions', () => {
     // The reference door is 177px wide x 335px tall on screen
     // (a 0.53 ratio). The drawn doors were 60x260 (0.23) —
-    // tall thin slabs. The panel's painted door is 118x221.
-    expect(AGORA_WEST_WALL_PAINTED_DOOR).toEqual({ x: 67, y: 102, w: 118, h: 221 });
+    // tall thin slabs. The panel's painted door is 111x202
+    // (0.55) — the wider v2 crop keeps the whole door, so the
+    // ratio is the reference's own, not a clipped one.
+    expect(AGORA_WEST_WALL_PAINTED_DOOR).toEqual({ x: 62, y: 39, w: 111, h: 202 });
     const ratio = DOOR.w / DOOR.h;
     expect(ratio).toBeCloseTo(0.53, 1);
     expect(DOOR.w).toBeGreaterThan(100);
     expect(DOOR.h).toBeGreaterThan(DOOR.w);
     // The painted window is the illustration's left-edge window,
     // cut off by the panel edge exactly as in the illustration.
-    expect(AGORA_WEST_WALL_PAINTED_WINDOW).toEqual({ x: 0, y: 60, w: 62, h: 239 });
+    expect(AGORA_WEST_WALL_PAINTED_WINDOW).toEqual({ x: 0, y: 0, w: 58, h: 219 });
     expect(WINDOW.x).toBe(0);
     expect(WINDOW.h).toBeGreaterThan(WINDOW.w);
   });
@@ -295,10 +317,12 @@ describe('the angled-wall geometry (pure)', () => {
   it('the panel is the reference crop, uniformly scaled, masked to the face', () => {
     expect(AGORA_WEST_WALL_IMAGE_KEY).toBe('agora-west-wall');
     expect(AGORA_WEST_WALL_IMAGE_PATH).toBe('/assets/sprites/agora-west-wall.png');
-    expect(AGORA_WEST_WALL_IMAGE_CROP).toEqual({ x: 0, y: 0, w: 300, h: 385 });
-    expect(AGORA_WEST_WALL_PANEL).toEqual({ x: 0, y: 60, w: 200, h: 263 });
-    // Uniform scale: 200/300 wide, 263/385 tall — near-equal,
-    // so nothing is warped thin.
+    expect(AGORA_WEST_WALL_IMAGE_CROP).toEqual({ x: 0, y: 0, w: 320, h: 385 });
+    expect(AGORA_WEST_WALL_PANEL).toEqual({ x: 0, y: 0, w: 200, h: 241 });
+    // Uniform scale: 200/320 wide, 241/385 tall — both 0.625,
+    // so nothing is warped thin. v1 was 300 wide (which cut
+    // the door's right side) and floated at y=60.
+    expect(AGORA_WEST_WALL_PANEL.y).toBe(0);
     const sx = AGORA_WEST_WALL_PANEL.w / AGORA_WEST_WALL_IMAGE_CROP.w;
     const sy = AGORA_WEST_WALL_PANEL.h / AGORA_WEST_WALL_IMAGE_CROP.h;
     expect(Math.abs(sx - sy)).toBeLessThan(0.05);
@@ -699,9 +723,13 @@ describe('the west door is a REAL exit to the patio', () => {
   it('the exit strip sits in front of the painted door', () => {
     const e = AGORA_WEST_DOOR_EXIT;
     // The strip is the floor in front of the painted door's
-    // lower half: same y-range, just east of the wall face.
+    // lower half: it starts inside the door's y-range (v2's
+    // door foot is at y=241, and the strip runs y 210..330,
+    // so it overlaps the door's lower half and continues onto
+    // the floor below it), just east of the wall face.
     expect(e.y).toBeGreaterThanOrEqual(DOOR.y);
-    expect(e.y + e.h).toBeLessThanOrEqual(DOOR.y + DOOR.h + 10);
+    expect(e.y).toBeLessThan(DOOR.y + DOOR.h);
+    expect(e.y + e.h).toBeGreaterThan(DOOR.y + DOOR.h);
     expect(e.x).toBeGreaterThanOrEqual(200);
     expect(e.x).toBeLessThan(DOOR.x + DOOR.w + 100);
   });
@@ -741,7 +769,7 @@ describe('the west door is a REAL exit to the patio', () => {
     expect(label, "'🌿 Outside' label").toBeDefined();
     expect(label.x).toBe(AGORA_WEST_DOOR_EXIT_LABEL.x);
     expect(label.y).toBe(AGORA_WEST_DOOR_EXIT_LABEL.y);
-    expect(AGORA_WEST_DOOR_EXIT_LABEL).toEqual({ x: 126, y: 340 });
+    expect(AGORA_WEST_DOOR_EXIT_LABEL).toEqual({ x: 118, y: 258 });
   });
 
   it('the patio lands the player by the south door, which leads back inside', () => {
@@ -778,7 +806,11 @@ describe('the couch sits below the door, on the floor', () => {
 });
 
 describe('the north wall, bar and Milo are unchanged', () => {
-  it('the posters still hang on the north wall', () => {
+  it('the poster zones stay in the layout — their drawing is the north panel now', () => {
+    // Walls image v2 (`sq-agora-walls-image-v2`): the four
+    // posters are painted in the north panel, so the code boards
+    // are NOT drawn on the ground floor any more. The layout
+    // zones stay — they are the record of what hangs where.
     const posters = agora.floors[0].zones.filter((z) => z.type === 'poster');
     expect(posters).toHaveLength(4);
     const byLabel = Object.fromEntries(posters.map((p) => [p.label, p]));
@@ -786,6 +818,31 @@ describe('the north wall, bar and Milo are unchanged', () => {
     expect(byLabel['LIVE MUSIC FRIDAY — 6PM!']).toMatchObject({ x: 240, y: 85, w: 150, h: 40 });
     expect(byLabel['OPEN 8AM–8PM']).toMatchObject({ x: 810, y: 85, w: 110, h: 30 });
     expect(byLabel["TODAY'S SPECIAL: GINGERBREAD LATTE!"]).toMatchObject({ x: 700, y: 130, w: 170, h: 40 });
+    // None of the four code poster boards is painted.
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    for (const p of posters) {
+      const board = fillRects(gfx, 0x7a4a28).find(
+        (c) => c.args[0] === p.x && c.args[1] === p.y && c.args[2] === p.w && c.args[3] === p.h,
+      );
+      expect(board, `code poster board for '${p.label}' must not be painted`).toBeUndefined();
+    }
+    // No code poster label floats over the panel either.
+    for (const p of posters) {
+      expect(recordedTexts.find((t) => t.text === p.label), `no '${p.label}' text`).toBeUndefined();
+    }
+  });
+
+  it('the portrait zone stays in the layout — its drawing is the north panel now', () => {
+    const portrait = agora.floors[0].zones.find((z) => z.type === 'portrait');
+    expect(portrait, 'portrait zone').toBeDefined();
+    expect(portrait).toMatchObject({ x: 980, y: 60, w: 100, h: 60 });
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    const frame = fillRects(gfx, 0x4a2f1d).find(
+      (c) => c.args[0] === portrait.x && c.args[1] === portrait.y
+        && c.args[2] === portrait.w && c.args[3] === portrait.h,
+    );
+    expect(frame, 'code portrait frame must not be painted').toBeUndefined();
+    expect(recordedTexts.find((t) => t.text === 'Portrait'), "no 'Portrait' label").toBeUndefined();
   });
 
   it('the bar zone and Milo are exactly where v1 left them', () => {
@@ -794,12 +851,116 @@ describe('the north wall, bar and Milo are unchanged', () => {
     expect(MILO_POSITION).toEqual({ x: 580, y: 300 });
   });
 
-  it('the hanging plant still hangs on the north wall', () => {
+  it('the code hanging plant is gone from the ground floor — it is painted in the north panel', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     const pot = fillRects(gfx, 0xd96c3f).find(
       (c) => c.args[0] === 905 && c.args[1] === 12 && c.args[2] === 50 && c.args[3] === 22,
     );
-    expect(pot, 'hanging plant pot (905, 12, 50, 22)').toBeDefined();
+    expect(pot, 'code hanging-plant pot (905, 12, 50, 22) must not be painted').toBeUndefined();
+    // The monstera pot is a different pot and still paints.
+    const monstera = fillRects(gfx, 0xd96c3f).find(
+      (c) => c.args[0] === 138 && c.args[1] === 520 && c.args[2] === 30 && c.args[3] === 24,
+    );
+    expect(monstera, 'monstera pot (138, 520, 30, 24) still paints').toBeDefined();
+  });
+});
+
+describe('the north wall is the reference image too', () => {
+  it('the north panel is the reference crop, uniformly scaled', () => {
+    expect(AGORA_NORTH_WALL_IMAGE_KEY).toBe('agora-north-wall');
+    expect(AGORA_NORTH_WALL_IMAGE_PATH).toBe('/assets/sprites/agora-north-wall.png');
+    expect(AGORA_NORTH_WALL_IMAGE_CROP).toEqual({ x: 285, y: 0, w: 995, h: 260 });
+    expect(AGORA_NORTH_WALL_PANEL).toEqual({ x: 255, y: 0, w: 765, h: 200 });
+    // Uniform scale: 765/995 wide, 200/260 tall — both 0.769.
+    const sx = AGORA_NORTH_WALL_PANEL.w / AGORA_NORTH_WALL_IMAGE_CROP.w;
+    const sy = AGORA_NORTH_WALL_PANEL.h / AGORA_NORTH_WALL_IMAGE_CROP.h;
+    expect(Math.abs(sx - sy)).toBeLessThan(0.01);
+    // The panel starts just east of the west wall's inner edge
+    // and runs to the room's east edge; its bottom is the
+    // wall/floor line, 10px above the bar zone's top.
+    expect(AGORA_NORTH_WALL_PANEL.x).toBeGreaterThanOrEqual(200);
+    expect(AGORA_NORTH_WALL_PANEL.x + AGORA_NORTH_WALL_PANEL.w).toBeLessThanOrEqual(BOUNDARY.maxX);
+    expect(AGORA_NORTH_WALL_PANEL.y + AGORA_NORTH_WALL_PANEL.h).toBe(BOUNDARY.minY);
+  });
+
+  it('every painted element sits inside the north panel', () => {
+    const panel = AGORA_NORTH_WALL_PANEL;
+    expect(AGORA_NORTH_WALL_PAINTED).toEqual({
+      sign: { x: 470, y: 8, w: 200, h: 73 },
+      liveMusic: { x: 324, y: 8, w: 85, h: 77 },
+      open: { x: 682, y: 88, w: 46, h: 39 },
+      special: { x: 686, y: 127, w: 46, h: 50 },
+      hangingPlant: { x: 743, y: 0, w: 93, h: 142 },
+      portrait: { x: 847, y: 42, w: 89, h: 112 },
+      guitar: { x: 451, y: 77, w: 46, h: 54 },
+    });
+    for (const [name, r] of Object.entries(AGORA_NORTH_WALL_PAINTED)) {
+      expect(r.x, `${name} inside panel`).toBeGreaterThanOrEqual(panel.x);
+      expect(r.x + r.w, `${name} inside panel`).toBeLessThanOrEqual(panel.x + panel.w);
+      expect(r.y, `${name} inside panel`).toBeGreaterThanOrEqual(panel.y);
+      expect(r.y + r.h, `${name} inside panel`).toBeLessThanOrEqual(panel.y + panel.h);
+    }
+    // The painted sign is where the code AGORA poster zone was,
+    // and the painted portrait where the code portrait zone was —
+    // the panel carries what the suppression removed.
+    expect(AGORA_NORTH_WALL_PAINTED.sign.x).toBeGreaterThanOrEqual(400);
+    expect(AGORA_NORTH_WALL_PAINTED.portrait.x).toBeGreaterThanOrEqual(847);
+  });
+
+  it('the north panel image is placed once, at its panel rect, at wall depth', () => {
+    const { images } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    const panel = images.filter((i) => i.key === AGORA_NORTH_WALL_IMAGE_KEY);
+    expect(panel, 'exactly one north-wall panel image').toHaveLength(1);
+    expect(panel[0].x).toBe(AGORA_NORTH_WALL_PANEL.x + AGORA_NORTH_WALL_PANEL.w / 2);
+    expect(panel[0].y).toBe(AGORA_NORTH_WALL_PANEL.y + AGORA_NORTH_WALL_PANEL.h / 2);
+    expect(panel[0].displayW).toBe(AGORA_NORTH_WALL_PANEL.w);
+    expect(panel[0].displayH).toBe(AGORA_NORTH_WALL_PANEL.h);
+    expect(panel[0].depth).toBe(DEPTH.GROUND + 1);
+    // Both panels are placed, at the same depth.
+    const west = images.filter((i) => i.key === AGORA_WEST_WALL_IMAGE_KEY);
+    expect(west).toHaveLength(1);
+    expect(west[0].depth).toBe(DEPTH.GROUND + 1);
+  });
+
+  it('the north panel only shows on the Agora ground floor', () => {
+    const upstairs = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 1);
+    expect(upstairs.images.filter((i) => i.key === AGORA_NORTH_WALL_IMAGE_KEY)).toHaveLength(0);
+    const patio = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 2);
+    expect(patio.images.filter((i) => i.key === AGORA_NORTH_WALL_IMAGE_KEY)).toHaveLength(0);
+  });
+
+  it('redrawing the floor does not stack either panel', () => {
+    const { layout, images } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    expect(images.filter((i) => i.key === AGORA_NORTH_WALL_IMAGE_KEY)).toHaveLength(1);
+    const first = images.find((i) => i.key === AGORA_NORTH_WALL_IMAGE_KEY);
+    layout.drawFloor(0);
+    expect(first.destroyed, 'the first north panel is destroyed on redraw').toBe(true);
+    expect(images.filter((i) => i.key === AGORA_NORTH_WALL_IMAGE_KEY)).toHaveLength(2);
+    expect(images.filter((i) => i.key === AGORA_WEST_WALL_IMAGE_KEY)).toHaveLength(2);
+  });
+
+  it('the bar still works with the north panel in place', () => {
+    const { layout } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    // The bar counter is an interact zone: walking up to it and
+    // pressing E buys coffee, same as before the panel.
+    const bar = layout.interactZones.find((z) => z.label === '☕ Coffee Bar');
+    expect(bar, 'bar counter is an interact zone').toBeDefined();
+    expect(bar).toMatchObject({ x: 280, y: 210, w: 600, h: 64 });
+    // The bar counter is solid and drawn under the panel's
+    // bottom edge: the code countertop (y ~212) sits where the
+    // painted countertop was masked out, and the panel's bottom
+    // (y=200) never overlaps the counter (y 210..274).
+    expect(bar.y).toBeGreaterThanOrEqual(AGORA_NORTH_WALL_PANEL.y + AGORA_NORTH_WALL_PANEL.h);
+    const counter = layout.currentZones.find((z) => z.label === '☕ Coffee Bar');
+    expect(counter?.solid).toBe(true);
+    // The '☕ AGORA COFFEE BAR' sign is a 'sign' zone, not a
+    // poster, so it still draws under the panel.
+    expect(recordedTexts.find((t) => t.text === '☕ AGORA COFFEE BAR'), "'☕ AGORA COFFEE BAR' sign text").toBeDefined();
+    // Milo's position is unchanged, and she stands in the gap
+    // the panel's Milo mask left (her head top ~y252, below
+    // the panel's bottom edge).
+    expect(MILO_POSITION).toEqual({ x: 580, y: 300 });
+    expect(MILO_POSITION.y).toBeGreaterThan(AGORA_NORTH_WALL_PANEL.y + AGORA_NORTH_WALL_PANEL.h);
   });
 });
 

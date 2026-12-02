@@ -89,6 +89,10 @@ import {
   AGORA_WEST_WALL_IMAGE_KEY,
   AGORA_WEST_WALL_IMAGE_PATH,
 } from './agoraWestWall.js';
+import {
+  AGORA_NORTH_WALL_IMAGE_KEY,
+  AGORA_NORTH_WALL_IMAGE_PATH,
+} from './agoraNorthWall.js';
 import { normalizeAvatarModel } from '../game/entities/avatarModels';
 import { isOutdoorLocation } from './outdoorRoomDetection.js';
 
@@ -639,6 +643,13 @@ export class VillageScene extends Phaser.Scene {
     // gone. Loaded here so RoomLayout can place it (guarded: if
     // the texture is missing the yellow wall fill shows instead).
     this.load.image(AGORA_WEST_WALL_IMAGE_KEY, AGORA_WEST_WALL_IMAGE_PATH);
+    // Agora Walls image v2 (`sq-agora-walls-image-v2`): the
+    // reference illustration's north wall (AGORA sign, posters,
+    // hanging plant, portrait, guitar) as a second panel texture
+    // on the north wall face — the code posters/portrait/plant
+    // are suppressed on the ground floor. Same guard as the west
+    // panel: missing texture, yellow wall fill shows instead.
+    this.load.image(AGORA_NORTH_WALL_IMAGE_KEY, AGORA_NORTH_WALL_IMAGE_PATH);
     this.load.image('sq-jackolantern', '/assets/sprites/halloween/jackolantern.png');
     this.load.image('sq-ghost', '/assets/sprites/halloween/ghost.png');
     this.load.image('sq-batmist', '/assets/sprites/halloween/bat-mist.png');

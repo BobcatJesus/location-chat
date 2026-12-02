@@ -1,8 +1,23 @@
 // agoraWestWall.js — Agora west wall, image-panel version
-// (`sq-agora-west-wall-image-v1`). Pure geometry + panel
+// (`sq-agora-walls-image-v2`). Pure geometry + panel
 // constants for the west wall (no Phaser dependency, so it is
 // unit-testable). The door and window are NOT drawn in code
 // any more — they are the user's reference illustration itself.
+//
+// V2 fixes to the v1 panel, from the user's "ok needs some
+// work" (he then asked to extend the same approach to the
+// north wall, including the bar — see agoraNorthWall.js):
+// * The v1 panel floated: rect y=60 left a 60px yellow gap
+//   above it, so the wall read as two strips. v2 aligns the
+//   panel to the wall top (y=0) — the panel IS the wall now.
+// * The v1 crop (x 0-300) cut the door's right side: the
+//   painted door's top-right was clipped by the trapezoid
+//   mask. v2 widens the crop to x 0-320, so the whole door
+//   (x 100-300 in the reference) fits with room to spare.
+// * The v1 crop's uniform scale was slightly off (0.667 wide
+//   vs 0.683 tall). v2 is exact: 200/320 = 241/385 = 0.625.
+// * The v1 threshold rail was painted by the build script;
+//   v2 keeps it, in the door's own wood tone (192, 134, 81).
 //
 // WHY THE DRAWN VERSIONS FAILED — measured, not guessed.
 // v1.1's skew was invisible (10px over 260px, ~2 degrees).
@@ -55,6 +70,7 @@
 export const AGORA_PERSPECTIVE_34_V2_MARKER = 'sq-agora-perspective-34-v2';
 export const AGORA_PERSPECTIVE_34_V21_MARKER = 'sq-agora-perspective-34-v2.1';
 export const AGORA_WEST_WALL_IMAGE_MARKER = 'sq-agora-west-wall-image-v1';
+export const AGORA_WALLS_IMAGE_V2_MARKER = 'sq-agora-walls-image-v2';
 
 // How far west the wall's top inner corner recedes from the
 // room's west edge (minX). 24px over the 360px diagonal is
@@ -78,34 +94,40 @@ export const AGORA_WEST_WALL_IMAGE_PATH = '/assets/sprites/agora-west-wall.png';
 
 // Where the panel came from, so anyone can rebuild it: the
 // crop of the 1280x854 reference illustration
-// (`image-c3522aeb.png`), x 0-300, y 0-385 — the west wall
-// face with its window and door. Bottom cut just above the
-// couch that hides the door's foot in the illustration.
-export const AGORA_WEST_WALL_IMAGE_CROP = { x: 0, y: 0, w: 300, h: 385 };
+// (`image-c3522aeb.png`), x 0-320, y 0-385 — the west wall
+// face with its window and door. v2 widens the crop from 300
+// to 320 so the whole door (x 100-300 in the reference) fits
+// instead of being clipped by the mask at its top-right.
+// Bottom cut just above the couch that hides the door's foot
+// in the illustration.
+export const AGORA_WEST_WALL_IMAGE_CROP = { x: 0, y: 0, w: 320, h: 385 };
 
 // The panel's rect on the wall face, in world coords. Uniform
-// scale from the crop (200/300 wide, 263/385 tall), so the
-// painted door keeps the reference's proportions.
-export const AGORA_WEST_WALL_PANEL = { x: 0, y: 60, w: 200, h: 263 };
+// scale from the crop (200/320 wide, 241/385 tall — both
+// 0.625), so the painted door keeps the reference's
+// proportions. v2 aligns the panel to the wall top (y=0):
+// the v1 panel floated at y=60, leaving a 60px yellow gap
+// above it.
+export const AGORA_WEST_WALL_PANEL = { x: 0, y: 0, w: 200, h: 241 };
 
 // The baked-in trapezoid mask's right edge, in panel-local
-// coords: the wall's inner edge at the panel's top (game y=60)
-// and bottom (game y=323), from westWallInnerEdgeX. The PNG is
+// coords: the wall's inner edge at the panel's top (game y=0)
+// and bottom (game y=241), from westWallInnerEdgeX. The PNG is
 // transparent east of this edge.
-export const AGORA_WEST_WALL_PANEL_MASK = { topRightX: 180, bottomRightX: 198 };
+export const AGORA_WEST_WALL_PANEL_MASK = { topRightX: 176, bottomRightX: 192 };
 
 // The painted door's rect on the wall face, in world coords —
-// measured from the crop (door x 100-277, y 62-385 in the
-// reference) through the panel's uniform scale. 118x221 is a
-// 0.53 width/height ratio, the reference door's own ratio.
+// measured from the crop (door x 100-300, y 62-385 in the
+// reference) through the panel's uniform scale. 111x202 is a
+// 0.55 width/height ratio, the reference door's own ratio.
 // The exit strip (AGORA_WEST_DOOR_EXIT) sits on the floor in
 // front of this rect's lower half.
-export const AGORA_WEST_WALL_PAINTED_DOOR = { x: 67, y: 102, w: 118, h: 221 };
+export const AGORA_WEST_WALL_PAINTED_DOOR = { x: 62, y: 39, w: 111, h: 202 };
 
 // The painted window's rect, same derivation (crop x 0-93,
 // y 0-350). It is cut off by the panel's left edge, exactly as
 // it is cut off by the illustration's left edge. Decorative.
-export const AGORA_WEST_WALL_PAINTED_WINDOW = { x: 0, y: 60, w: 62, h: 239 };
+export const AGORA_WEST_WALL_PAINTED_WINDOW = { x: 0, y: 0, w: 58, h: 219 };
 
 // The walk-through trigger for the west door exit: the floor in
 // front of the painted door, inside the boundary (200..1100,
@@ -121,8 +143,8 @@ export const AGORA_WEST_DOOR_EXIT = {
 };
 // Where the '🌿 Outside' label is painted on the wall: under
 // the painted door's foot (its centre x, just below its
-// bottom edge at y=323).
-export const AGORA_WEST_DOOR_EXIT_LABEL = { x: 126, y: 340 };
+// bottom edge at y=241).
+export const AGORA_WEST_DOOR_EXIT_LABEL = { x: 118, y: 258 };
 
 // x of the wall's inner edge at height y (minX = room west edge).
 // Above the diagonal end the edge is the diagonal; at and below
