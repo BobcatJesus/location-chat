@@ -85,6 +85,10 @@ import { SnowPatches } from './snowPatches.js'; // Snow Patches v1 (`sq-snow-pat
 // window (v1.1 clamped only the drink prompt; the banner in the
 // screenshot was the lights prompt).
 import { clampAgoraPromptX } from './agoraWestWall.js';
+import {
+  AGORA_WEST_WALL_IMAGE_KEY,
+  AGORA_WEST_WALL_IMAGE_PATH,
+} from './agoraWestWall.js';
 import { normalizeAvatarModel } from '../game/entities/avatarModels';
 import { isOutdoorLocation } from './outdoorRoomDetection.js';
 
@@ -629,6 +633,12 @@ export class VillageScene extends Phaser.Scene {
     // both as her in-world sprite behind the coffee bar and as her
     // dialogue portrait. See miloState.js for the asset story.
     this.load.image(MILO_SPRITE_KEY, MILO_SPRITE_PATH);
+    // Agora West Wall image panel v1 (`sq-agora-west-wall-image-v1`):
+    // the reference illustration's west wall (window + door) as a
+    // panel texture on the wall face — the drawn door/window are
+    // gone. Loaded here so RoomLayout can place it (guarded: if
+    // the texture is missing the yellow wall fill shows instead).
+    this.load.image(AGORA_WEST_WALL_IMAGE_KEY, AGORA_WEST_WALL_IMAGE_PATH);
     this.load.image('sq-jackolantern', '/assets/sprites/halloween/jackolantern.png');
     this.load.image('sq-ghost', '/assets/sprites/halloween/ghost.png');
     this.load.image('sq-batmist', '/assets/sprites/halloween/bat-mist.png');

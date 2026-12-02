@@ -1,138 +1,111 @@
-// agoraWestWall.js — Agora west wall, 3/4 Perspective v2.1
-// (`sq-agora-perspective-34-v2.1`). Pure geometry for the ANGLED
-// west wall (no Phaser dependency, so it is unit-testable).
+// agoraWestWall.js — Agora west wall, image-panel version
+// (`sq-agora-west-wall-image-v1`). Pure geometry + panel
+// constants for the west wall (no Phaser dependency, so it is
+// unit-testable). The door and window are NOT drawn in code
+// any more — they are the user's reference illustration itself.
 //
-// WHY v1.1 FAILED — and why this is a fresh rewrite, not a tweak
-// of the old skew values. The user pushed v1.1 (marker confirmed
-// True in his clone) and live STILL showed the door and window
-// facing the wrong way (screenshot `image-82207a45.png`: upright
-// rectangles flat on a straight yellow wall, "Grab a light"
-// banner floating across them). Three separate bugs, all in the
-// v1.1 geometry:
+// WHY THE DRAWN VERSIONS FAILED — measured, not guessed.
+// v1.1's skew was invisible (10px over 260px, ~2 degrees).
+// v2 leaned the door 34px and the window 26px, but the wall's
+// diagonal was 96px over 360px (15 degrees) — the door still
+// read as upright next to it. v2.1 gave door, window and wall
+// ONE shared 15-degree lean, and the user pushed it, and live
+// STILL showed the door wrong (screenshot `image-099ab043.png`:
+// the window leaned but the door read as a tall upright slab).
+// Four drawn versions failed because the drawing kept guessing
+// at the reference. The reference door is nearly front-on —
+// measured from the illustration itself, its inner edge is only
+// ~3-4 degrees from vertical, and the door is 177px wide x
+// 335px tall on screen (a 0.53 width/height ratio), NOT the
+// tall thin 60x260 slab the code kept drawing. The 96px wall
+// diagonal was the root cause: it forced a steep lean AND
+// squeezed the door to half its reference width. This version
+// stops drawing and uses the illustration:
 //
-// (1) The skew was invisible. v1.1 shifted the door's top edge
-// west by 10px over a 260px height — about 2 degrees. On screen
-// that reads as a perfectly upright rectangle, i.e. flat, facing
-// sideways. A skew has to be big enough to SEE: v2 uses 34px
-// (door) and 26px (window), about 8-9 degrees, so the door and
-// window are unmistakable parallelograms.
+// * The wall diagonal is gentle now — 24px over 360px, about
+//   4 degrees, like the reference's own inner edge.
+// * The west wall face is a panel cut from the reference image
+//   (`image-c3522aeb.png`, the Agora illustration): crop
+//   x 0-300, y 0-385 of the 1280x854 original — the west wall
+//   with its window (left edge, sky + clouds, sill plants) and
+//   its door (vertical planks, wreath with red bow, brass knob).
+//   The crop is scaled UNIFORMLY (200/300 wide, 263/385 tall),
+//   so the painted door keeps the reference's 0.53 ratio —
+//   118px wide x 221px tall on the wall — instead of being
+//   warped thin. The crop's bottom is cut just above the couch
+//   that hides the door's foot in the illustration, and the
+//   door's bottom is finished with a threshold rail in its own
+//   wood tone, so the painted door reads as complete.
+// * The panel's alpha is masked to the wall face's trapezoid
+//   (narrow at the top, full at the bottom), so no yellow
+//   corner of the picture hangs over the floor.
+// * The painted door is still the REAL exit to the patio
+//   (AGORA_WEST_DOOR_EXIT, unchanged from v2.1): the floor
+//   strip in front of it switches to floor 2, same pattern as
+//   the south patio door. The window stays decorative.
 //
-// (2) The door and window were mostly NOT on the angled face.
-// v1.1's diagonal ran only from y=0 to y=200, but the door was
-// moved down to y=150 to clear the Menu button — so 210 of its
-// 260px sat on the straight wall below the diagonal, facing
-// east. v2's diagonal runs the full height of the door and
-// window: it starts at the top corner (x=104, y=0) and runs down
-// to (x=200, y=360), and the door (y=100..360) and window
-// (y=100..260) sit entirely ON it, facing southeast toward the
-// viewer, like the reference image.
-//
-// (3) The banner in the screenshot was never clamped. v1.1
-// clamped only the drinkPrompt ("Coffee bar"), but the banner
-// floating across the door was the LIGHTS prompt ("Grab a light
-// string…") — a different prompt object, which v1.1 never
-// touched. v2 clamps EVERY player-following prompt on the Agora
-// ground floor (see VillageScene: one loop over all of them),
-// not just the drink one.
-//
-// Geometry: the wall's top inner corner sits 96px west of the
-// room's west edge (x=104 at y=0) and its inner edge runs
-// diagonally down to (200, 360), then straight south along
-// x=200 to the floor's south edge — a pentagon face, narrow at
-// the top (104px) and full at the bottom (200px), receding to
-// the back so its face points southeast, toward the viewer, like
-// the reference image's west wall. The north wall extends west
-// to that top corner so the two walls meet cleanly with no
-// dimmed notch. The door and window sit ON the angled face as
-// strong parallelograms (top edges shifted west by their skew),
-// side by side at the same height: door with vertical planks
-// that follow the skew, wreath with red bow, brass knob;
-// window with sky, clouds, mullions that follow the skew, sill
-// and a small plant. v2.1: the door is a REAL exit to the patio
-// (see AGORA_WEST_DOOR_EXIT below) — it is no longer decorative
-// only. The room coordinates, the walkable boundary, the bar
-// zone, the quest spots and the spawn do not move — only the
-// rendering of the west wall (and the door/window on it) changes,
-// plus the one walk-through exit strip in front of the door. The
-// monstera stays the moderate potted plant from v1.1.
+// The room coordinates, the walkable boundary, the bar zone,
+// the quest spots and the spawn do not move — only the west
+// wall's rendering changes (gentler diagonal + image panel),
+// plus the exit label moving under the painted door's foot.
+// The monstera stays the moderate potted plant from v1.1.
+// The prompt clamp from v2/v2.1 stays: every player-following
+// prompt is clamped east of the wall face.
 
 export const AGORA_PERSPECTIVE_34_V2_MARKER = 'sq-agora-perspective-34-v2';
 export const AGORA_PERSPECTIVE_34_V21_MARKER = 'sq-agora-perspective-34-v2.1';
+export const AGORA_WEST_WALL_IMAGE_MARKER = 'sq-agora-west-wall-image-v1';
 
 // How far west the wall's top inner corner recedes from the
-// room's west edge (minX). 96px over the 360px diagonal is
-// about 15 degrees from vertical — the same strong diagonal as
-// the reference image's west wall, and big enough to see at a
-// glance, unlike v1.1's 64px over 200px (which the door mostly
-// sat below anyway).
-export const AGORA_WEST_WALL_ANGLE = 96;
+// room's west edge (minX). 24px over the 360px diagonal is
+// about 4 degrees from vertical — the reference image's own
+// inner edge (~3-4 degrees), not v2/v2.1's 96px (15 degrees),
+// which forced the steep lean that made every drawn door read
+// wrong and squeezed it to half its reference width.
+export const AGORA_WEST_WALL_ANGLE = 24;
 
 // The y where the diagonal meets the room's west edge and the
-// wall runs straight south from there. 360 is the door's bottom
-// edge, so the whole door — and the whole window — sits on the
-// angled face, never on the straight part.
+// wall runs straight south from there. Unchanged from v2.1.
 export const AGORA_WEST_WALL_DIAG_END_Y = 360;
 
-// WHY v2 FAILED — measured, not guessed. The user pushed v2
-// and live STILL showed the door reading as an upright rectangle
-// while the window leaned (screenshot `image-099ab043.png`).
-// I measured that screenshot's pixels: the v2 door DID lean in
-// code — its left edge moves 0 -> 34px east over the visible
-// height and its planks slant 31px — but it still READ as
-// upright, for three reasons, all in the v2 geometry:
-//
-// (1) The lean was HALF the wall's. The wall's diagonal is 96px
-// over 360px, about 15 degrees from vertical. The door leaned
-// 34px over 260px (7.5 degrees) and the window 26px over 160px
-// (9.2 degrees) — two DIFFERENT leans, neither of them the
-// wall's. A shape sitting ON a face must lean WITH the face:
-// its edges parallel to the face's diagonal. At 7.5 degrees the
-// tall narrow door's edges look vertical next to the wall's
-// 15-degree diagonal, so the eye reads "upright, not on the
-// wall", while the short window's 9.2 degrees reads as a lean.
-// v2.1 gives door and window ONE shared lean — the wall's own
-// diagonal, 96/360 — computed from a single constant, so they
-// can never drift apart again: door skew 69px, window skew 43px,
-// both about 15 degrees.
-//
-// (2) Bits of the window did NOT follow the skew at all. The
-// sill was an axis-aligned polygon, the plant pot a hard-coded
-// fillRect at x=128, the leaves a hard-coded circle at
-// (134, 246) and the clouds hard-coded circles — all drawn as
-// if the window were upright, fighting the lean of the frame
-// around them. v2.1 computes the sill, the plant and the clouds
-// from the window constants via skewedX, like everything else.
-//
-// (3) The door's left edge sat ON the room's vertical outer ink
-// line (x=0..2) and its top hid behind the Menu button, so the
-// visible door was a vertical slab between two vertical lines.
-// v2.1 moves the door's bottom east (bottom-left x=70) so the
-// whole door sits visibly inside the angled face, and its lean
-// is now unmistakable (69px over 260px).
-//
-// NEW in v2.1 — the door is REAL. The user asked for the west
-// door to lead to the outside area: it now does. AGORA_WEST_DOOR
-// _EXIT is a walk-through `door` zone in front of the painted
-// door, inside the walkable boundary (the painted door itself
-// sits outside the boundary, on the wall, so the player can
-// never step on it — the trigger strip is the floor in front of
-// it). Same pattern as the south patio door: type 'door',
-// toFloor 2, solid false, so the scene's escalator check
-// switches the player to the patio (floor 2, the same outside
-// area, landing at the patio spawn by the south door). The
-// generic 'door' floor drawing is skipped for it (the painted
-// door IS the door — a lit gold rectangle on the floor would be
-// a second, fake door); its '🌿 Outside' label is painted under
-// the door on the wall instead (see RoomLayout).
-export const AGORA_WEST_WALL_LEAN = AGORA_WEST_WALL_ANGLE / AGORA_WEST_WALL_DIAG_END_Y;
+// The image panel: the reference illustration's west wall,
+// as a Phaser texture. The PNG is 200x263 with the trapezoid
+// mask baked into its alpha — transparent outside the wall
+// face — so the game just draws it flat at PANEL x/y, no
+// runtime warp, no mesh, nothing to drift.
+export const AGORA_WEST_WALL_IMAGE_KEY = 'agora-west-wall';
+export const AGORA_WEST_WALL_IMAGE_PATH = '/assets/sprites/agora-west-wall.png';
 
-// The skew a rect of this height needs to lean WITH the wall
-// face: height * the wall's diagonal ratio, rounded to a whole
-// pixel. One function, one lean — the door and the window can
-// never be given different angles again.
-export function westWallLeanSkew(height) {
-  return Math.round(height * AGORA_WEST_WALL_LEAN);
-}
+// Where the panel came from, so anyone can rebuild it: the
+// crop of the 1280x854 reference illustration
+// (`image-c3522aeb.png`), x 0-300, y 0-385 — the west wall
+// face with its window and door. Bottom cut just above the
+// couch that hides the door's foot in the illustration.
+export const AGORA_WEST_WALL_IMAGE_CROP = { x: 0, y: 0, w: 300, h: 385 };
+
+// The panel's rect on the wall face, in world coords. Uniform
+// scale from the crop (200/300 wide, 263/385 tall), so the
+// painted door keeps the reference's proportions.
+export const AGORA_WEST_WALL_PANEL = { x: 0, y: 60, w: 200, h: 263 };
+
+// The baked-in trapezoid mask's right edge, in panel-local
+// coords: the wall's inner edge at the panel's top (game y=60)
+// and bottom (game y=323), from westWallInnerEdgeX. The PNG is
+// transparent east of this edge.
+export const AGORA_WEST_WALL_PANEL_MASK = { topRightX: 180, bottomRightX: 198 };
+
+// The painted door's rect on the wall face, in world coords —
+// measured from the crop (door x 100-277, y 62-385 in the
+// reference) through the panel's uniform scale. 118x221 is a
+// 0.53 width/height ratio, the reference door's own ratio.
+// The exit strip (AGORA_WEST_DOOR_EXIT) sits on the floor in
+// front of this rect's lower half.
+export const AGORA_WEST_WALL_PAINTED_DOOR = { x: 67, y: 102, w: 118, h: 221 };
+
+// The painted window's rect, same derivation (crop x 0-93,
+// y 0-350). It is cut off by the panel's left edge, exactly as
+// it is cut off by the illustration's left edge. Decorative.
+export const AGORA_WEST_WALL_PAINTED_WINDOW = { x: 0, y: 60, w: 62, h: 239 };
 
 // The walk-through trigger for the west door exit: the floor in
 // front of the painted door, inside the boundary (200..1100,
@@ -141,12 +114,15 @@ export function westWallLeanSkew(height) {
 // north up the west wall, and by clicking the door (tap-to-move
 // clamps the click to the boundary, inside this strip). Stepping
 // on it switches to the patio, exactly like the south door.
+// Unchanged from v2.1: the painted door moved, the strip still
+// overlaps its lower half.
 export const AGORA_WEST_DOOR_EXIT = {
   x: 200, y: 210, w: 70, h: 120, label: '🌿 Outside', toFloor: 2,
 };
-// Where the '🌿 Outside' label is painted on the wall, under the
-// door's foot (the door's centre x at its bottom edge, y=360).
-export const AGORA_WEST_DOOR_EXIT_LABEL = { x: 100, y: 378 };
+// Where the '🌿 Outside' label is painted on the wall: under
+// the painted door's foot (its centre x, just below its
+// bottom edge at y=323).
+export const AGORA_WEST_DOOR_EXIT_LABEL = { x: 126, y: 340 };
 
 // x of the wall's inner edge at height y (minX = room west edge).
 // Above the diagonal end the edge is the diagonal; at and below
@@ -170,45 +146,10 @@ export function westWallFacePoints(minX = 200, diagEndY = AGORA_WEST_WALL_DIAG_E
   ];
 }
 
-// x of a point on a skewed vertical at height y: the skew shifts
-// the top of a vertical line west by `skew` over its height
-// (bottomY - height .. bottomY).
-export function skewedX(xBottom, y, bottomY, height, skew) {
-  return xBottom - (skew * (bottomY - y)) / height;
-}
-
-// Door / window: bottom-left based rects; the top edge is shifted
-// west by `skew`, so each reads as standing on the angled wall
-// face, facing southeast toward the viewer. The skews are the
-// WALL's lean (v2.1): 69px over 260px and 43px over 160px, both
-// about 15 degrees — the same angle as the wall diagonal, so the
-// door and the window lean WITH the face and with each other.
-// Both sit ON the diagonal (top y=100, door bottom y=360 = the
-// diagonal end, window bottom y=260), side by side at the same
-// height with a steady ~12px gap between them at every shared
-// height, and both stay west of the diagonal inner edge at their
-// top (door top-right x=61 and window top-right x=121, both west
-// of the edge at y=100, x=130.7) and west of the wainscot
-// (x < 178).
-export const AGORA_WEST_DOOR = { x: 70, y: 100, w: 60, h: 260, skew: 69 };
-export const AGORA_WEST_WINDOW = { x: 116, y: 100, w: 48, h: 160, skew: 43 };
-
-// The four corners of a skewed rect, clockwise from the top-left:
-// top edge shifted west by `skew`, bottom edge unshifted.
-export function skewedRectCorners(r) {
-  const bottom = r.y + r.h;
-  return [
-    { x: r.x - r.skew, y: r.y },
-    { x: r.x + r.w - r.skew, y: r.y },
-    { x: r.x + r.w, y: bottom },
-    { x: r.x, y: bottom },
-  ];
-}
-
 // The monstera, kept from v1.1 as a moderate potted plant (the
 // v1 leaves were ~130px tall and dominated the corner). Pot
 // (138, 520, 30, 24); five leaves, the tallest reaching y~425 —
-// below the door's bottom edge and the window sill, clear of the
+// below the painted door's bottom edge and the window sill, clear of the
 // wainscot (x < 178) and the stairs (x >= 215).
 export const AGORA_WEST_MONSTERA = {
   pot: { x: 138, y: 520, w: 30, h: 24 },

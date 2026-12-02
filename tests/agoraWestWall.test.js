@@ -1,27 +1,26 @@
-// agoraWestWall.test.js — Agora West Wall, 3/4 Perspective v2.1
-// (`sq-agora-perspective-34-v2.1`).
+// agoraWestWall.test.js — Agora West Wall, image-panel version
+// (`sq-agora-west-wall-image-v1`).
 //
-// FRESH rewrite. v1.1 failed live even after its marker landed:
-// the door and window still faced the wrong way (screenshot
-// `image-82207a45.png`). Three bugs, all in the v1.1 geometry:
-//
-// (1) The skew was invisible: 10px over 260px is ~2 degrees, so
-// the door read as an upright rectangle, flat on the wall.
-// v2 uses 34px (door) / 26px (window), about 8-9 degrees.
-//
-// (2) The diagonal ran only y=0..200 while the door started at
-// y=150, so most of the door sat on the straight wall below
-// it. v2's diagonal runs y=0..360 — the door's bottom edge —
-// so the door and window sit ENTIRELY on the angled face.
-//
-// (3) The banner in the screenshot was the LIGHTS prompt
-// ("Grab a light string…"), not the drink prompt v1.1 clamped.
-// v2 clamps every player-following prompt (VillageScene loop);
-// the pure clamp function is tested here with the v2 edge.
-//
-// The door stays decorative: visual only, no zone, no solid, no
-// interact. The north wall, the bar and Milo are unchanged, and
-// no coordinate, zone, quest spot, spawn or boundary moves.
+// The door and window are the REFERENCE IMAGE now, not code
+// shapes. Four drawn versions failed live: v1.1's skew was
+// invisible (10px over 260px, ~2 degrees); v2 leaned the door
+// 34px and the window 26px but the wall's diagonal was 96px
+// over 360px (15 degrees), so the door still read as upright
+// next to it; v2.1 gave all three one shared 15-degree lean
+// and the user pushed it, and live STILL showed the door as a
+// tall upright slab (screenshot `image-099ab043.png`). The
+// root cause, measured from the illustration itself: the
+// reference door is nearly front-on — its inner edge is only
+// ~3-4 degrees from vertical — and 177px wide x 335px tall
+// on screen (a 0.53 width/height ratio), while the code kept
+// drawing a tall thin 60x260 slab on a steep diagonal. This
+// version stops drawing: the west wall face is a panel cut
+// from the reference illustration (`image-c3522aeb.png`),
+// uniformly scaled so the painted door keeps the reference's
+// proportions, with the trapezoid mask baked into its alpha —
+// and the diagonal is gentled to 24px (~4 degrees) to match
+// the reference's own inner edge. The painted door is still
+// the REAL exit to the patio (walk-through zone, toFloor 2).
 //
 // The module reads globalThis.localStorage (guarded) — tests install
 // the same Map-backed stub the bread-shop tests use.
@@ -35,6 +34,7 @@ import {
   AGORA_PERSPECTIVE_34_V11_MARKER,
   AGORA_PERSPECTIVE_34_V2_MARKER,
   AGORA_PERSPECTIVE_34_V21_MARKER,
+  AGORA_WEST_WALL_IMAGE_MARKER,
   AGORA_WALL_WAINSCOT,
   AGORA_WALL_WAINSCOT_RAIL,
   RoomLayout,
@@ -42,23 +42,26 @@ import {
 import {
   AGORA_PERSPECTIVE_34_V2_MARKER as WEST_WALL_V2_MARKER,
   AGORA_PERSPECTIVE_34_V21_MARKER as WEST_WALL_V21_MARKER,
+  AGORA_WEST_WALL_IMAGE_MARKER as WEST_WALL_IMAGE_MARKER,
   AGORA_WEST_WALL_ANGLE,
   AGORA_WEST_WALL_DIAG_END_Y,
-  AGORA_WEST_WALL_LEAN,
-  AGORA_WEST_DOOR,
-  AGORA_WEST_WINDOW,
+  AGORA_WEST_WALL_IMAGE_KEY,
+  AGORA_WEST_WALL_IMAGE_PATH,
+  AGORA_WEST_WALL_IMAGE_CROP,
+  AGORA_WEST_WALL_PANEL,
+  AGORA_WEST_WALL_PANEL_MASK,
+  AGORA_WEST_WALL_PAINTED_DOOR,
+  AGORA_WEST_WALL_PAINTED_WINDOW,
   AGORA_WEST_MONSTERA,
   AGORA_WEST_DOOR_EXIT,
   AGORA_WEST_DOOR_EXIT_LABEL,
-  westWallLeanSkew,
   westWallInnerEdgeX,
   westWallFacePoints,
-  skewedX,
-  skewedRectCorners,
   clampAgoraPromptX,
 } from '../src/village/agoraWestWall.js';
 import { agora } from '../src/village/layouts/agora.js';
 import { MILO_POSITION } from '../src/village/miloState.js';
+import { DEPTH } from '../src/village/depth.js';
 
 // The shrunk Agora ground-floor boundary (AGORA_BOUNDARY in
 // layouts/agora.js): the room interior is x 200..1100, y 200..650.
@@ -69,25 +72,25 @@ import { MILO_POSITION } from '../src/village/miloState.js';
 // (240, 340, 200, 60), on the floor south-east of the door.
 const BOUNDARY = { minX: 200, maxX: 1100, minY: 200, maxY: 650 };
 const WALL_YELLOW = 0xfcc960;
-const WEST_TOP_X = 104; // minX - 96: the angled wall's top inner corner
+const WEST_TOP_X = 176; // minX - 24: the angled wall's top inner corner
 const DIAG_END_Y = 360; // the diagonal meets the straight wall here
 const STAIRS = { x: 215, y: 500, w: 70, h: 110 };
 const COUCH = { x: 240, y: 340, w: 200, h: 60 };
-// The v2 layout: strong parallelograms on the angled face.
-const DOOR = AGORA_WEST_DOOR;
-const WINDOW = AGORA_WEST_WINDOW;
+// The image panel's painted door and window (world rects).
+const DOOR = AGORA_WEST_WALL_PAINTED_DOOR;
+const WINDOW = AGORA_WEST_WALL_PAINTED_WINDOW;
 const MONSTERA_POT = AGORA_WEST_MONSTERA.pot;
-// The superseded v1.1 layout, for "gone" assertions.
+// The superseded drawn layouts, for "gone" assertions.
+const V1_DOOR = { x: 10, y: 30, w: 75, h: 300 };
+const V1_WINDOW = { x: 95, y: 30, w: 75, h: 160 };
 const V11_DOOR = { x: 12, y: 150, w: 64, h: 260, skew: 10 };
 const V11_WINDOW = { x: 88, y: 150, w: 64, h: 160, skew: 8 };
 const V2_DOOR = { x: 36, y: 100, w: 60, h: 260, skew: 34 };
 const V2_WINDOW = { x: 104, y: 100, w: 48, h: 160, skew: 26 };
-const V1_DOOR = { x: 10, y: 30, w: 75, h: 300 };
-const V1_WINDOW = { x: 95, y: 30, w: 75, h: 160 };
+const V21_DOOR = { x: 70, y: 100, w: 60, h: 260, skew: 69 };
+const V21_WINDOW = { x: 116, y: 100, w: 48, h: 160, skew: 43 };
 const V12_DOOR = { x: 8, y: 45, w: 166, h: 80 };
 const V12_WINDOW = { x: 8, y: 155, w: 166, h: 90 };
-// The door's centre x at the wreath height (y=190), on the skew.
-const WREATH_CX = skewedX(DOOR.x + DOOR.w / 2, 190, DOOR.y + DOOR.h, DOOR.h, DOOR.skew);
 
 // Recording stand-in for a Phaser Graphics object: records every
 // draw call together with the active fill / line style at the time,
@@ -125,17 +128,41 @@ function chainableText(x, y, text) {
   return o;
 }
 
+// The image panel is a scene Image, not a graphics call — the
+// recorder captures its key, centre, display size and depth.
+const recordedImages = [];
+function chainableImage(x, y, key) {
+  const o = { x, y, key, displayW: null, displayH: null, depth: null, destroyed: false };
+  o.setOrigin = () => o;
+  o.setDisplaySize = (w, h) => { o.displayW = w; o.displayH = h; return o; };
+  o.setScale = () => o;
+  o.setDepth = (d) => { o.depth = d; return o; };
+  o.destroy = () => { o.destroyed = true; return o; };
+  recordedImages.push(o);
+  return o;
+}
+
 function drawLayoutWithRecorder(roomId, roomName, layoutObj, floorIndex) {
   const gfx = recordingGraphics();
   const scene = {
     roomId,
     roomName,
     sys: {},
-    add: { graphics: () => gfx, text: (x, y, text, style) => chainableText(x, y, text, style) },
+    textures: {
+      exists: () => true,
+      // _drawShelf reads the source image size to scale the shelf
+      // front texture; a dummy 100x100 stands in for any key.
+      get: () => ({ getSourceImage: () => ({ width: 100, height: 100 }) }),
+    },
+    add: {
+      graphics: () => gfx,
+      text: (x, y, text, style) => chainableText(x, y, text, style),
+      image: (x, y, key) => chainableImage(x, y, key),
+    },
   };
   const layout = new RoomLayout(scene, layoutObj);
   layout.drawFloor(floorIndex);
-  return { layout, gfx };
+  return { layout, gfx, images: recordedImages };
 }
 
 // localStorage does not exist in the node test env; install a tiny
@@ -144,6 +171,7 @@ let prevLocalStorage;
 let prevWindow;
 beforeEach(() => {
   recordedTexts.length = 0;
+  recordedImages.length = 0;
   const store = {};
   prevLocalStorage = globalThis.localStorage;
   globalThis.localStorage = {
@@ -169,7 +197,7 @@ function fillPointsCalls(gfx, color) {
 }
 
 function rectsIntersect(a, b) {
-  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  return a.x < b.x + b.w && b.x < a.x + b.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
 function pointInPolygon(point, polygon) {
@@ -187,17 +215,16 @@ function pointInPolygon(point, polygon) {
 }
 
 describe('marker', () => {
-  it('carries the 3/4 perspective v2.1 kit marker', () => {
-    expect(AGORA_PERSPECTIVE_34_V21_MARKER).toBe('sq-agora-perspective-34-v2.1');
-    expect(WEST_WALL_V21_MARKER).toBe('sq-agora-perspective-34-v2.1');
-  });
-
-  it('keeps the v2 marker so older greps still match', () => {
-    expect(AGORA_PERSPECTIVE_34_V2_MARKER).toBe('sq-agora-perspective-34-v2');
-    expect(WEST_WALL_V2_MARKER).toBe('sq-agora-perspective-34-v2');
+  it('carries the image-panel kit marker', () => {
+    expect(AGORA_WEST_WALL_IMAGE_MARKER).toBe('sq-agora-west-wall-image-v1');
+    expect(WEST_WALL_IMAGE_MARKER).toBe('sq-agora-west-wall-image-v1');
   });
 
   it('keeps the older markers so older greps still match', () => {
+    expect(AGORA_PERSPECTIVE_34_V21_MARKER).toBe('sq-agora-perspective-34-v2.1');
+    expect(WEST_WALL_V21_MARKER).toBe('sq-agora-perspective-34-v2.1');
+    expect(AGORA_PERSPECTIVE_34_V2_MARKER).toBe('sq-agora-perspective-34-v2');
+    expect(WEST_WALL_V2_MARKER).toBe('sq-agora-perspective-34-v2');
     expect(AGORA_PERSPECTIVE_34_MARKER).toBe('sq-agora-perspective-34-v1');
     expect(AGORA_PERSPECTIVE_34_V11_MARKER).toBe('sq-agora-perspective-34-v1.1');
     expect(AGORA_WEST_WALL_MARKER).toBe('sq-agora-west-wall-v1');
@@ -207,18 +234,23 @@ describe('marker', () => {
 });
 
 describe('the angled-wall geometry (pure)', () => {
-  it('the wall recedes 96px to the back, down to y=360', () => {
-    expect(AGORA_WEST_WALL_ANGLE).toBe(96);
+  it('the wall recedes 24px to the back, down to y=360 — a gentle angle, like the reference', () => {
+    // v2/v2.1 receded 96px (15 degrees) — that steep diagonal
+    // forced the lean that made every drawn door read wrong and
+    // squeezed it to half its reference width. The reference's
+    // own inner edge is ~4 degrees from vertical.
+    expect(AGORA_WEST_WALL_ANGLE).toBe(24);
     expect(AGORA_WEST_WALL_DIAG_END_Y).toBe(360);
     expect(WEST_TOP_X).toBe(BOUNDARY.minX - AGORA_WEST_WALL_ANGLE);
-    expect(DIAG_END_Y).toBe(DOOR.y + DOOR.h);
+    const wallDeg = (Math.atan(AGORA_WEST_WALL_ANGLE / AGORA_WEST_WALL_DIAG_END_Y) * 180) / Math.PI;
+    expect(wallDeg).toBeCloseTo(3.8, 0);
   });
 
   it('the inner edge is diagonal to y=360 and straight below it', () => {
-    expect(westWallInnerEdgeX(0)).toBe(104);
-    expect(westWallInnerEdgeX(64)).toBeCloseTo(121.07, 2);
-    expect(westWallInnerEdgeX(100)).toBeCloseTo(130.67, 2);
-    expect(westWallInnerEdgeX(200)).toBeCloseTo(157.33, 2);
+    expect(westWallInnerEdgeX(0)).toBe(176);
+    expect(westWallInnerEdgeX(64)).toBeCloseTo(180.27, 2);
+    expect(westWallInnerEdgeX(100)).toBeCloseTo(182.67, 2);
+    expect(westWallInnerEdgeX(200)).toBeCloseTo(189.33, 2);
     expect(westWallInnerEdgeX(360)).toBe(200);
     expect(westWallInnerEdgeX(400)).toBe(200);
     expect(westWallInnerEdgeX(650)).toBe(200);
@@ -231,70 +263,58 @@ describe('the angled-wall geometry (pure)', () => {
   it('the wall face is a pentagon, narrow at the top, full at the bottom', () => {
     expect(westWallFacePoints()).toEqual([
       { x: 0, y: 0 },
-      { x: 104, y: 0 },
+      { x: 176, y: 0 },
       { x: 200, y: 360 },
       { x: 200, y: 650 },
       { x: 0, y: 650 },
     ]);
     const face = westWallFacePoints();
-    // Top edge (104px) is shorter than the bottom edge (200px):
+    // Top edge (176px) is shorter than the bottom edge (200px):
     // the face recedes to the back.
     expect(face[1].x - face[0].x).toBeLessThan(face[3].x - face[4].x);
-    expect(face[1].x - face[0].x).toBe(104);
+    expect(face[1].x - face[0].x).toBe(176);
     expect(face[3].x - face[4].x).toBe(200);
   });
 
-  it('the door and window are STRONG parallelograms — the skew is visible', () => {
-    expect(AGORA_WEST_DOOR).toEqual({ x: 70, y: 100, w: 60, h: 260, skew: 69 });
-    expect(AGORA_WEST_WINDOW).toEqual({ x: 116, y: 100, w: 48, h: 160, skew: 43 });
-    // v1.1's skews (10px / 8px, ~2 degrees) were invisible on
-    // screen. v2's are ~8-9 degrees — obvious at a glance.
-    expect(Math.atan(DOOR.skew / DOOR.h) * 180 / Math.PI).toBeGreaterThan(7);
-    expect(Math.atan(WINDOW.skew / WINDOW.h) * 180 / Math.PI).toBeGreaterThan(7);
-    // Still tall and narrow, not flat like the v1.2 rotation.
+  it('the painted door keeps the reference door proportions', () => {
+    // The reference door is 177px wide x 335px tall on screen
+    // (a 0.53 ratio). The drawn doors were 60x260 (0.23) —
+    // tall thin slabs. The panel's painted door is 118x221.
+    expect(AGORA_WEST_WALL_PAINTED_DOOR).toEqual({ x: 67, y: 102, w: 118, h: 221 });
+    const ratio = DOOR.w / DOOR.h;
+    expect(ratio).toBeCloseTo(0.53, 1);
+    expect(DOOR.w).toBeGreaterThan(100);
     expect(DOOR.h).toBeGreaterThan(DOOR.w);
+    // The painted window is the illustration's left-edge window,
+    // cut off by the panel edge exactly as in the illustration.
+    expect(AGORA_WEST_WALL_PAINTED_WINDOW).toEqual({ x: 0, y: 60, w: 62, h: 239 });
+    expect(WINDOW.x).toBe(0);
     expect(WINDOW.h).toBeGreaterThan(WINDOW.w);
   });
 
-  it('the door and window sit ENTIRELY on the angled face', () => {
-    // The diagonal runs to y=360; the door ends exactly there and
-    // the window ends at y=260, so neither hangs over the
-    // straight part of the wall (v1.1's door started at y=150
-    // while its diagonal ended at y=200).
-    expect(DOOR.y + DOOR.h).toBeLessThanOrEqual(DIAG_END_Y);
-    expect(WINDOW.y + WINDOW.h).toBeLessThanOrEqual(DIAG_END_Y);
-    // Both top corners sit west of the diagonal at their top.
-    expect(Math.max(...skewedRectCorners(DOOR).slice(0, 2).map((p) => p.x)))
-      .toBeLessThan(westWallInnerEdgeX(DOOR.y));
-    expect(Math.max(...skewedRectCorners(WINDOW).slice(0, 2).map((p) => p.x)))
-      .toBeLessThan(westWallInnerEdgeX(WINDOW.y));
-  });
-
-  it('skewedRectCorners shifts only the top edge west', () => {
-    expect(skewedRectCorners(DOOR)).toEqual([
-      { x: 1, y: 100 },
-      { x: 61, y: 100 },
-      { x: 130, y: 360 },
-      { x: 70, y: 360 },
-    ]);
-    expect(skewedRectCorners(WINDOW)).toEqual([
-      { x: 73, y: 100 },
-      { x: 121, y: 100 },
-      { x: 164, y: 260 },
-      { x: 116, y: 260 },
-    ]);
-    // The top edge is narrower than the bottom by exactly the skew.
-    const corners = skewedRectCorners(DOOR);
-    expect(corners[1].x - corners[0].x).toBe(DOOR.w);
-    expect(corners[2].x - corners[3].x).toBe(DOOR.w);
-    expect(corners[0].x).toBeLessThan(corners[3].x);
-  });
-
-  it('skewedX slides a vertical line west as it rises', () => {
-    expect(skewedX(48, 110, 360, 260, 34)).toBeCloseTo(15.31, 1);
-    expect(skewedX(48, 350, 360, 260, 34)).toBeCloseTo(46.69, 1);
-    expect(skewedX(128, 106, 260, 160, 26)).toBeCloseTo(102.98, 1);
-    expect(skewedX(128, 254, 260, 160, 26)).toBeCloseTo(127.03, 1);
+  it('the panel is the reference crop, uniformly scaled, masked to the face', () => {
+    expect(AGORA_WEST_WALL_IMAGE_KEY).toBe('agora-west-wall');
+    expect(AGORA_WEST_WALL_IMAGE_PATH).toBe('/assets/sprites/agora-west-wall.png');
+    expect(AGORA_WEST_WALL_IMAGE_CROP).toEqual({ x: 0, y: 0, w: 300, h: 385 });
+    expect(AGORA_WEST_WALL_PANEL).toEqual({ x: 0, y: 60, w: 200, h: 263 });
+    // Uniform scale: 200/300 wide, 263/385 tall — near-equal,
+    // so nothing is warped thin.
+    const sx = AGORA_WEST_WALL_PANEL.w / AGORA_WEST_WALL_IMAGE_CROP.w;
+    const sy = AGORA_WEST_WALL_PANEL.h / AGORA_WEST_WALL_IMAGE_CROP.h;
+    expect(Math.abs(sx - sy)).toBeLessThan(0.05);
+    // The mask's right edge IS the wall's inner edge at the
+    // panel's top and bottom — the picture never hangs over
+    // the floor.
+    expect(AGORA_WEST_WALL_PANEL_MASK.topRightX)
+      .toBeCloseTo(westWallInnerEdgeX(AGORA_WEST_WALL_PANEL.y), 0);
+    expect(AGORA_WEST_WALL_PANEL_MASK.bottomRightX)
+      .toBeCloseTo(westWallInnerEdgeX(AGORA_WEST_WALL_PANEL.y + AGORA_WEST_WALL_PANEL.h), 0);
+    // The painted door sits inside the panel, and the panel
+    // sits inside the wall band.
+    expect(DOOR.x).toBeGreaterThanOrEqual(AGORA_WEST_WALL_PANEL.x);
+    expect(DOOR.x + DOOR.w).toBeLessThanOrEqual(AGORA_WEST_WALL_PANEL.x + AGORA_WEST_WALL_PANEL.w);
+    expect(DOOR.y).toBeGreaterThanOrEqual(AGORA_WEST_WALL_PANEL.y);
+    expect(DOOR.y + DOOR.h).toBeLessThanOrEqual(AGORA_WEST_WALL_PANEL.y + AGORA_WEST_WALL_PANEL.h);
   });
 
   it('the monstera is a moderate potted plant now', () => {
@@ -331,7 +351,7 @@ describe('the west wall is ANGLED — it recedes to the back', () => {
       (c) => c.method === 'lineBetween' && c.line && c.line.width === 3 && c.line.color === 0x2b2118
         && c.args[0] === WEST_TOP_X && c.args[1] === 0 && c.args[2] === 200 && c.args[3] === DIAG_END_Y,
     );
-    expect(diagonal, 'diagonal ink line (104, 0)-(200, 360)').toBeDefined();
+    expect(diagonal, 'diagonal ink line (176, 0)-(200, 360)').toBeDefined();
     const straight = gfx.calls.find(
       (c) => c.method === 'lineBetween' && c.line && c.line.width === 3 && c.line.color === 0x2b2118
         && c.args[0] === 200 && c.args[1] === DIAG_END_Y && c.args[2] === 200 && c.args[3] === 650,
@@ -351,12 +371,12 @@ describe('the west wall is ANGLED — it recedes to the back', () => {
       (c) => c.args[0] === WEST_TOP_X && c.args[1] === 0
         && c.args[2] === BOUNDARY.maxX - WEST_TOP_X && c.args[3] === 200,
     );
-    expect(north, 'north wall fill (104, 0, 996, 200)').toBeDefined();
+    expect(north, 'north wall fill (176, 0, 924, 200)').toBeDefined();
     // Every point of the corner square (0..200, 0..200) is covered
     // by a wall fill — the pentagon or the extended north wall.
     const face = westWallFacePoints();
     for (const [x, y] of [[0, 0], [100, 100], [199, 199], [500, 100], [100, 400]]) {
-      const inRect = x >= 104 && x < 1100 && y >= 0 && y < 200;
+      const inRect = x >= 176 && x < 1100 && y >= 0 && y < 200;
       const inFace = pointInPolygon({ x, y }, face);
       expect(inRect || inFace, `point (${x}, ${y}) is covered by a wall fill`).toBe(true);
     }
@@ -368,10 +388,10 @@ describe('the west wall is ANGLED — it recedes to the back', () => {
       (c) => c.args[0].length === 4 && c.args[0][0].x === 0 && c.args[0][0].y === 0,
     );
     expect(light, 'west light band quad').toBeDefined();
-    // Top edge (104px) shorter than the bottom edge: the band
-    // follows the diagonal down to (121.07, 64).
-    expect(light.args[0][1]).toEqual({ x: 104, y: 0 });
-    expect(light.args[0][2].x).toBeCloseTo(121.07, 1);
+    // Top edge (176px) shorter than the bottom edge: the band
+    // follows the diagonal down to (180.27, 64).
+    expect(light.args[0][1]).toEqual({ x: 176, y: 0 });
+    expect(light.args[0][2].x).toBeCloseTo(180.27, 1);
     expect(light.args[0][2].y).toBe(64);
     expect(light.args[0][3]).toEqual({ x: 0, y: 64 });
     // The old straight light rect is gone.
@@ -384,7 +404,7 @@ describe('the west wall is ANGLED — it recedes to the back', () => {
       (c) => c.args[0] === WEST_TOP_X && c.args[1] === 0
         && c.args[2] === BOUNDARY.maxX - WEST_TOP_X && c.args[3] === 64,
     );
-    expect(north, 'north light band (104, 0, 996, 64)').toBeDefined();
+    expect(north, 'north light band (176, 0, 924, 64)').toBeDefined();
   });
 
   it('the north wall still deepens low down, above the wainscot', () => {
@@ -420,7 +440,7 @@ describe('the wainscot follows the angled edge', () => {
     );
     expect(band, 'diagonal wainscot band').toBeDefined();
     const [a, b, c, d] = band.args[0];
-    expect(a).toEqual({ x: 104, y: 0 });
+    expect(a).toEqual({ x: 176, y: 0 });
     expect(b).toEqual({ x: 200, y: 360 });
     // The band is 22px wide, measured perpendicular to the diagonal.
     const dist = Math.abs((b.x - a.x) * (a.y - c.y) - (a.x - c.x) * (b.y - a.y))
@@ -428,8 +448,8 @@ describe('the wainscot follows the angled edge', () => {
     expect(dist).toBeCloseTo(22, 1);
     expect(c.y).toBeGreaterThan(360);
     expect(c.x).toBeLessThan(200);
-    expect(d.x).toBeCloseTo(82.74, 1);
-    expect(d.y).toBeCloseTo(5.67, 1);
+    expect(d.x).toBeCloseTo(154.05, 1);
+    expect(d.y).toBeCloseTo(1.46, 1);
     const strip = fillRects(gfx, AGORA_WALL_WAINSCOT).find(
       (call) => call.args[0] === 178 && call.args[1] === 360 && call.args[2] === 22 && call.args[3] === 290,
     );
@@ -445,8 +465,8 @@ describe('the wainscot follows the angled edge', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     const diagonal = gfx.calls.find(
       (c) => c.method === 'lineBetween' && c.line && c.line.width === 3 && c.line.color === AGORA_WALL_WAINSCOT_RAIL
-        && Math.abs(c.args[0] - 81.29) < 0.1 && Math.abs(c.args[1] - 6.06) < 0.1
-        && Math.abs(c.args[2] - 177.29) < 0.1 && Math.abs(c.args[3] - 366.06) < 0.1,
+        && Math.abs(c.args[0] - 152.55) < 0.1 && Math.abs(c.args[1] - 1.56) < 0.1
+        && Math.abs(c.args[2] - 176.55) < 0.1 && Math.abs(c.args[3] - 361.56) < 0.1,
     );
     expect(diagonal, 'diagonal rail line').toBeDefined();
     const strip = fillRects(gfx, AGORA_WALL_WAINSCOT_RAIL).find(
@@ -469,8 +489,6 @@ describe('the wainscot follows the angled edge', () => {
     );
     const diagonalSeams = seamLines.filter(
       (c) => c.args[1] < 360 && c.args[3] < 370 && c.args[0] !== c.args[2]
-        // A wainscot seam starts ON the diagonal; the door planks
-        // are slanted ink lines too, but they start west of it.
         && Math.abs(c.args[0] - westWallInnerEdgeX(c.args[1])) < 2,
     );
     expect(diagonalSeams).toHaveLength(8);
@@ -489,7 +507,7 @@ describe('the wainscot follows the angled edge', () => {
     const dots = gfx.calls.filter((c) => c.method === 'fillCircle' && c.fill === 0x2b2118);
     expect(dots.length).toBeGreaterThan(0);
     // The west loop paints dots on a grid x = 18 + 36k, the north
-    // loop on x = 122 + 36k — the two grids are disjoint, so each
+    // loop on x = 194 + 36k — the two grids are disjoint, so each
     // dot can be told apart by its x mod 36.
     for (const dot of dots) {
       const [x, y] = dot.args;
@@ -501,266 +519,73 @@ describe('the wainscot follows the angled edge', () => {
           expect(x).toBeLessThan(175);
         }
       }
-      if ((x - 122) % 36 === 0 && y < 200) {
+      if ((x - 194) % 36 === 0 && y < 200) {
         // North-wall dots stop at the diagonal, not inside the
         // west face.
         expect(x).toBeGreaterThanOrEqual(westWallInnerEdgeX(y) + 4);
       }
     }
-    // The north loop keeps its first dot but skips the one that
-    // would fall inside the angled face.
-    expect(dots.some((c) => c.args[0] === 122 && c.args[1] === 18)).toBe(true);
-    expect(dots.some((c) => c.args[0] === 122 && c.args[1] === 54)).toBe(false);
+    // With the gentle 24px diagonal, no north dot falls inside
+    // the angled face any more — the first two are both painted.
+    expect(dots.some((c) => c.args[0] === 194 && c.args[1] === 18)).toBe(true);
+    expect(dots.some((c) => c.args[0] === 194 && c.args[1] === 54)).toBe(true);
   });
 });
 
-describe('the door and the window share ONE lean — the wall\'s own diagonal', () => {
-  it('the lean is the wall diagonal ratio, and both skews come from it', () => {
-    // v2 gave the door 34px and the window 26px by eye — 7.5 and
-    // 9.2 degrees, neither the wall's 15 degrees, so they did not
-    // match each other or the wall. v2.1 computes both from the
-    // one ratio, so they can never drift apart again.
-    expect(AGORA_WEST_WALL_LEAN).toBeCloseTo(96 / 360, 10);
-    expect(westWallLeanSkew(260)).toBe(DOOR.skew);
-    expect(westWallLeanSkew(160)).toBe(WINDOW.skew);
-    expect(DOOR.skew).toBe(69);
-    expect(WINDOW.skew).toBe(43);
+describe('the west wall is the reference image, not a drawing', () => {
+  it('the panel image is placed once, at its panel rect, at wall depth', () => {
+    const { images } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    const panel = images.filter((i) => i.key === AGORA_WEST_WALL_IMAGE_KEY);
+    expect(panel, 'exactly one west-wall panel image').toHaveLength(1);
+    expect(panel[0].x).toBe(AGORA_WEST_WALL_PANEL.x + AGORA_WEST_WALL_PANEL.w / 2);
+    expect(panel[0].y).toBe(AGORA_WEST_WALL_PANEL.y + AGORA_WEST_WALL_PANEL.h / 2);
+    expect(panel[0].displayW).toBe(AGORA_WEST_WALL_PANEL.w);
+    expect(panel[0].displayH).toBe(AGORA_WEST_WALL_PANEL.h);
+    // Same depth as the wall graphics: above the floor, below
+    // every player, pet and piece of furniture.
+    expect(panel[0].depth).toBe(DEPTH.GROUND + 1);
   });
 
-  it('door, window and wall all lean about 15 degrees from vertical', () => {
-    const wallDeg = (Math.atan(AGORA_WEST_WALL_ANGLE / AGORA_WEST_WALL_DIAG_END_Y) * 180) / Math.PI;
-    const doorDeg = (Math.atan(DOOR.skew / DOOR.h) * 180) / Math.PI;
-    const winDeg = (Math.atan(WINDOW.skew / WINDOW.h) * 180) / Math.PI;
-    expect(wallDeg).toBeCloseTo(15, 0);
-    expect(doorDeg).toBeCloseTo(wallDeg, 0);
-    expect(winDeg).toBeCloseTo(wallDeg, 0);
-    expect(Math.abs(doorDeg - winDeg)).toBeLessThan(0.5);
-  });
-
-  it('door and window sit ENTIRELY on the angled face, at every height', () => {
-    for (const r of [DOOR, WINDOW]) {
-      // Each corner must sit west of the wall's diagonal inner
-      // edge AT THAT CORNER'S OWN HEIGHT — the edge moves east
-      // as it descends (104 at y=0 to 200 at y=360), so a
-      // bottom corner is allowed further east than a top one.
-      for (const p of skewedRectCorners(r)) {
-        expect(p.x, 'corner inside the face').toBeGreaterThanOrEqual(0);
-        expect(p.x, 'corner west of the diagonal at its own height')
-          .toBeLessThan(westWallInnerEdgeX(p.y));
-      }
-    }
-    // The gap between them is steady (~12px) at every shared height.
-    for (const y of [100, 150, 200, 250]) {
-      const doorRight = skewedX(DOOR.x + DOOR.w, y, DOOR.y + DOOR.h, DOOR.h, DOOR.skew);
-      const winLeft = skewedX(WINDOW.x, y, WINDOW.y + WINDOW.h, WINDOW.h, WINDOW.skew);
-      expect(winLeft - doorRight).toBeGreaterThan(10);
-      expect(winLeft - doorRight).toBeLessThan(15);
-    }
-  });
-
-  it('the v2 door and window parallelograms are gone', () => {
+  it('no code-drawn door or window is painted any more', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    const door = fillPointsCalls(gfx, 0x7a4a28).find(
-      (c) => c.args[0].length === 4 && c.args[0][0].y === DOOR.y,
-    );
-    expect(door.args[0]).not.toEqual(skewedRectCorners(V2_DOOR));
-    const win = fillPointsCalls(gfx, 0xfdf3d8).find(
-      (c) => c.args[0].length === 4 && c.args[0][0].y === WINDOW.y,
-    );
-    expect(win.args[0]).not.toEqual(skewedRectCorners(V2_WINDOW));
-  });
-});
-
-describe('the door stands on the angled face', () => {
-  it('the door body is a STRONG parallelogram, shadowed toward the room', () => {
-    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    const body = fillPointsCalls(gfx, 0x7a4a28).find(
-      (c) => c.args[0].length === 4 && c.args[0][0].y === DOOR.y,
-    );
-    expect(body, 'door body parallelogram').toBeDefined();
-    expect(body.args[0]).toEqual(skewedRectCorners(DOOR));
-    // The lean is unmistakable: the top edge sits 69px west of
-    // the bottom edge — the wall's own 15-degree diagonal, not
-    // v2's 34px (7.5 degrees), which still read as upright.
-    expect(body.args[0][3].x - body.args[0][0].x).toBe(69);
-    const shadow = fillPointsCalls(gfx, 0x2b2118).find(
-      (c) => c.args[0].length === 4
-        && c.args[0][0].x === 5 && c.args[0][0].y === 104
-        && c.args[0][2].x === 134 && c.args[0][2].y === 364,
-    );
-    expect(shadow, 'door shadow offset (+4, +4)').toBeDefined();
-    // The old upright door rectangles are gone.
-    const old = fillRects(gfx, 0x7a4a28).find(
-      (c) => c.args[0] === V1_DOOR.x && c.args[1] === V1_DOOR.y && c.args[2] === V1_DOOR.w && c.args[3] === V1_DOOR.h,
-    );
-    expect(old, 'v1 door rectangle (10, 30, 75, 300) must not be painted').toBeUndefined();
-    const oldV11 = fillRects(gfx, 0x7a4a28).find(
-      (c) => c.args[0] === V11_DOOR.x && c.args[1] === V11_DOOR.y && c.args[2] === V11_DOOR.w && c.args[3] === V11_DOOR.h,
-    );
-    expect(oldV11, 'v1.1 door rectangle (12, 150, 64, 260) must not be painted').toBeUndefined();
-    const oldFlat = fillRects(gfx, 0x7a4a28).find(
-      (c) => c.args[0] === V12_DOOR.x && c.args[1] === V12_DOOR.y && c.args[2] === V12_DOOR.w && c.args[3] === V12_DOOR.h,
-    );
-    expect(oldFlat, 'v1.2 flat door rectangle must not be painted').toBeUndefined();
-  });
-
-  it('the planks and mid rail follow the skew', () => {
-    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    const planks = gfx.calls.filter(
-      (c) => c.method === 'lineBetween' && c.line && c.line.width === 1.5
-        && c.line.color === 0x2b2118 && c.args[1] === 110 && c.args[3] === 350,
-    );
-    expect(planks).toHaveLength(4);
-    for (const bx of [82, 94, 106, 118]) {
-      const line = planks.find(
-        (c) => Math.abs(c.args[0] - skewedX(bx, 110, 360, 260, 69)) < 0.01
-          && Math.abs(c.args[2] - skewedX(bx, 350, 360, 260, 69)) < 0.01,
+    // The drawn door body (warm brown parallelograms) and the
+    // drawn window frame (cream parallelograms) are gone — the
+    // panel carries the door and window now.
+    expect(fillPointsCalls(gfx, 0x7a4a28)).toHaveLength(0);
+    expect(fillPointsCalls(gfx, 0xfdf3d8)).toHaveLength(0);
+    // No drawn wreath (green ring), bow, knob, clouds or sill.
+    expect(gfx.calls.filter((c) => c.method === 'fillCircle' && c.fill === 0x166534)).toHaveLength(0);
+    expect(gfx.calls.filter((c) => c.method === 'fillCircle' && c.fill === 0xffffff
+      && c.args[0] >= 70 && c.args[0] <= 190 && c.args[1] >= 100 && c.args[1] <= 260)).toHaveLength(0);
+    // The old drawn door/window rectangles are gone too.
+    for (const [name, r, color] of [
+      ['v1 door', V1_DOOR, 0x7a4a28],
+      ['v1.1 door', V11_DOOR, 0x7a4a28],
+      ['v1.2 door', V12_DOOR, 0x7a4a28],
+      ['v1 window', V1_WINDOW, 0xfdf3d8],
+      ['v1.2 window', V12_WINDOW, 0xfdf3d8],
+    ]) {
+      const old = fillRects(gfx, color).find(
+        (c) => c.args[0] === r.x && c.args[1] === r.y && c.args[2] === r.w && c.args[3] === r.h,
       );
-      expect(line, `plank at bottom-x ${bx}`).toBeDefined();
-      // Each plank leans west as it rises — 69px over its length,
-      // the wall's lean, not v2's 34px.
-      expect(line.args[0]).toBeLessThan(line.args[2] - 50);
-    }
-    const rail = gfx.calls.find(
-      (c) => c.method === 'lineBetween' && c.line && c.line.width === 1.5
-        && c.line.color === 0x2b2118 && Math.abs(c.args[0] - 35.5) < 0.01 && c.args[1] === 230
-        && Math.abs(c.args[2] - 95.5) < 0.01 && c.args[3] === 230,
-    );
-    expect(rail, 'mid rail (35.5, 230)-(95.5, 230)').toBeDefined();
-  });
-
-  it('the wreath with its red bow is on the door, clear of the top UI', () => {
-    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    expect(DOOR.y).toBe(100);
-    const wreath = gfx.calls.find(
-      (c) => c.method === 'fillCircle' && c.fill === 0x166534
-        && Math.abs(c.args[0] - WREATH_CX) < 0.01 && c.args[1] === 190 && c.args[2] === 17,
-    );
-    expect(wreath, `wreath at (${WREATH_CX.toFixed(2)}, 190) r17`).toBeDefined();
-    const hole = gfx.calls.find(
-      (c) => c.method === 'fillCircle' && c.fill === WALL_YELLOW
-        && Math.abs(c.args[0] - WREATH_CX) < 0.01 && c.args[1] === 190 && c.args[2] === 8,
-    );
-    expect(hole, 'wreath hole').toBeDefined();
-    const berries = gfx.calls.filter(
-      (c) => c.method === 'fillCircle' && c.fill === 0xdc2626 && c.args[2] === 2.5
-        && c.args[1] < 200 && c.args[0] >= 40 && c.args[0] <= 70,
-    );
-    expect(berries).toHaveLength(3);
-    const bowKnot = gfx.calls.find(
-      (c) => c.method === 'fillCircle' && c.fill === 0xdc2626
-        && Math.abs(c.args[0] - WREATH_CX) < 0.01 && c.args[1] === 210 && c.args[2] === 4,
-    );
-    expect(bowKnot, 'red bow knot (60.19, 210)').toBeDefined();
-    const bowParts = gfx.calls.filter(
-      (c) => c.method === 'fillTriangle' && c.fill === 0xdc2626
-        && c.args[0] >= 45 && c.args[0] <= 75 && c.args[1] >= 203 && c.args[1] <= 224,
-    );
-    expect(bowParts).toHaveLength(4);
-    const knob = gfx.calls.find(
-      (c) => c.method === 'fillCircle' && c.fill === 0xfbbf24
-        && Math.abs(c.args[0] - 106.42) < 0.1 && c.args[1] === 290 && c.args[2] === 4,
-    );
-    expect(knob, 'brass knob (106.42, 290) on the door\'s right side').toBeDefined();
-  });
-
-  it('the door is tall and narrow, with the knob on its right side', () => {
-    expect(DOOR.h).toBe(260);
-    expect(DOOR.w).toBe(60);
-    expect(DOOR.h / DOOR.w).toBeGreaterThan(3);
-    const corners = skewedRectCorners(DOOR);
-    expect(106.42).toBeGreaterThan((corners[0].x + corners[1].x) / 2);
-  });
-});
-
-describe('the window stands on the angled face', () => {
-  it('the window frame and glass are skewed parallelograms', () => {
-    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    const frame = fillPointsCalls(gfx, 0xfdf3d8).find(
-      (c) => c.args[0].length === 4 && c.args[0][0].y === WINDOW.y,
-    );
-    expect(frame, 'window frame parallelogram').toBeDefined();
-    expect(frame.args[0]).toEqual(skewedRectCorners(WINDOW));
-    const glass = fillPointsCalls(gfx, 0xbae6fd).find((c) => c.args[0].length === 4);
-    expect(glass, 'window sky glass').toBeDefined();
-    const [tl, tr, br, bl] = glass.args[0];
-    // Glass inset 6px, computed from the window constants — the
-    // lean is the wall's 15 degrees now, not v2's 9.2.
-    expect(tl.x).toBeCloseTo(80.61, 1);
-    expect(tl.y).toBe(106);
-    expect(tr.x).toBeCloseTo(116.61, 1);
-    expect(tr.y).toBe(106);
-    expect(br.x).toBeCloseTo(156.39, 1);
-    expect(br.y).toBe(254);
-    expect(bl.x).toBeCloseTo(120.39, 1);
-    expect(bl.y).toBe(254);
-    const old = fillRects(gfx, 0xfdf3d8).find(
-      (c) => c.args[0] === V1_WINDOW.x && c.args[1] === V1_WINDOW.y && c.args[2] === V1_WINDOW.w && c.args[3] === V1_WINDOW.h,
-    );
-    expect(old, 'v1 window rectangle (95, 30, 75, 160) must not be painted').toBeUndefined();
-  });
-
-  it('the window sits side by side with the door, not above it', () => {
-    expect(WINDOW.y).toBe(DOOR.y);
-    expect(WINDOW.x).toBeGreaterThan(DOOR.x);
-    // Vertical ranges overlap — they are neighbours, not stacked.
-    expect(WINDOW.y).toBeLessThan(DOOR.y + DOOR.h);
-    expect(DOOR.y).toBeLessThan(WINDOW.y + WINDOW.h);
-    // At any shared height the door's right edge is west of the
-    // window's left edge (both lean the same way, so compare the
-    // slanted edges, not the bounding boxes).
-    for (const y of [100, 150, 200, 250]) {
-      const doorRight = skewedX(DOOR.x + DOOR.w, y, DOOR.y + DOOR.h, DOOR.h, DOOR.skew);
-      const winLeft = skewedX(WINDOW.x, y, WINDOW.y + WINDOW.h, WINDOW.h, WINDOW.skew);
-      expect(doorRight, `door right edge at y=${y}`).toBeLessThan(winLeft);
+      expect(old, `${name} rectangle must not be painted`).toBeUndefined();
     }
   });
 
-  it('the mullions follow the skew and the sill carries a plant', () => {
-    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    const longArm = gfx.calls.find(
-      (c) => c.method === 'lineBetween' && c.line && c.line.width === 2 && c.line.color === 0x2b2118
-        && Math.abs(c.args[0] - 98.61) < 0.1 && c.args[1] === 106
-        && Math.abs(c.args[2] - 138.39) < 0.1 && c.args[3] === 254,
-    );
-    expect(longArm, 'long mullion arm follows the lean (98.61, 106)-(138.39, 254)').toBeDefined();
-    const shortArm = gfx.calls.find(
-      (c) => c.method === 'lineBetween' && c.line && c.line.width === 2 && c.line.color === 0x2b2118
-        && Math.abs(c.args[0] - 94.5) < 0.1 && c.args[1] === 180
-        && Math.abs(c.args[2] - 142.5) < 0.1 && c.args[3] === 180,
-    );
-    expect(shortArm, 'short mullion arm (94.5, 180)-(142.5, 180)').toBeDefined();
-    // The sill leans WITH the window now (v2's was axis-aligned),
-    // and the pot and leaves are computed from the window's
-    // centre line instead of hard-coded.
-    const sill = fillPointsCalls(gfx, 0x7a4a28).find(
-      (c) => c.args[0].length === 4 && c.args[0][0].y === WINDOW.y + WINDOW.h,
-    );
-    expect(sill, 'window sill parallelogram').toBeDefined();
-    expect(sill.args[0][0]).toEqual({ x: 112, y: 260 });
-    expect(sill.args[0][1]).toEqual({ x: 168, y: 260 });
-    expect(sill.args[0][2].x).toBeCloseTo(170.69, 1);
-    expect(sill.args[0][2].y).toBe(270);
-    expect(sill.args[0][3].x).toBeCloseTo(114.69, 1);
-    expect(sill.args[0][3].y).toBe(270);
-    const pot = fillRects(gfx, 0xd96c3f).find(
-      (c) => Math.abs(c.args[0] - 131.85) < 0.1 && c.args[1] === 252 && c.args[2] === 12 && c.args[3] === 8,
-    );
-    expect(pot, 'sill plant pot (131.85, 252, 12, 8)').toBeDefined();
-    const leaves = gfx.calls.find(
-      (c) => c.method === 'fillCircle' && c.fill === 0x15803d
-        && Math.abs(c.args[0] - 137.85) < 0.1 && c.args[1] === 246 && c.args[2] === 6,
-    );
-    expect(leaves, 'sill plant leaves (137.85, 246) r6').toBeDefined();
+  it('the panel only shows on the Agora ground floor', () => {
+    const upstairs = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 1);
+    expect(upstairs.images.filter((i) => i.key === AGORA_WEST_WALL_IMAGE_KEY)).toHaveLength(0);
+    const patio = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 2);
+    expect(patio.images.filter((i) => i.key === AGORA_WEST_WALL_IMAGE_KEY)).toHaveLength(0);
   });
 
-  it('two little clouds float in the sky glass', () => {
-    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    const clouds = gfx.calls.filter(
-      (c) => c.method === 'fillCircle' && c.fill === 0xffffff
-        && c.args[0] >= 90 && c.args[0] <= 135 && c.args[1] >= 135 && c.args[1] <= 195,
-    );
-    expect(clouds.length).toBeGreaterThanOrEqual(3);
+  it('redrawing the floor does not stack panels', () => {
+    const { layout, images } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    expect(images.filter((i) => i.key === AGORA_WEST_WALL_IMAGE_KEY)).toHaveLength(1);
+    const first = images.find((i) => i.key === AGORA_WEST_WALL_IMAGE_KEY);
+    layout.drawFloor(0);
+    expect(first.destroyed, 'the first panel is destroyed on redraw').toBe(true);
+    expect(images.filter((i) => i.key === AGORA_WEST_WALL_IMAGE_KEY)).toHaveLength(2);
   });
 });
 
@@ -804,17 +629,17 @@ describe('the monstera is a moderate plant on the floor', () => {
 describe('no prompt floats across the angled wall', () => {
   it('clampAgoraPromptX moves a prompt east of the wall face', () => {
     // A wide prompt centred on a player at the bar's west end.
-    expect(clampAgoraPromptX(280, 380, 240)).toBe(366);
+    expect(clampAgoraPromptX(280, 380, 240)).toBe(390);
     // A prompt already east of the wall is untouched.
     expect(clampAgoraPromptX(580, 380, 240)).toBe(580);
     // Higher up, the diagonal edge is further west — less clamping.
-    expect(clampAgoraPromptX(280, 380, 150)).toBe(342);
+    expect(clampAgoraPromptX(280, 380, 150)).toBe(384);
     // Below the diagonal the edge is the straight wall.
     expect(clampAgoraPromptX(200, 380, 650)).toBe(398);
     // A prompt already over the wall is pushed east of it.
-    expect(clampAgoraPromptX(100, 100, 240)).toBe(226);
+    expect(clampAgoraPromptX(100, 100, 240)).toBe(250);
     // Zero width: the centre itself must clear the wall.
-    expect(clampAgoraPromptX(100, 0, 240)).toBe(176);
+    expect(clampAgoraPromptX(100, 0, 240)).toBe(200);
     // A centre already east of the wall is untouched.
     expect(clampAgoraPromptX(200, 0, 240)).toBe(200);
   });
@@ -833,7 +658,7 @@ describe('no prompt floats across the angled wall', () => {
     // player-following prompt centred west of the wall is pushed
     // east — including a narrow lights prompt at the lights box.
     expect(clampAgoraPromptX(240, 220, 300)).toBeGreaterThan(240);
-    expect(clampAgoraPromptX(240, 220, 300)).toBe(104 + 96 * 300 / 360 + 8 + 110);
+    expect(clampAgoraPromptX(240, 220, 300)).toBe(176 + 24 * 300 / 360 + 8 + 110);
   });
 });
 
@@ -871,6 +696,16 @@ describe('the west door is a REAL exit to the patio', () => {
     }
   });
 
+  it('the exit strip sits in front of the painted door', () => {
+    const e = AGORA_WEST_DOOR_EXIT;
+    // The strip is the floor in front of the painted door's
+    // lower half: same y-range, just east of the wall face.
+    expect(e.y).toBeGreaterThanOrEqual(DOOR.y);
+    expect(e.y + e.h).toBeLessThanOrEqual(DOOR.y + DOOR.h + 10);
+    expect(e.x).toBeGreaterThanOrEqual(200);
+    expect(e.x).toBeLessThan(DOOR.x + DOOR.w + 100);
+  });
+
   it('stepping on the strip switches to the patio; standing elsewhere does not', () => {
     const { layout } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     expect(layout.escalatorZones.filter((z) => z.type === 'door')).toHaveLength(2);
@@ -906,6 +741,7 @@ describe('the west door is a REAL exit to the patio', () => {
     expect(label, "'🌿 Outside' label").toBeDefined();
     expect(label.x).toBe(AGORA_WEST_DOOR_EXIT_LABEL.x);
     expect(label.y).toBe(AGORA_WEST_DOOR_EXIT_LABEL.y);
+    expect(AGORA_WEST_DOOR_EXIT_LABEL).toEqual({ x: 126, y: 340 });
   });
 
   it('the patio lands the player by the south door, which leads back inside', () => {
@@ -915,12 +751,7 @@ describe('the west door is a REAL exit to the patio', () => {
   });
 
   it('no interact or solid zone intersects the painted door', () => {
-    const doorBox = {
-      x: Math.min(...skewedRectCorners(DOOR).map((p) => p.x)),
-      y: DOOR.y,
-      w: Math.max(...skewedRectCorners(DOOR).map((p) => p.x)) - Math.min(...skewedRectCorners(DOOR).map((p) => p.x)),
-      h: DOOR.h,
-    };
+    const doorBox = { x: DOOR.x, y: DOOR.y, w: DOOR.w, h: DOOR.h };
     for (const zone of agora.floors[0].zones) {
       // The 'wall' zone is a layout marker covering the whole
       // floor, not a real zone — it overlaps everything by design.
@@ -939,10 +770,7 @@ describe('the couch sits below the door, on the floor', () => {
     expect(couch.h).toBe(COUCH.h);
     expect(couch.solid).toBe(true);
     // The door's bounding box is west of the couch — they never meet.
-    const doorBox = {
-      x: 1, y: DOOR.y,
-      w: 130 - 1, h: DOOR.h,
-    };
+    const doorBox = { x: DOOR.x, y: DOOR.y, w: DOOR.w, h: DOOR.h };
     expect(rectsIntersect(couch, doorBox)).toBe(false);
     // The door starts north of the couch (its top is above the couch).
     expect(DOOR.y).toBeLessThan(COUCH.y);
@@ -976,21 +804,17 @@ describe('the north wall, bar and Milo are unchanged', () => {
 });
 
 describe('everything stays on the wall, clear of the stairs and floor', () => {
-  it('door, window, sill and monstera all end west of the wainscot', () => {
-    for (const item of [
-      { name: 'door', maxX: 130 },
-      { name: 'window', maxX: 164 },
-      { name: 'sill', maxX: 171 },
-      { name: 'monstera', maxX: 171 },
-    ]) {
-      expect(item.maxX, `${item.name} max-x`).toBeLessThan(178);
-    }
+  it('panel, painted door and window all end inside the wall band', () => {
+    expect(AGORA_WEST_WALL_PANEL.x + AGORA_WEST_WALL_PANEL.w).toBeLessThanOrEqual(200);
+    expect(DOOR.x + DOOR.w).toBeLessThanOrEqual(200);
+    expect(WINDOW.x + WINDOW.w).toBeLessThan(178);
+    expect(MONSTERA_POT.x + MONSTERA_POT.w).toBeLessThan(178);
   });
 
   it('no wall decor intersects the stairs or the floor interior', () => {
     const decor = [
-      { x: 1, y: 100, w: 129, h: 260 }, // door bounding box
-      { x: 73, y: 100, w: 91, h: 160 }, // window bounding box
+      { x: DOOR.x, y: DOOR.y, w: DOOR.w, h: DOOR.h }, // painted door bounding box
+      { x: WINDOW.x, y: WINDOW.y, w: WINDOW.w, h: WINDOW.h }, // painted window bounding box
       { x: 138, y: 425, w: 40, h: 119 }, // monstera bounding box
     ];
     for (const item of decor) {

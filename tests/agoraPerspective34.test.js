@@ -27,7 +27,7 @@
 // door/window rectangles (10, 30, 75, 300) and (95, 30, 75, 160)
 // are gone — the door and window stand ON the angled face now,
 // facing southeast, not east. The north wall light band extends
-// west to the angled corner (x=104) and the west light band is a
+// west to the angled corner (x=176) and the west light band is a
 // quad following the diagonal.
 //
 // The module reads globalThis.localStorage (guarded) — tests install
@@ -39,6 +39,7 @@ import {
   AGORA_PERSPECTIVE_34_V11_MARKER,
   AGORA_PERSPECTIVE_34_V2_MARKER,
   AGORA_PERSPECTIVE_34_V21_MARKER,
+  AGORA_WEST_WALL_IMAGE_MARKER,
   AGORA_WALL_LIGHT,
   AGORA_WALL_DARK,
   AGORA_COUCH_TEAL_DARK,
@@ -46,9 +47,10 @@ import {
   RoomLayout,
 } from '../src/village/RoomLayout.js';
 import {
-  skewedRectCorners,
-  AGORA_WEST_DOOR,
-  AGORA_WEST_WINDOW,
+  AGORA_WEST_WALL_IMAGE_KEY,
+  AGORA_WEST_WALL_PANEL,
+  AGORA_WEST_WALL_PAINTED_DOOR,
+  AGORA_WEST_WALL_PAINTED_WINDOW,
 } from '../src/village/agoraWestWall.js';
 import { agora } from '../src/village/layouts/agora.js';
 import { bar } from '../src/village/layouts/bar.js';
@@ -69,15 +71,16 @@ import { PRESENT_HIDE_SPOT } from '../src/village/presentState.js';
 // wall band is the strip left of it (x 0..200).
 const BOUNDARY = { minX: 200, maxX: 1100, minY: 200, maxY: 650 };
 const WALL_YELLOW = 0xfcc960;
-const WEST_TOP_X = 104; // minX - 96: the angled wall's top inner corner
+const WEST_TOP_X = 176; // minX - 24: the angled wall's top inner corner
 const PLANK_SEAM = 0xb57e3e;
 const BAR = { x: 280, y: 210, w: 600, h: 64 };
 // 3/4 Perspective v2.1 (`sq-agora-perspective-34-v2.1`): the door
-// and window are strong parallelograms on the angled west wall
-// face. These are their BOUNDING boxes (for the no-solid guard);
-// the exact corners come from skewedRectCorners().
-const DOOR = { x: 1, y: 100, w: 129, h: 260 };
-const WINDOW = { x: 73, y: 100, w: 91, h: 160 };
+// and window are the reference image now — a panel cut from the
+// illustration (`sq-agora-west-wall-image-v1`). These are the
+// PAINTED door/window rects inside that panel (for the no-solid
+// guard), not code-drawn shapes.
+const DOOR = { x: 67, y: 102, w: 118, h: 221 };
+const WINDOW = { x: 0, y: 60, w: 62, h: 239 };
 const V1_DOOR = { x: 10, y: 30, w: 75, h: 300 };
 const V1_WINDOW = { x: 95, y: 30, w: 75, h: 160 };
 const V12_DOOR = { x: 8, y: 45, w: 166, h: 80 };
@@ -120,17 +123,37 @@ function chainableText() {
   return o;
 }
 
+// The image panel is a scene Image, not a graphics call — the
+// recorder captures its key, centre, display size and depth.
+const recordedImages = [];
+function chainableImage(x, y, key) {
+  const o = { x, y, key, displayW: null, displayH: null, depth: null, destroyed: false };
+  o.setOrigin = () => o;
+  o.setDisplaySize = (w, h) => { o.displayW = w; o.displayH = h; return o; };
+  o.setScale = () => o;
+  o.setDepth = (d) => { o.depth = d; return o; };
+  o.destroy = () => { o.destroyed = true; return o; };
+  recordedImages.push(o);
+  return o;
+}
+
 function drawLayoutWithRecorder(roomId, roomName, layoutObj, floorIndex) {
   const gfx = recordingGraphics();
   const scene = {
     roomId,
     roomName,
     sys: {},
-    add: { graphics: () => gfx, text: () => chainableText() },
+    textures: {
+      exists: () => true,
+      // _drawShelf reads the source image size to scale the shelf
+      // front texture; a dummy 100x100 stands in for any key.
+      get: () => ({ getSourceImage: () => ({ width: 100, height: 100 }) }),
+    },
+    add: { graphics: () => gfx, text: () => chainableText(), image: (x, y, key) => chainableImage(x, y, key) },
   };
   const layout = new RoomLayout(scene, layoutObj);
   layout.drawFloor(floorIndex);
-  return { layout, gfx };
+  return { layout, gfx, images: recordedImages };
 }
 
 // localStorage does not exist in the node test env; install a tiny
@@ -138,6 +161,7 @@ function drawLayoutWithRecorder(roomId, roomName, layoutObj, floorIndex) {
 let prevLocalStorage;
 let prevWindow;
 beforeEach(() => {
+  recordedImages.length = 0;
   const store = {};
   prevLocalStorage = globalThis.localStorage;
   globalThis.localStorage = {
@@ -178,6 +202,7 @@ describe('marker + gate', () => {
     expect(AGORA_PERSPECTIVE_34_V11_MARKER).toBe('sq-agora-perspective-34-v1.1');
     expect(AGORA_PERSPECTIVE_34_V2_MARKER).toBe('sq-agora-perspective-34-v2');
     expect(AGORA_PERSPECTIVE_34_V21_MARKER).toBe('sq-agora-perspective-34-v2.1');
+    expect(AGORA_WEST_WALL_IMAGE_MARKER).toBe('sq-agora-west-wall-image-v1');
   });
 
   it('the 3/4 gate is true on the Agora ground floor only', () => {
@@ -239,19 +264,19 @@ describe('the walls are vertical faces', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     expect(AGORA_WALL_LIGHT).toBe(0xfcd379);
     // 3/4 Perspective v2 (`sq-agora-perspective-34-v2`): the
-    // north light band extends west to the angled corner (x=104),
+    // north light band extends west to the angled corner (x=176),
     // and the west light band is a quad following the diagonal.
     const north = fillRects(gfx, AGORA_WALL_LIGHT).find(
       (c) => c.args[0] === WEST_TOP_X && c.args[1] === 0
         && c.args[2] === BOUNDARY.maxX - WEST_TOP_X && c.args[3] === 64,
     );
-    expect(north, 'north wall light band (104, 0, 996, 64)').toBeDefined();
+    expect(north, 'north wall light band (176, 0, 924, 64)').toBeDefined();
     const west = fillPointsCalls(gfx, AGORA_WALL_LIGHT).find(
       (c) => c.args[0].length === 4 && c.args[0][0].x === 0 && c.args[0][0].y === 0,
     );
     expect(west, 'west wall light band quad').toBeDefined();
-    expect(west.args[0][1]).toEqual({ x: 104, y: 0 });
-    expect(west.args[0][2].x).toBeCloseTo(121.07, 1);
+    expect(west.args[0][1]).toEqual({ x: 176, y: 0 });
+    expect(west.args[0][2].x).toBeCloseTo(180.27, 1);
     expect(west.args[0][2].y).toBe(64);
     expect(west.args[0][3]).toEqual({ x: 0, y: 64 });
     const oldWest = fillRects(gfx, AGORA_WALL_LIGHT).find(
@@ -452,55 +477,36 @@ describe('the rug carries the reference pattern on the ground floor', () => {
   });
 });
 
-describe('the door and window stand on the angled wall face', () => {
-  it('the door is a tall, narrow parallelogram — the v1 upright door is gone', () => {
-    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    // 3/4 Perspective v2 (`sq-agora-perspective-34-v2`): the
-    // door is a STRONG parallelogram ON the angled west wall face
-    // — tall and narrow, facing southeast toward the viewer, not
-    // a flat rectangle facing east. The v1 upright rectangle
-    // (10, 30, 75, 300) is gone, and the v1.2 flat door (8, 45,
-    // 166, 80) stays gone.
-    const door = fillPointsCalls(gfx, 0x7a4a28).find(
-      (c) => c.args[0].length === 4 && c.args[0][0].y === AGORA_WEST_DOOR.y,
-    );
-    expect(door, 'door body parallelogram').toBeDefined();
-    expect(door.args[0]).toEqual(skewedRectCorners(AGORA_WEST_DOOR));
-    const old = fillRects(gfx, 0x7a4a28).find(
-      (c) => c.args[0] === V1_DOOR.x && c.args[1] === V1_DOOR.y
-        && c.args[2] === V1_DOOR.w && c.args[3] === V1_DOOR.h,
-    );
-    expect(old, 'v1 door (10, 30, 75, 300) must not be painted').toBeUndefined();
-    const oldFlat = fillRects(gfx, 0x7a4a28).find(
-      (c) => c.args[0] === V12_DOOR.x && c.args[1] === V12_DOOR.y
-        && c.args[2] === V12_DOOR.w && c.args[3] === V12_DOOR.h,
-    );
-    expect(oldFlat, 'v1.2 door (8, 45, 166, 80) must not be painted').toBeUndefined();
+describe('the west wall is the reference image, not a drawing', () => {
+  it('the panel image is placed once, at its panel rect', () => {
+    const { images } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    const panel = images.filter((i) => i.key === AGORA_WEST_WALL_IMAGE_KEY);
+    expect(panel, 'exactly one west-wall panel image').toHaveLength(1);
+    expect(panel[0].x).toBe(AGORA_WEST_WALL_PANEL.x + AGORA_WEST_WALL_PANEL.w / 2);
+    expect(panel[0].y).toBe(AGORA_WEST_WALL_PANEL.y + AGORA_WEST_WALL_PANEL.h / 2);
+    expect(panel[0].displayW).toBe(AGORA_WEST_WALL_PANEL.w);
+    expect(panel[0].displayH).toBe(AGORA_WEST_WALL_PANEL.h);
   });
 
-  it('the window is a tall, narrow parallelogram, east of the door', () => {
+  it('no code-drawn door or window is painted any more', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    // 3/4 Perspective v2 (`sq-agora-perspective-34-v2`): the
-    // window is a STRONG parallelogram ON the angled wall face,
-    // side by side with the door at the same height — not above
-    // it, not rotated flat. The v1 upright rectangle (95, 30, 75,
-    // 160) is gone, and the v1.2 flat window (8, 155, 166, 90)
-    // stays gone.
-    const win = fillPointsCalls(gfx, 0xfdf3d8).find(
-      (c) => c.args[0].length === 4 && c.args[0][0].y === AGORA_WEST_WINDOW.y,
-    );
-    expect(win, 'window frame parallelogram').toBeDefined();
-    expect(win.args[0]).toEqual(skewedRectCorners(AGORA_WEST_WINDOW));
-    const old = fillRects(gfx, 0xfdf3d8).find(
-      (c) => c.args[0] === V1_WINDOW.x && c.args[1] === V1_WINDOW.y
-        && c.args[2] === V1_WINDOW.w && c.args[3] === V1_WINDOW.h,
-    );
-    expect(old, 'v1 window (95, 30, 75, 160) must not be painted').toBeUndefined();
-    const oldFlat = fillRects(gfx, 0xfdf3d8).find(
-      (c) => c.args[0] === V12_WINDOW.x && c.args[1] === V12_WINDOW.y
-        && c.args[2] === V12_WINDOW.w && c.args[3] === V12_WINDOW.h,
-    );
-    expect(oldFlat, 'v1.2 window (8, 155, 166, 90) must not be painted').toBeUndefined();
+    // The drawn door body (warm brown parallelograms) and the
+    // drawn window frame (cream parallelograms) are gone — the
+    // panel carries the door and window now.
+    expect(fillPointsCalls(gfx, 0x7a4a28)).toHaveLength(0);
+    expect(fillPointsCalls(gfx, 0xfdf3d8)).toHaveLength(0);
+    // The old drawn door/window rectangles are gone too.
+    for (const [name, r, color] of [
+      ['v1 door', V1_DOOR, 0x7a4a28],
+      ['v1.2 door', V12_DOOR, 0x7a4a28],
+      ['v1 window', V1_WINDOW, 0xfdf3d8],
+      ['v1.2 window', V12_WINDOW, 0xfdf3d8],
+    ]) {
+      const old = fillRects(gfx, color).find(
+        (c) => c.args[0] === r.x && c.args[1] === r.y && c.args[2] === r.w && c.args[3] === r.h,
+      );
+      expect(old, `${name} rectangle must not be painted`).toBeUndefined();
+    }
   });
 });
 
