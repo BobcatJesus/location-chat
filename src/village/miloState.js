@@ -61,54 +61,102 @@ export const MILO_DISPLAY_WIDTH = Math.round(
 export const MILO_PLAYER_AVATAR_MARKER = 'sq-human-avatar-milo-v1';
 export const MILO_PLAYER_AVATAR_TARGET_HEIGHT = MILO_DISPLAY_HEIGHT;
 
-// Playable Milo in the AGORA PRACTICE ROOM — v1.2
-// (`sq-human-avatar-milo-v1.2`): ONE common height, 180px, for
-// BOTH the player Milo AND the barista Milo in the practice
-// room, head to shoe. The painted Milo is GONE from the
-// practice image (masked out of
-// `agora-practice-room-v12.jpg`; see agoraPractice.js) and a
-// CODE Milo NPC stands at the bar at the same 180px, using the
-// same sprite, the same targetHeight and the same render path
-// as the player — so the two figures match BY CONSTRUCTION,
-// whatever the camera/zoom does to either of them. That is the
-// fix for the v1.1 overshoot: v1.1 scaled ONLY the player,
-// to 285px, from head math (painted head ~131px in the
-// illustration, ~72px at the 0.55 practice scale; sprite head
-// ~161/768, so 285 gave a ~60px head on paper). On screen it
-// was ridiculous — screenshot `image-f346ece7.png`: the
-// player's legs fill the frame and one shoe alone is as big
-// as the painted Milo's head. The on-screen measurements:
-//   * At 120 (screenshot `image-6fbbe6c5.png`): painted face
-//     ~110 screen px wide, player face ~60 — ratio ~1.8, the
-//     player about half the painted Milo.
-//   * At 285 (screenshot `image-f346ece7.png`): player shoe
-//     height ≈ painted head height on screen. A shoe is
-//     ~52/768 of the sprite, a head ~131/854 of the picture —
-//     the world math said the shoe should be ~0.35 of the
-//     painted head, so the player rendered ~2.4–2.9x the size
-//     the world math predicted. The exact extra factor was
-//     never pinned down (avatar visual scale × camera zoom
-//     applies to the avatar but not the background image, and
-//     the two screenshots are different crops, so absolute
-//     pixels across them do not compare) — which is exactly
-//     why v1.2 stops chasing the painted figure with a bigger
-//     player and instead makes BOTH figures the same code
-//     sprite at the same height.
-//   * 180 is the meeting point: between 120 (about half) and
-//     285 (giant), 1.5x the live 120px, 38% of the 470px
-//     practice-room height — a person standing at the bar,
-//     head above the counter, feet on the floor, not a giant
-//     and not a doll. At 180 her head is ~38px in world
-//     (161/768 × 180) and her shoe ~12px; the barista's are
-//     identical, because it is the same sprite at the same
-//     height through the same code.
+// Playable Milo in the AGORA PRACTICE ROOM — v1.3
+// (`sq-human-avatar-milo-v1.3`): REVERT of v1.2. v1.2 masked the
+// painted Milo OUT of the practice image and put a code Milo NPC
+// at the bar at 180px — the user corrected that: the original
+// painted barista stays behind the bar, and a code sprite there
+// is a cut-out that does not sit in the bar environment (it
+// floats in front of the counter instead of being part of it).
+// So the painted Milo is back (original image), no code NPC
+// spawns at the practice bar, and ONLY the player is sized —
+// to match the PAINTED barista, in her environment, by the parts
+// of her that are actually visible above the counter: her HEAD
+// size and her torso/apron size relative to the bar.
+//
+// MEASUREMENTS (all from the reference illustration
+// `image-c3522aeb.png`, 1280x854, and the sprite
+// `public/assets/sprites/milo.png`, 260x768 — pixel scans, not
+// eyeballed):
+//   * Painted Milo head: beanie top ~y130 (teal starts y135,
+//     outline ~y130) to chin ~y238 (face skin continuous
+//     y180–235, gone by y240) = PAINTED_MILO_HEAD_PX (108).
+//     Visual-grounding gave 95–122 for the same span; the pixel
+//     scan (108) sits in the middle of that range.
+//   * Painted Milo at the bar: counter top at her x (~620) is
+//     ~y310 (bright tile starts y310); her shoulders/neck sit
+//     ~y245–260, so her shoulders are only ~28–36px above the
+//     counter in the illustration — she stands on the BACK
+//     floor, her feet hidden behind the bar at ~y330.
+//   * Sprite head: beanie top y14 (opaque bbox top) to chin
+//     ~y197 (face skin ends y195, none at y200) = 183px of the
+//     768px frame; opaque figure 751px (bbox y14–765).
+//   * Practice scale 0.55: painted head in the room is
+//     108 × 0.55 = 59.4 world px. Player figure height for the
+//     same head = 59.4 / (183/751) = 243.7 → 244px.
+// WHY v1.1's 285 was wrong: it used sprite head 161 (chin
+// guessed at y175 — the face actually runs to ~y197), so the
+// figure came out 277–285. And 285's on-screen giant look was
+// not just the head math: at Ultra zoom the avatar ALSO gets a
+// 1.3x visual scale the painted background never gets (see the
+// zoom note below), so the player rendered ~1.5x the painted
+// head, and a 285px figure is taller than the whole Ultra
+// visible slice (~280 world px in a 470px room) — legs filling
+// the frame, screenshot `image-f346ece7.png`.
+// WHY 120 was wrong: player head 120 × 183/751 = 29px world,
+// about half the painted 59px — screenshot `image-6fbbe6c5.png`.
+// HONEST LIMITS (state them, don't hide them): head size is the
+// yardstick that CAN match. Two things cannot also match, and
+// that is the illustration's perspective, not a size error:
+//   (a) torso: painted torso chin→counter is ~77px in the
+//       illustration (42 world) — foreshortened, she leans over
+//       the bar; the sprite's torso (chin→waist ~203 frame px,
+//       0.27 of the figure) is ~66 world at 244px, ~1.6x.
+//   (b) shoulders above the counter: painted shoulders sit
+//       ~28–36px above the counter because she stands on the
+//       BACK floor; a player standing on the FRONT floor at
+//       244px has shoulders ~108–136 world above the counter.
+//       Matching head size and shoulder height at once would
+//       need the player to stand on the back floor too —
+//       behind the bar, where players cannot go.
 // The live Agora is NOT changed: there the Milo NPC is 120px
 // and the player at 120 matches her exactly, because the live
 // room is code-drawn at game scale, not a scaled illustration.
-export const MILO_PLAYER_AVATAR_V12_MARKER = 'sq-human-avatar-milo-v1.2';
-export const PRACTICE_MILO_COMMON_HEIGHT = 180;
-export const PRACTICE_MILO_PLAYER_TARGET_HEIGHT = PRACTICE_MILO_COMMON_HEIGHT;
-export const PRACTICE_MILO_NPC_HEIGHT = PRACTICE_MILO_COMMON_HEIGHT;
+export const MILO_PLAYER_AVATAR_V13_MARKER = 'sq-human-avatar-milo-v1.3';
+// Painted Milo head, illustration px (beanie top ~y130 → chin ~y238).
+export const PAINTED_MILO_HEAD_PX = 108;
+// Counter top at the painted Milo's x (~620), illustration px.
+export const PAINTED_MILO_COUNTER_TOP_PX = 310;
+// Sprite head, frame px (beanie top y14 → chin ~y197).
+export const MILO_SPRITE_HEAD_PX = 183;
+// Opaque figure height of the sprite, frame px (bbox y14–765).
+export const MILO_SPRITE_FIGURE_PX = 751;
+// Head-matched player height in the practice room: painted head
+// 108 × 0.55 practice scale = 59.4 world px; figure height for
+// that head = 59.4 / (183/751) = 243.7 → 244.
+export const PRACTICE_MILO_PLAYER_TARGET_HEIGHT = Math.round(
+  (PAINTED_MILO_HEAD_PX * 0.55) / (MILO_SPRITE_HEAD_PX / MILO_SPRITE_FIGURE_PX),
+);
+
+// ZOOM — why the match holds at every zoom now, not just default
+// follow (v1.3, `sq-human-avatar-milo-v1.3`): the camera zoom
+// applies to the whole scene, avatar and background alike, so it
+// can never break a world-size match. The CAMERA-MODE avatar
+// visual scale CAN: _applyAvatarVisualScale sets the player and
+// remote avatars' container scale to 1.3 at Ultra, 1.18 at close,
+// 1.3 at wide and 1.42 at overview (VillageScene.js) — the
+// painted background gets none of that, so at Ultra a
+// head-matched player rendered 1.3x the painted head. In the
+// practice room's ground floor, Milo player avatars get visual
+// scale 1 (see _avatarVisualScaleFor in VillageScene.js), so
+// on-screen size is world × camera zoom for both figures at
+// every zoom. At default follow the base scale is already 1.0,
+// so the match was exact there even before this fix — the
+// screenshots were all taken at Ultra, which is why the match
+// kept looking wrong on screen while the world math said it
+// was right. Verified at default follow first; Ultra now
+// matches too, by the scale rule, not by a different size.
+export const PRACTICE_MILO_VISUAL_SCALE = 1;
 
 // Interaction radii (px), matching the bartender's: click her within
 // MILO_CLICK_RADIUS of her centre, talk to her (E) within

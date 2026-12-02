@@ -1,6 +1,7 @@
 // MiloAvatar.js — Milo as a playable HUMAN avatar
 // (`sq-human-avatar-milo-v1`, practice-room size fixes
-// `sq-human-avatar-milo-v1.1` then `sq-human-avatar-milo-v1.2`).
+// `sq-human-avatar-milo-v1.1` then `sq-human-avatar-milo-v1.2`,
+// reverted and re-measured in `sq-human-avatar-milo-v1.3`).
 //
 // The Agora bartender, as a player: the same full-body transparent
 // sprite the NPC uses (public/assets/sprites/milo.png — the
@@ -11,19 +12,29 @@
 // figure are the same height in every live room — ~117px of
 // actual figure at display height 120.
 //
-// IN THE AGORA PRACTICE ROOM (ground floor only) she is
-// 180px: PRACTICE_MILO_PLAYER_TARGET_HEIGHT, the SAME height
-// as the code Milo NPC who now stands at the bar there (the
-// painted Milo was masked out of the practice image in v1.2 —
-// see miloState.js). v1.1's 285px overshot badly (screenshot
-// `image-f346ece7.png`: legs filling the frame, one shoe as
-// big as the painted Milo's head), because it scaled ONLY the
-// player to match a painted figure. Same sprite, same height,
-// same render path for player and barista now, so they match
-// head to shoe by construction. The patio (floor 1) is the
-// live Agora's patio at live scale, so she shrinks back to 120
-// out there; _switchFloor in VillageScene calls setTargetHeight
-// for that. Live rooms are untouched.
+// IN THE AGORA PRACTICE ROOM (ground floor only) she is 244px:
+// PRACTICE_MILO_PLAYER_TARGET_HEIGHT, head-matched to the
+// PAINTED Milo behind the bar (v1.3 — see miloState.js for the
+// measurements: painted head 108px × 0.55 = 59.4 world px;
+// sprite head 183/751 of the figure). The painted Milo stays
+// in the picture — v1.2's code NPC at the bar is gone (reverted:
+// a code sprite there floated in front of the counter instead
+// of being part of the bar). v1.1's 285px overshot (sprite head
+// mis-measured at 161) and v1.2's 180px met in the middle with
+// a replaced barista; 244 is the head match, measured twice.
+// The patio (floor 1) is the live Agora's patio at live scale,
+// so she shrinks back to 120 out there; _switchFloor in
+// VillageScene calls setTargetHeight for that. Live rooms are
+// untouched.
+//
+// ZOOM (v1.3): on the practice ground floor a Milo player gets
+// NO extra camera-mode visual scale (VillageScene
+// _avatarVisualScaleFor) — the painted background gets none
+// either, so the head match holds at Ultra/close/wide/overview
+// as well as default follow. The label offset and the drink
+// mug both derive from _targetHeight, so they follow the size;
+// the label uses _getVisualScale, which is 1 in the practice
+// room, so it sits targetHeight + 8 above her feet there.
 //
 // One static frame for every direction and walk step (an
 // illustration has no walk cycle) — SpriteAvatarBase still bobs
@@ -44,12 +55,14 @@ import {
 export const MILO_AVATAR_MARKER = 'sq-human-avatar-milo-v1';
 export const MILO_AVATAR_V11_MARKER = 'sq-human-avatar-milo-v1.1';
 export const MILO_AVATAR_V12_MARKER = 'sq-human-avatar-milo-v1.2';
+export const MILO_AVATAR_V13_MARKER = 'sq-human-avatar-milo-v1.3';
 
 // The practice-room height for a Milo player: the ground floor
 // of the practice room is the reference illustration scaled by
-// 0.55, and the painted Milo there is a ~285px person, not a
-// 120px one. The scene (VillageScene) knows the room; a plain
-// options.targetHeight wins if the caller passes one.
+// 0.55, and the painted Milo there is a ~244px person by head
+// size (v1.3 — see miloState.js), not a 120px one. The scene
+// (VillageScene) knows the room; a plain options.targetHeight
+// wins if the caller passes one.
 function resolveTargetHeight(scene, options) {
   const explicit = Number(options?.targetHeight);
   if (Number.isFinite(explicit) && explicit > 0) return explicit;
@@ -97,6 +110,8 @@ export default class MiloAvatar extends SpriteAvatarBase {
   // her head: targetHeight + 8, the same rule the Milo NPC uses
   // for its own label, scaled by the camera-mode visual scale
   // (so it still clears her head at ultra-close / overview zoom).
+  // In the practice room the visual scale is 1 for Milo (v1.3),
+  // so at 244px it sits 252px above her feet, clear of her beanie.
   // The photo offset in the base class derives from this, so a
   // profile photo still stacks clear above the label too.
   _getLabelYOffset() {

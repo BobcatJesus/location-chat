@@ -33,7 +33,6 @@ import {
   MILO_DISPLAY_HEIGHT,
   MILO_PLAYER_AVATAR_TARGET_HEIGHT,
   PRACTICE_MILO_PLAYER_TARGET_HEIGHT,
-  PRACTICE_MILO_NPC_HEIGHT,
   MILO_DISPLAY_WIDTH,
   MILO_CLICK_RADIUS,
   MILO_TALK_RADIUS,
@@ -1175,11 +1174,11 @@ export class VillageScene extends Phaser.Scene {
       // Milo NPC v1 (`sq-milo-npc-v1`): click Milo to talk to her —
       // same scene-level pointerdown pattern as the bartender. Her
       // centre is half her height above her feet, so the click
-      // radius is measured from there, not from her feet. v1.2
-      // (`sq-human-avatar-milo-v1.2`): the height is the NPC's
-      // own (180px in the practice room, 120px live) — the old
-      // code used MILO_DISPLAY_HEIGHT (120) for both, which
-      // would aim the click at the 180px practice Milo's waist.
+      // radius is measured from there, not from her feet. The
+      // height is the NPC's own (MILO_DISPLAY_HEIGHT, 120) —
+      // there is no code Milo NPC in the practice room (v1.3
+      // reverted v1.2's 180px practice NPC; the painted Milo
+      // there is clicked by the painted-Milo branch below).
       const milo = this._miloNpc();
       if (milo
         && Math.hypot(ptr.worldX - milo.gx, ptr.worldY - (milo.gy - (milo.displayHeight || MILO_DISPLAY_HEIGHT) / 2)) < MILO_CLICK_RADIUS
@@ -1523,15 +1522,38 @@ export class VillageScene extends Phaser.Scene {
     return this._resolvedCamera?.avatarScale ?? this._baseAvatarScale();
   }
 
+  // Practice-room Milo visual scale (`sq-human-avatar-milo-v1.3`):
+  // the camera zoom applies to the whole scene — avatar and
+  // painted background alike — so it can never break a world-size
+  // match. The camera-mode AVATAR visual scale can: it is 1.3 at
+  // Ultra, 1.18 at close, 1.3 at wide and 1.42 at overview, and it
+  // is applied ONLY to player/remote avatars, never to the room
+  // art. A Milo player head-matched to the painted Milo (244px)
+  // would therefore render 1.3x her head at Ultra. On the
+  // practice room's ground floor a Milo avatar gets visual scale
+  // 1, so on-screen size is world × camera zoom for both figures
+  // at every zoom. Every other avatar, every other room and the
+  // practice patio keep the normal mode scale.
+  _avatarVisualScaleFor(avatar) {
+    const base = this._currentAvatarScale();
+    try {
+      if (this._isPracticeRoom?.() && Number(this.currentFloor ?? 0) === 0
+        && String(avatar?._frameKeys?.front?.[0] || '').startsWith('milo-')) {
+        return 1;
+      }
+    } catch { /* fall through to the mode scale */ }
+    return base;
+  }
+
   _applyAvatarVisualScale() {
     const scale = this._currentAvatarScale();
     if (this.player?.avatar?.setScale) {
-      this.player.avatar.setScale(scale);
+      this.player.avatar.setScale(this._avatarVisualScaleFor(this.player.avatar));
       this.player.avatar.syncLabel?.();
     }
     this.remotePlayers?.forEach((remotePlayer) => {
       if (remotePlayer?.avatar?.setScale) {
-        remotePlayer.avatar.setScale(scale);
+        remotePlayer.avatar.setScale(this._avatarVisualScaleFor(remotePlayer.avatar));
         remotePlayer.avatar.syncLabel?.();
       }
     });
@@ -3899,7 +3921,7 @@ export class VillageScene extends Phaser.Scene {
         },
       };
       remotePlayer.sync();
-      remotePlayer.avatar.setScale?.(this._currentAvatarScale());
+      remotePlayer.avatar.setScale?.(this._avatarVisualScaleFor(remotePlayer.avatar));
       remotePlayer.avatar.syncLabel?.();
       // Quest badges v1: carry their badge record on the player, and
       // show the count in their name label ("Jules 🏅3") so you can
@@ -4676,13 +4698,12 @@ export class VillageScene extends Phaser.Scene {
   // at the bar — and her avatar is the sprite-based one from
   // _createMiloAvatar, not a chibi animal.
   _spawnMiloNpc(employee, index, renderVersion) {
-    // v1.2 (`sq-human-avatar-milo-v1.2`): in the practice room
-    // the barista is PRACTICE_MILO_NPC_HEIGHT (180px) — the same
-    // height as the player Milo there, head to shoe. Live rooms
-    // keep the 120px NPC.
-    const npcHeight = (this._isPracticeRoom?.() && this.currentFloor === 0)
-      ? PRACTICE_MILO_NPC_HEIGHT
-      : MILO_DISPLAY_HEIGHT;
+    // v1.3 (`sq-human-avatar-milo-v1.3`): the NPC is always
+    // MILO_DISPLAY_HEIGHT (120px). v1.2 sized her to 180px in
+    // the practice room — reverted with the practice code NPC
+    // itself; the practice barista is the painted Milo, and no
+    // employee zone spawns her there.
+    const npcHeight = MILO_DISPLAY_HEIGHT;
     const avatar = this._createMiloAvatar(employee.x, employee.y, npcHeight);
     if (!avatar) return;
     if (this._isShuttingDown || renderVersion !== this._npcRenderVersion) {
@@ -4719,11 +4740,10 @@ export class VillageScene extends Phaser.Scene {
   // destroy / active / _label), so the loop needs no special case.
   // She stands still at the bar — setMovementState is a no-op and
   // tick only does a gentle idle bob.
-  // v1.2 (`sq-human-avatar-milo-v1.2`): height is a parameter —
-  // 120px in live rooms, PRACTICE_MILO_NPC_HEIGHT (180px) in the
-  // practice room, where the barista must match the player Milo
-  // head to shoe. The width follows the sprite aspect, and the
-  // label rides height + 8 above her feet either way.
+  // Height is a parameter — 120px (MILO_DISPLAY_HEIGHT) everywhere
+  // (v1.3 reverted v1.2's 180px practice-room NPC). The width
+  // follows the sprite aspect, and the label rides height + 8
+  // above her feet either way.
   _createMiloAvatar(x, y, height = MILO_DISPLAY_HEIGHT) {
     const h = Number(height) || MILO_DISPLAY_HEIGHT;
     const w = Math.round((h * MILO_SPRITE_W) / MILO_SPRITE_H);
@@ -5091,14 +5111,14 @@ export class VillageScene extends Phaser.Scene {
     this.player.gx = safeSpawn.x;
     this.player.gy = safeSpawn.y;
     this.player.sync();
-    // Human Milo size fix (`sq-human-avatar-milo-v1.2`): a Milo
-    // player is 180px on the practice room's ground floor (the
-    // same height as the code Milo NPC at the bar there) and 120px everywhere
-    // else — including the practice room's patio, which is the
-    // live Agora's patio at live scale. MiloAvatar picks the
-    // right height at spawn; floor switches need the live
-    // resize, for the local player and for any remote Milo
-    // players in the room. Other avatars have no
+    // Human Milo size fix (`sq-human-avatar-milo-v1.3`): a Milo
+    // player is 244px on the practice room's ground floor (the
+    // head match to the painted Milo — see miloState.js) and
+    // 120px everywhere else — including the practice room's
+    // patio, which is the live Agora's patio at live scale.
+    // MiloAvatar picks the right height at spawn; floor switches
+    // need the live resize, for the local player and for any
+    // remote Milo players in the room. Other avatars have no
     // setTargetHeight, so they are untouched.
     if (this._isPracticeRoom?.()) {
       const practiceHeight = floorIndex === 0

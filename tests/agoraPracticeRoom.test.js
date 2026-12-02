@@ -186,7 +186,11 @@ describe('marker and identity', () => {
     // Aspect preserved — the picture is smaller, not warped.
     expect(Math.abs((PRACTICE_ROOM_W / PRACTICE_ROOM_H) - (1280 / 854))).toBeLessThan(0.01);
     expect(PRACTICE_ROOM_IMAGE_KEY).toBe('agora-practice-room');
-    expect(PRACTICE_ROOM_IMAGE_PATH).toBe('/assets/sprites/agora-practice-room-v12.jpg');
+    // v1.3: back to the ORIGINAL image with the painted Milo —
+    // v1.2's masked version (agora-practice-room-v12.jpg) is
+    // reverted; the original barista stays behind the bar.
+    expect(PRACTICE_ROOM_IMAGE_PATH).toBe('/assets/sprites/agora-practice-room.jpg');
+    expect(PRACTICE_ROOM_IMAGE_PATH).not.toContain('v12');
   });
 
   it('ships the reference image as a real asset', () => {
@@ -209,12 +213,13 @@ describe('scale yardsticks: the player and the live Agora are untouched', () => 
 
   it('the live Milo is still 120px tall — the yardstick the scale was picked from', () => {
     expect(MILO_DISPLAY_HEIGHT).toBe(120);
-    // v1.2 correction (`sq-human-avatar-milo-v1.2`): the painted Milo's VISIBLE height (~215px
+    // v1.3 correction (`sq-human-avatar-milo-v1.3`): the painted Milo's VISIBLE height (~215px
     // at 1:1) is head + shoulders only, NOT her full height —
-    // it must never be compared to a player's full body. She is
-    // masked out of the practice image now, and a code Milo NPC
-    // stands at the bar at 180px — the same height as the player
-    // Milo in this room (see humanAvatarMilo.test.js).
+    // it must never be compared to a player's full body. The
+    // head is the yardstick: painted head 108px, ~59px at 0.55,
+    // so a head-matched Milo player is 244px in this room (see
+    // humanAvatarMilo.test.js). The painted Milo stays in the
+    // picture — v1.2's masked image + code NPC are reverted.
     expect(Math.round(215 * PRACTICE_ROOM_SCALE)).toBe(118);
   });
 
@@ -271,15 +276,15 @@ describe('ground floor geometry (measured from the reference, scaled 0.55)', () 
     expect(bar.h).toBe(39);
   });
 
-  it('has a code Milo employee zone — v1.2 masked the painted Milo out', () => {
-    // v1.2 (`sq-human-avatar-milo-v1.2`): the painted Milo is
-    // masked out of the practice image, so a code Milo NPC
-    // stands at the bar instead, at the same 180px as the
-    // player Milo. Exactly one employee zone, and it is her.
+  it('has NO code Milo employee zone — the painted Milo is the barista (v1.3 reverts v1.2)', () => {
+    // v1.3 (`sq-human-avatar-milo-v1.3`): the painted Milo is
+    // back in the original image, so no code Milo NPC stands
+    // at the bar — a code sprite there floated in front of the
+    // counter instead of being part of the bar environment.
+    // Talking to her works through the painted-Milo fallback
+    // (click her face / press E near the bar).
     const employees = ground.zones.filter((z) => z.type === 'employee');
-    expect(employees).toHaveLength(1);
-    expect(employees[0].label).toBe('Milo');
-    expect(employees[0].sprite).toBe('milo');
+    expect(employees).toHaveLength(0);
   });
 
   it('has NO notice board, poster, portrait or rug zones — the picture carries them', () => {

@@ -27,27 +27,27 @@
 //   - Milo: the painted Milo's VISIBLE height (beanie top ~y115
 //     to the counter top ~y330) is ~215px in the illustration;
 //     the live Milo's display height is 120px (miloState.js),
-//     so 120 / 215 ≈ 0.56. NOTE (`sq-human-avatar-milo-v1.1`):
+//     so 120 / 215 ≈ 0.56. NOTE (`sq-human-avatar-milo-v1.3`):
 //     that 215px is only her head + shoulders — her legs are
 //     hidden behind the bar — so it is NOT her full height and
 //     must never be compared to a player's full body. The head
-//     is the real yardstick: painted head ~111px in the
-//     illustration, ~61px at 0.55; a full painted figure
-//     extrapolates to ~518px in the illustration, ~285px in
-//     this room — which is why a Milo PLAYER is 285px here
-//     (PRACTICE_MILO_PLAYER_TARGET_HEIGHT, miloState.js), not
-//     120. The v1 "117 vs 118px" match claim was that exact
-//     partial-vs-whole error; see the screenshot
-//     `image-6fbbe6c5.png` where the 120px player is about
-//     half the painted Milo's size.
+//     is the real yardstick: painted head ~108px in the
+//     illustration (beanie top ~y130, chin ~y238), ~59px at
+//     0.55; sprite head ~183px of a 751px figure, so a
+//     head-matched Milo PLAYER is 244px here
+//     (PRACTICE_MILO_PLAYER_TARGET_HEIGHT, miloState.js).
+//     v1.1's 285px used sprite head 161 (chin guessed at y175;
+//     the face actually runs to ~y197) and was oversized, and
+//     v1.2 masked the painted Milo out and put a code NPC at
+//     the bar at 180px — reverted in v1.3 at the user's word:
+//     the ORIGINAL painted barista stays, no code sprite.
 //   - The rug: ~550px wide in the illustration, 320px wide in
 //     the live Agora, so 320 / 550 ≈ 0.58.
 //   Both land at ~0.55–0.58, so 0.55 it is: the painted Milo's
 //   VISIBLE upper body reads ~118px tall at 0.55 — but that is
 //   head + shoulders only, NOT her full height (see the Milo
-//   note above: a full painted figure is ~285px here, which is
-//   why a Milo PLAYER is 285px). The rug is ~303px wide (vs
-//   live 320px). The room is 704x470.
+//   note above: a head-matched Milo PLAYER is 244px, v1.3).
+//   The rug is ~303px wide (vs live 320px). The room is 704x470.
 // * Every coordinate below is the v1 1:1 measurement (kept in
 //   the comments) passed through `s()` — one scale, applied
 //   everywhere, so the picture, the zones, the Milo hit areas
@@ -93,10 +93,9 @@
 //   "Agora, practice" button next to the other room buttons.
 
 import { agora } from './agora.js';
-import { PRACTICE_MILO_NPC_HEIGHT } from '../miloState.js';
 
 export const PRACTICE_ROOM_MARKER = 'sq-practice-room-v1.1';
-export const PRACTICE_ROOM_V12_MARKER = 'sq-human-avatar-milo-v1.2';
+export const PRACTICE_ROOM_V13_MARKER = 'sq-human-avatar-milo-v1.3';
 export const PRACTICE_ROOM_ID = 'agora-practice';
 export const PRACTICE_ROOM_NAME = 'Agora Practice';
 
@@ -121,26 +120,27 @@ const s = (v) => Math.round(v * PRACTICE_ROOM_SCALE);
 // needed): 1280x854, copied from `image-c3522aeb.png`, drawn at
 // the scaled size below — same picture, same aspect, smaller.
 export const PRACTICE_ROOM_IMAGE_KEY = 'agora-practice-room';
-// v1.2 (`sq-human-avatar-milo-v1.2`): the PAINTED Milo is masked
-// OUT of this image — the rectangle where she stood (illustration
-// x 540–715, y 110–345) is filled with sampled wall yellow +
-// wainscot, so no giant painted barista remains. A CODE Milo NPC
-// (see PRACTICE_MILO_NPC below) stands at the bar instead, at
-// the same 180px as the player Milo. The rest of the picture is
-// the reference, untouched.
-export const PRACTICE_ROOM_IMAGE_PATH = '/assets/sprites/agora-practice-room-v12.jpg';
+// v1.3 (`sq-human-avatar-milo-v1.3`): back to the ORIGINAL image
+// with the PAINTED Milo behind the bar. v1.2 used a masked
+// version (`agora-practice-room-v12.jpg`, painted Milo painted
+// over, code NPC at the bar) — reverted at the user's word: the
+// original barista stays, a code sprite there is a cut-out that
+// does not sit in the bar environment.
+export const PRACTICE_ROOM_IMAGE_PATH = '/assets/sprites/agora-practice-room.jpg';
 export const PRACTICE_ROOM_W = s(PRACTICE_IMAGE_W);
 export const PRACTICE_ROOM_H = s(PRACTICE_IMAGE_H);
 
 // The PAINTED Milo in the illustration (measured from the
 // reference, in image pixels, then scaled by `s()` — see the
 // v1 numbers in the comments). She stands behind the bar: head
-// top ~y115, face centre ~(620, 165), shoulders x 545..700,
+// top ~y130, face centre ~(620, 185), shoulders x 545..700,
 // counter hiding her below ~y330. There is no code Milo sprite
 // in this room — this is where she is talked to: click her face
 // (CLICK_CENTRE, CLICK_RADIUS) or press E within TALK_RADIUS
 // of TALK_POINT (standing at the bar, south of the counter).
-// The dialogue panel anchors at PANEL_ANCHOR.
+// The dialogue panel anchors at PANEL_ANCHOR. Measured v1.3:
+// head top ~y130, chin ~y238 (head 108px), face centre
+// ~(620, 185), counter top at her x ~y310.
 export const PRACTICE_MILO = {
   // Where her face is in the picture (click target).
   // v1: (620, 165), radius 70.
@@ -156,27 +156,14 @@ export const PRACTICE_MILO = {
   PANEL_ANCHOR: { x: s(615), y: s(320) },
 };
 
-// v1.2 (`sq-human-avatar-milo-v1.2`): the CODE Milo NPC at the
-// bar — she replaces the painted Milo, who is masked out of the
-// image above. Feet at (341, 260): just south of the counter
-// (counter zone y 198–237), the same spot the live Milo stands
-// relative to her bar (live: (580, 300), counter (280, 210,
-// 600x64)). Height PRACTICE_MILO_NPC_HEIGHT (180px) — the SAME
-// height as the player Milo in this room, head to shoe, same
-// sprite, same render path, so the two figures match by
-// construction. Her employee zone (below) makes VillageScene's
-// _renderStaticNpcs spawn her via _spawnMiloNpc, so clicking
-// her, pressing E near the bar, and her drink panel all go
-// through the normal Milo NPC path — the painted-Milo fallback
-// in VillageScene is now only a safety net if she fails to spawn.
-export const PRACTICE_MILO_NPC = {
-  x: s(620),
-  y: s(470),
-  height: PRACTICE_MILO_NPC_HEIGHT,
-};
-
-// Pure helpers for the painted-Milo interaction (no Phaser, so
-// they are unit-testable — VillageScene calls these).
+// v1.3 (`sq-human-avatar-milo-v1.3`): NO code Milo NPC in this
+// room — the PAINTED Milo is the barista (see PRACTICE_MILO
+// above). v1.2's PRACTICE_MILO_NPC + employee zone are gone:
+// the code sprite floated in front of the counter instead of
+// being part of the bar environment, which is exactly what the
+// user called out. Talking to her works through the
+// painted-Milo fallback in VillageScene (click her face / press
+// E near the bar), as in v1.
 export function isPaintedMiloTalkPoint(px, py) {
   return Math.hypot(px - PRACTICE_MILO.TALK_POINT.x, py - PRACTICE_MILO.TALK_POINT.y)
     <= PRACTICE_MILO.TALK_RADIUS;
@@ -235,11 +222,8 @@ const GROUND_ZONES = [
   // no decor shop).
   { type: 'counter', x: s(280), y: s(360), w: s(520), h: s(70), label: '☕ Coffee Bar', interact: true, solid: true },
 
-  // v1.2 (`sq-human-avatar-milo-v1.2`): the code Milo NPC at the
-  // bar (PRACTICE_MILO_NPC above). _renderStaticNpcs spawns her
-  // from this employee zone; _spawnMiloNpc sizes her to
-  // PRACTICE_MILO_NPC_HEIGHT (180px) in this room.
-  { type: 'employee', x: PRACTICE_MILO_NPC.x, y: PRACTICE_MILO_NPC.y, w: 40, h: 56, label: 'Milo', sprite: 'milo' },
+  // The painted Milo is the barista here — no code Milo NPC
+  // (v1.3 reverted v1.2's employee zone; see PRACTICE_MILO above).
 
   // The west door exit to the patio (see PRACTICE_WEST_DOOR_EXIT).
   { type: 'door', x: PRACTICE_WEST_DOOR_EXIT.x, y: PRACTICE_WEST_DOOR_EXIT.y, w: PRACTICE_WEST_DOOR_EXIT.w, h: PRACTICE_WEST_DOOR_EXIT.h, label: '🌿 Outside', toFloor: 1, solid: false, westDoorExit: true },
