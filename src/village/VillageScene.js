@@ -45,6 +45,8 @@ import {
   miloGreeting,
   isMiloNpc,
   isMiloZone,
+  miloSitDisplayHeight,
+  miloSitFootDrop,
 } from './miloState.js';
 import { ItemsSystem } from './ItemsSystem.js';
 import { NoticeBoardSystem } from './NoticeBoardSystem.js';
@@ -1589,6 +1591,17 @@ export class VillageScene extends Phaser.Scene {
   _avatarVisualScaleFor(avatar) {
     const base = this._currentAvatarScale();
     try {
+      // Milo Sit v1.1 (`sq-milo-sit-v1.1`): a SEATED Milo gets
+      // visual scale 1 in every room, not just the practice
+      // room. The v1 bug in the screenshot `image-6dc51748.png`
+      // was half size, half this: at Wide zoom the avatar visual
+      // scale is 1.3x and the furniture never gets it, so the
+      // 104px sit figure rendered 135px against a 60px couch.
+      // Sitting is about fitting the furniture, so a seated
+      // figure is drawn at world size at every zoom — the same
+      // rule v1.3 used for the practice room, extended to
+      // sitting everywhere. Standing keeps the mode scale.
+      if (avatar?._sitting) return 1;
       if (this._isPracticeRoom?.() && Number(this.currentFloor ?? 0) === 0
         && String(avatar?._frameKeys?.front?.[0] || '').startsWith('milo-')) {
         return 1;
@@ -2139,10 +2152,22 @@ export class VillageScene extends Phaser.Scene {
     const seat = this._nearestSeat();
     if (!seat || this._seated) return false;
     this._seated = { seat, standX: this.player.gx, standY: this.player.gy };
+    // Milo Sit v1.1 (`sq-milo-sit-v1.1`): the feet hang below the
+    // seat point (miloSitFootDrop) so her butt lands ON the seat
+    // and her feet land on the floor in front of the couch front
+    // — v1 put the sprite's bottom (her feet) at the seat point,
+    // so the whole figure perched on top of the seat like she was
+    // standing on it. The seat point itself (for prompts, clicks
+    // and nearestSeat) is unchanged; only the placed feet move.
+    const sitHeight = miloSitDisplayHeight(Number(this.player.avatar?._targetHeight) || MILO_PLAYER_AVATAR_TARGET_HEIGHT);
     this.player.gx = seat.x;
-    this.player.gy = seat.y;
+    this.player.gy = seat.y + miloSitFootDrop(sitHeight);
     this.target = null;
     this.player.avatar?.setSitting?.(true);
+    // Seated avatars draw at visual scale 1 (see
+    // _avatarVisualScaleFor) — re-apply now that she is seated,
+    // or the Wide/Ultra mode scale stays on her.
+    this._applyAvatarVisualScale();
     this.player.sync();
     return true;
   }
@@ -2157,6 +2182,9 @@ export class VillageScene extends Phaser.Scene {
     this.player.gx = standX;
     this.player.gy = standY;
     this.player.avatar?.setSitting?.(false);
+    // Milo Sit v1.1 (`sq-milo-sit-v1.1`): standing again, so the
+    // camera-mode visual scale comes back.
+    this._applyAvatarVisualScale();
     this.player.sync();
     return true;
   }
@@ -3194,7 +3222,12 @@ export class VillageScene extends Phaser.Scene {
           // Milo Sit v1 (`sq-milo-sit-v1`): room_state also carries
           // the pose, so a Milo who was already seated when you
           // joined still reads as seated.
-          if (player.sitting !== undefined) remotePlayer.avatar?.setSitting?.(Boolean(player.sitting));
+          if (player.sitting !== undefined) {
+            remotePlayer.avatar?.setSitting?.(Boolean(player.sitting));
+            // Milo Sit v1.1 (`sq-milo-sit-v1.1`): a seated remote
+            // draws at visual scale 1, like the local player.
+            remotePlayer.avatar?.setScale?.(this._avatarVisualScaleFor(remotePlayer.avatar));
+          }
           remotePlayer.sync();
           // Quest badges v1: keep their badge record fresh from the
           // room state too (room_state re-renders on the fallback
@@ -3257,7 +3290,11 @@ export class VillageScene extends Phaser.Scene {
         // Milo Sit v1 (`sq-milo-sit-v1`): a seated remote Milo
         // shows the sit pose; a standing one shows the standing
         // sprite. Chibis ignore it (base setSitting is a no-op).
-        if (sitting !== undefined) remotePlayer.avatar?.setSitting?.(Boolean(sitting));
+        if (sitting !== undefined) {
+          remotePlayer.avatar?.setSitting?.(Boolean(sitting));
+          // Milo Sit v1.1 (`sq-milo-sit-v1.1`): see room_state above.
+          remotePlayer.avatar?.setScale?.(this._avatarVisualScaleFor(remotePlayer.avatar));
+        }
         remotePlayer.sync();
       }
     });
@@ -5237,6 +5274,8 @@ export class VillageScene extends Phaser.Scene {
     if (this._seated) {
       this._seated = null;
       this.player.avatar?.setSitting?.(false);
+      // Milo Sit v1.1 (`sq-milo-sit-v1.1`): standing again.
+      this._applyAvatarVisualScale();
     }
     this.currentFloor = floorIndex;
     this.roomLayout.drawFloor(floorIndex);

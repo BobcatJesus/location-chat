@@ -14,8 +14,10 @@
 // * The sitting image, cut out transparent (the same flood-fill
 //   approach as the standing Milo sprite, but tolerance 4 —
 //   tolerance 24 walked through the soft edges and ate half the
-//   green pants), head-matched to the standing sprite (104px
-//   live, 212px in the practice room).
+//   green pants). v1.1 (`sq-milo-sit-v1.1`) re-sizes the pose by
+//   COUCH FIT, not head-match (80px live, 110px practice):
+//   v1's head-matched 104/212 made her giant on the couch
+//   (screenshot `image-6dc51748.png`).
 // * The per-room seat map (Agora + practice ground floors): the
 //   teal couch, the mustard chair, the 4 cafe tables in each
 //   room — positions, radii, and the geometry that keeps seats
@@ -39,17 +41,24 @@ import { dirname, join } from 'node:path';
 import { inflateSync } from 'node:zlib';
 import {
   MILO_SIT_MARKER,
+  MILO_SIT_V11_MARKER,
   MILO_SIT_SPRITE_KEY,
   MILO_SIT_SPRITE_PATH,
   MILO_SIT_SPRITE_W,
   MILO_SIT_SPRITE_H,
   MILO_SIT_HEAD_PX,
   MILO_SIT_FIGURE_PX,
+  MILO_SIT_LIVE_COUCH_H,
+  MILO_SIT_PRACTICE_COUCH_H,
+  MILO_SIT_DISPLAY_HEIGHT_LIVE,
+  MILO_SIT_DISPLAY_HEIGHT_PRACTICE,
+  MILO_SIT_FOOT_DROP_FRACTION,
   MILO_DISPLAY_HEIGHT,
   MILO_PLAYER_AVATAR_TARGET_HEIGHT,
   MILO_TALK_RADIUS,
   PRACTICE_MILO_PLAYER_TARGET_HEIGHT,
   miloSitDisplayHeight,
+  miloSitFootDrop,
 } from '../src/village/miloState.js';
 import {
   MILO_SIT_TEXTURE_KEY,
@@ -206,23 +215,75 @@ describe('sitting asset: the cut-out', () => {
     expect(alphaAt(img, 100, 750)).toBe(255);
   });
 
-  it('is head-matched to the standing sprite: 104 live, 212 in the practice room', () => {
-    // Standing head display at 120: 183 * 120/768 = 28.6px.
-    // Sit head is 310 of the 1131 frame, so the sit display
-    // height with the same head is 104 live and 212 at 244.
+  it('is couch-fit, NOT head-matched: 80 live, 110 in the practice room (v1.1)', () => {
+    // v1 head-matched the sit pose to the standing head (104
+    // live, 212 practice) and the screenshot
+    // `image-6dc51748.png` shows the result: GIANT on the
+    // practice couch, head cut off at the top of the frame.
+    // v1.1 sizes her to the couch she sits on instead.
+    expect(MILO_SIT_V11_MARKER).toBe('sq-milo-sit-v1.1');
     expect(MILO_SIT_HEAD_PX).toBe(310);
     expect(MILO_SIT_FIGURE_PX).toBe(1123);
-    expect(miloSitDisplayHeight(MILO_PLAYER_AVATAR_TARGET_HEIGHT)).toBe(104);
-    expect(miloSitDisplayHeight(PRACTICE_MILO_PLAYER_TARGET_HEIGHT)).toBe(212);
-    const standingHead = (183 * MILO_DISPLAY_HEIGHT) / 768;
-    const sitHeadLive = (MILO_SIT_HEAD_PX * miloSitDisplayHeight(120)) / MILO_SIT_SPRITE_H;
-    expect(sitHeadLive).toBeCloseTo(standingHead, 0);
-    const sitHeadPractice = (MILO_SIT_HEAD_PX * miloSitDisplayHeight(244)) / MILO_SIT_SPRITE_H;
-    expect(sitHeadPractice).toBeCloseTo((183 * 244) / 768, 0);
+    expect(miloSitDisplayHeight(MILO_PLAYER_AVATAR_TARGET_HEIGHT)).toBe(80);
+    expect(miloSitDisplayHeight(PRACTICE_MILO_PLAYER_TARGET_HEIGHT)).toBe(110);
+    expect(MILO_SIT_DISPLAY_HEIGHT_LIVE).toBe(80);
+    expect(MILO_SIT_DISPLAY_HEIGHT_PRACTICE).toBe(110);
     // Seated she is SHORTER than standing (legs folded away),
     // still clearly a person, not a chibi.
     expect(miloSitDisplayHeight(120)).toBeLessThan(MILO_PLAYER_AVATAR_TARGET_HEIGHT);
     expect(miloSitDisplayHeight(120)).toBeGreaterThan(64);
+  });
+
+  it('fits the couch she sits on: head just above the back, feet on the floor in front', () => {
+    // Live couch zone (240, 340, 200x60): back top y340, seat
+    // centre y370. Practice couch zone (11, 245, 176x107):
+    // back top y245, seat centre y298. Feet hang
+    // miloSitFootDrop below the seat point (butt on the seat),
+    // so head top = seat + drop - sitHeight.
+    const liveCouch = agora.floors[0].zones.find((z) => z.type === 'couch');
+    expect(liveCouch.h).toBe(MILO_SIT_LIVE_COUCH_H);
+    expect(liveCouch.h).toBe(60);
+    const practiceCouch = agoraPractice.floors[0].zones.find((z) => z.type === 'couch');
+    expect(practiceCouch.h).toBe(MILO_SIT_PRACTICE_COUCH_H);
+    expect(practiceCouch.h).toBe(107);
+    // Sit height is ~1.3x the live couch and ~1.0x the practice
+    // couch — she sits IN it, not towering 2x over it (v1 was
+    // 104/60 = 1.73x live and 212/107 = 1.98x practice).
+    expect(miloSitDisplayHeight(120) / MILO_SIT_LIVE_COUCH_H).toBeLessThan(1.4);
+    expect(miloSitDisplayHeight(244) / MILO_SIT_PRACTICE_COUCH_H).toBeLessThan(1.1);
+    // Head just above the couch back (20-45px), not 74px (live
+    // v1) or 159px (practice v1) above it.
+    const liveHeadTop = 370 + miloSitFootDrop(80) - 80;
+    expect(340 - liveHeadTop).toBeGreaterThanOrEqual(20);
+    expect(340 - liveHeadTop).toBeLessThanOrEqual(45);
+    const practiceHeadTop = 298 + miloSitFootDrop(110) - 110;
+    expect(245 - practiceHeadTop).toBeGreaterThanOrEqual(20);
+    expect(245 - practiceHeadTop).toBeLessThanOrEqual(45);
+    // Feet land on the floor in front of the couch front
+    // (couch bottom 400 live, 352 practice), not on the seat.
+    expect(370 + miloSitFootDrop(80)).toBeLessThanOrEqual(400);
+    expect(298 + miloSitFootDrop(110)).toBeLessThanOrEqual(352);
+    // And the head is still a person's head, not a chibi's:
+    // 22px live (77% of the standing 28.6px), 30px practice.
+    const liveHead = (MILO_SIT_HEAD_PX * 80) / MILO_SIT_SPRITE_H;
+    expect(liveHead).toBeGreaterThan(20);
+    const practiceHead = (MILO_SIT_HEAD_PX * 110) / MILO_SIT_SPRITE_H;
+    expect(practiceHead).toBeGreaterThan(28);
+  });
+
+  it('the feet hang below the seat point: butt on the seat, feet on the floor', () => {
+    // The seat line in the sprite is ~85% down the figure
+    // (pants bottom ~y950 of 1123), so the feet drop 15% of
+    // the sit height below the seat point.
+    expect(MILO_SIT_FOOT_DROP_FRACTION).toBe(0.15);
+    expect(miloSitFootDrop(80)).toBe(12);
+    expect(miloSitFootDrop(110)).toBe(17);
+    expect(miloSitFootDrop(0)).toBe(0);
+    // The scene actually uses the drop when sitting down.
+    const scene = SRC('village', 'VillageScene.js');
+    expect(scene).toContain('sq-milo-sit-v1.1');
+    expect(scene).toContain('miloSitFootDrop(sitHeight)');
+    expect(scene).toContain('this.player.gy = seat.y + miloSitFootDrop(sitHeight);');
   });
 
   it('is one texture key, preloaded with the avatar frames', () => {
@@ -415,6 +476,23 @@ describe('MiloAvatar: the sit pose swap', () => {
     expect(src).toContain('const height = this._sitting ? miloSitDisplayHeight(this._targetHeight) : this._targetHeight;');
   });
 
+  it('a seated Milo draws at visual scale 1 at every zoom (v1.1) — the Wide 1.3x was half the bug', () => {
+    // v1.3 fixed the practice room only: at Wide zoom the avatar
+    // visual scale is 1.3x and the furniture never gets it, so
+    // the 104px sit figure rendered 135px against a 60px couch
+    // in the live Agora. Sitting is about fitting the furniture,
+    // so a seated figure is drawn at world size everywhere.
+    const scene = SRC('village', 'VillageScene.js');
+    expect(scene).toContain('sq-milo-sit-v1.1');
+    expect(scene).toContain('if (avatar?._sitting) return 1;');
+    // Sit down and stand up both re-apply the scale, so the
+    // Wide/Ultra scale does not stick to a seated Milo, and a
+    // standing Milo gets the mode scale back.
+    expect(scene).toContain('this._applyAvatarVisualScale();');
+    // Remote seated Milos get the same treatment on join/move.
+    expect(scene).toContain("remotePlayer.avatar?.setScale?.(this._avatarVisualScaleFor(remotePlayer.avatar));");
+  });
+
   it('the drink mug and drunk stars meet the seated face, not the standing one', () => {
     const base = SRC('game', 'entities', 'SpriteAvatarBase.js');
     expect(base).toContain('sq-milo-sit-v1');
@@ -454,7 +532,11 @@ describe('VillageScene: how to sit and stand', () => {
     const scene = SRC('village', 'VillageScene.js');
     expect(scene).toContain('this._seated = { seat, standX: this.player.gx, standY: this.player.gy };');
     expect(scene).toContain('this.player.gx = seat.x;');
-    expect(scene).toContain('this.player.gy = seat.y;');
+    // v1.1 (`sq-milo-sit-v1.1`): the feet hang below the seat
+    // point (butt on the seat), not at it — v1 put the sprite's
+    // bottom at seat.y, so the whole figure perched on top of
+    // the seat like standing on it.
+    expect(scene).toContain('this.player.gy = seat.y + miloSitFootDrop(sitHeight);');
     expect(scene).toContain("this.player.avatar?.setSitting?.(true);");
     expect(scene).toContain('const { standX, standY } = this._seated;');
     expect(scene).toContain('this.player.gx = standX;');
@@ -507,7 +589,9 @@ describe('VillageScene: how to sit and stand', () => {
 
   it('changing floors stands you up', () => {
     const scene = SRC('village', 'VillageScene.js');
-    expect(scene).toContain('if (this._seated) {\n      this._seated = null;\n      this.player.avatar?.setSitting?.(false);\n    }');
+    // v1.1 (`sq-milo-sit-v1.1`): standing up on a floor switch
+    // also restores the camera-mode visual scale.
+    expect(scene).toContain('if (this._seated) {\n      this._seated = null;\n      this.player.avatar?.setSitting?.(false);\n      // Milo Sit v1.1 (`sq-milo-sit-v1.1`): standing again.\n      this._applyAvatarVisualScale();\n    }');
   });
 
   it('a respawned avatar keeps the pose (recovery path)', () => {

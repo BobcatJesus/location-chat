@@ -60,6 +60,9 @@ export const MILO_AVATAR_V12_MARKER = 'sq-human-avatar-milo-v1.2';
 export const MILO_AVATAR_V13_MARKER = 'sq-human-avatar-milo-v1.3';
 // Milo Sit v1 (`sq-milo-sit-v1`): the seated pose.
 export const MILO_AVATAR_SIT_MARKER = 'sq-milo-sit-v1';
+// Milo Sit v1.1 (`sq-milo-sit-v1.1`): couch-fit sit size (80 live /
+// 110 practice) + feet hanging below the seat point — see miloState.js.
+export const MILO_AVATAR_SIT_V11_MARKER = 'sq-milo-sit-v1.1';
 
 // The practice-room height for a Milo player: the ground floor
 // of the practice room is the reference illustration scaled by
@@ -87,10 +90,9 @@ export default class MiloAvatar extends SpriteAvatarBase {
       targetHeight: resolveTargetHeight(scene, options),
       shadowColor: 0x000000,
     });
-    // Milo Sit v1 (`sq-milo-sit-v1`): not seated until the scene
-    // sits her. The sit scale is the head-matched sit display
-    // height over the sit frame height — same bodyScale as the
-    // standing sprite, so the two poses agree at every size.
+    // Milo Sit v1 (`sq-milo-sit-v1`, size v1.1 `sq-milo-sit-v1.1`):
+    // not seated until the scene sits her. The sit scale is the
+    // couch-fit sit display height over the sit frame height.
     this._sitting = false;
     this._sitScale = this._computeSitScale();
   }
