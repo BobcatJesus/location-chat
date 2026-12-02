@@ -291,6 +291,31 @@ export class DecorSystem {
    * fresh state, the removal landed and the pocket gets it back. */
   applyState(payload = {}) {
     const next = parseDecorState(payload);
+    // Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): the
+    // ground floor shrank to 1200x700, so a decoration placed in
+    // the old 1600x900 room (the jukebox east of the bar, any
+    // table or plant near the old edges) can now sit OUTSIDE the
+    // new boundary — in the wall or the void, unreachable. Pull
+    // every placed decoration into the CURRENT floor's boundary
+    // on receipt, so draw, click and E-key all agree on where it
+    // is. The server's stored position is untouched (this only
+    // normalises the in-memory copy); a decoration already inside
+    // the boundary is returned unchanged, so every other room is
+    // unaffected. New placements are already clamped at place
+    // time (see the place flow below).
+    try {
+      const clamp = this.scene?.roomLayout?.clampPointToRoom;
+      if (typeof clamp === 'function' && Array.isArray(next.decorations)) {
+        for (const d of next.decorations) {
+          if (!d || !Number.isFinite(d.x) || !Number.isFinite(d.y)) continue;
+          const p = clamp.call(this.scene.roomLayout, d.x, d.y, 24);
+          if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) {
+            d.x = p.x;
+            d.y = p.y;
+          }
+        }
+      }
+    } catch {}
     this.state = next;
     if (this._pendingPlace) {
       const confirmed = next.decorations.some((d) => d.id === this._pendingPlace.id);

@@ -3,6 +3,8 @@
 // tables out) and the hang toast carries the real lit count.
 // v1.2 (`sq-christmas-multi-v1.2`): every hang counts, coins pay
 // per counted hang, badge once per person.
+// Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): the ground
+// floor shrank to 1200x700 — the hang spots moved with it.
 // v1.3 (`sq-christmas-lights-v1.3`): the hang spot is a list — the
 // bar wall plus a spot on the strands at each corner of the cafe.
 // v1.4 (`sq-christmas-lights-v1.4`): the bulb lights nearest to
@@ -43,7 +45,7 @@ function fakeScene(overrides = {}) {
     roomId: 'agora-houston',
     userId: 'u1',
     socket: { connected: false, emit: (ev, data) => emitted.push([ev, data]) },
-    player: { gx: 800, gy: 250 },
+    player: { gx: 600, gy: 350 },
     onSystemNotice: (m) => notices.push(m),
     questManager: {
       bumpHud() {},
@@ -79,10 +81,10 @@ describe('v1.1 hang range — 100px from the wall spot', () => {
   });
 
   it('a wall click from 150px away refuses as too-far, silently', () => {
-    const { scene } = fakeScene({ player: { gx: 800, gy: 340 } });
+    const { scene } = fakeScene({ player: { gx: 600, gy: 440 } });
     const q = new ChristmasLightsQuest(scene);
     q.carrying = true;
-    const res = q.hangTapAt(800, 190);
+    const res = q.hangTapAt(600, 290);
     expect(res).toMatchObject({ ok: false, reason: 'too-far' });
     expect(q.carrying).toBe(true);
   });
@@ -105,9 +107,9 @@ describe('v1.1 hang toast carries the lit count', () => {
     expect(q.takeLight()).toMatchObject({ ok: true });
     expect(q.hangLight()).toMatchObject({ ok: true, pending: true });
     // v1.4 (`sq-christmas-lights-v1.4`): the hang spot rides with
-    // the emit — the fake player stands at the bar front (800,
-    // 250), so the bar spot (800, 190) goes with it.
-    expect(emitted).toEqual([['light_hang', { roomId: 'agora-houston', x: 800, y: 190 }]]);
+    // the emit — the fake player stands at the bar front (600,
+    // 350), so the bar spot (600, 290) goes with it.
+    expect(emitted).toEqual([['light_hang', { roomId: 'agora-houston', x: 600, y: 290 }]]);
     // No toast yet — the count is not known until the server answers.
     expect(notices.join('\n')).not.toContain('You hung a string of lights!');
     // Server confirms: three counted in the room, I am one of them.
@@ -294,7 +296,7 @@ describe('v1.3 multi-spot hangs — the bar wall plus each corner', () => {
   it('there are five hang spots, the bar first', () => {
     expect(LIGHTS_HANG_SPOTS).toHaveLength(5);
     expect(BAR).toEqual(LIGHTS_HANG_SPOT);
-    expect(BAR).toEqual({ x: 800, y: 190 });
+    expect(BAR).toEqual({ x: 600, y: 290 });
   });
 
   it('nearestHangSpot returns the nearest in-range spot at every corner', () => {
@@ -312,11 +314,13 @@ describe('v1.3 multi-spot hangs — the bar wall plus each corner', () => {
     expect(q.nearestHangSpot(800, 500)).toBeNull();
   });
 
-  it('out of range at a corner: 150px south of the NW spot answers null', () => {
+  it('out of range at a corner: 150px from a spot answers null', () => {
     const { scene } = fakeScene();
     const q = new ChristmasLightsQuest(scene);
     expect(q.nearestHangSpot(NW.x, NW.y + 150)).toBeNull();
-    expect(q.nearestHangSpot(SE.x, SE.y - 150)).toBeNull();
+    // 150px WEST of SE (not north — the NE spot sits 200px north
+    // of SE, so 150px north of SE would still be in NE's range).
+    expect(q.nearestHangSpot(SE.x - 150, SE.y)).toBeNull();
   });
 
   it('the bar wall spot still works (v1.1 range, unchanged)', () => {
@@ -327,8 +331,8 @@ describe('v1.3 multi-spot hangs — the bar wall plus each corner', () => {
   });
 
   it('spotForTap finds the bar rect and each corner tap box', () => {
-    expect(spotForTap(800, 190)).toEqual(BAR);
-    expect(spotForTap(500, 200)).toEqual(BAR); // anywhere on the bar span
+    expect(spotForTap(600, 290)).toEqual(BAR);
+    expect(spotForTap(500, 250)).toEqual(BAR); // anywhere on the bar span
     expect(spotForTap(NW.x, NW.y)).toEqual(NW);
     expect(spotForTap(NE.x, NE.y)).toEqual(NE);
     expect(spotForTap(SE.x, SE.y)).toEqual(SE);
@@ -374,46 +378,46 @@ describe('v1.3 multi-spot hangs — the bar wall plus each corner', () => {
 });
 
 describe('v1.4 — the bulb lights where the player hung it', () => {
-  it('an offline tap-hang at the SE corner lights an east-wall slot, not slot 0', () => {
-    const { scene } = fakeScene({ player: { gx: 1420, gy: 690 } });
+  it('an offline tap-hang at the SE corner lights the eastmost north-wall slot, not slot 0', () => {
+    const { scene } = fakeScene({ player: { gx: 1060, gy: 550 } });
     const q = new ChristmasLightsQuest(scene);
     q.carrying = true;
-    const res = q.hangTapAt(1420, 620);
+    const res = q.hangTapAt(1060, 480);
     expect(res).toMatchObject({ ok: true, hung: true });
     expect(q.state.counted).toBe(1);
-    // Nearest slot to the SE spot (1420, 620) is (1490, 613), index 15.
-    expect(q.state.lit).toEqual([15]);
+    // Nearest slot to the SE spot (1060, 480) is (920, 185), index 16.
+    expect(q.state.lit).toEqual([16]);
   });
 
   it('the E-key hang at the bar lights a north-wall slot offline', () => {
-    const { scene } = fakeScene(); // player at the bar front (800, 250)
+    const { scene } = fakeScene(); // player at the bar front (600, 350)
     const q = new ChristmasLightsQuest(scene);
     q.carrying = true;
     const res = q.hangLight();
     expect(res).toMatchObject({ ok: true });
     expect(q.state.counted).toBe(1);
-    // Nearest slot to the bar spot (800, 190) is (866, 112), index 5.
-    expect(q.state.lit).toEqual([5]);
+    // Nearest slot to the bar spot (600, 290) is (620, 185), index 13.
+    expect(q.state.lit).toEqual([13]);
   });
 
   it('a second hang at a different corner lights a different nearby slot', () => {
     const { scene } = fakeScene();
     const q = new ChristmasLightsQuest(scene);
     q.carrying = true;
-    q.hangLight(); // bar -> slot 5
-    expect(q.state.lit).toEqual([5]);
+    q.hangLight(); // bar -> slot 13
+    expect(q.state.lit).toEqual([13]);
     // Walk to the SE corner and tap-hang there.
-    scene.player = { gx: 1420, gy: 690 };
+    scene.player = { gx: 1060, gy: 550 };
     q.carrying = true;
-    const res = q.hangTapAt(1420, 620);
+    const res = q.hangTapAt(1060, 480);
     expect(res).toMatchObject({ ok: true, hung: true });
     expect(q.state.counted).toBe(2);
-    expect(q.state.lit).toEqual([5, 15]);
+    expect(q.state.lit).toEqual([13, 16]);
   });
 
   it('the online E-key hang sends the hang spot with the emit', () => {
     const { scene, emitted } = fakeScene({
-      player: { gx: 1420, gy: 690 },
+      player: { gx: 1060, gy: 550 },
       socket: { connected: true, emit: (ev, data) => emitted.push([ev, data]) },
     });
     const q = new ChristmasLightsQuest(scene);
@@ -422,18 +426,18 @@ describe('v1.4 — the bulb lights where the player hung it', () => {
     expect(res).toMatchObject({ ok: true, pending: true });
     expect(emitted).toHaveLength(1);
     expect(emitted[0][0]).toBe('light_hang');
-    expect(emitted[0][1]).toEqual({ roomId: 'agora-houston', x: 1420, y: 620 });
+    expect(emitted[0][1]).toEqual({ roomId: 'agora-houston', x: 1060, y: 480 });
   });
 
   it('the online tap-hang sends the tapped spot with the emit', () => {
     const { scene, emitted } = fakeScene({
-      player: { gx: 220, gy: 240 },
+      player: { gx: 250, gy: 300 },
       socket: { connected: true, emit: (ev, data) => emitted.push([ev, data]) },
     });
     const q = new ChristmasLightsQuest(scene);
     q.carrying = true;
-    const res = q.hangTapAt(220, 170);
+    const res = q.hangTapAt(250, 230);
     expect(res).toMatchObject({ ok: true, hung: true });
-    expect(emitted[0][1]).toEqual({ roomId: 'agora-houston', x: 220, y: 170 });
+    expect(emitted[0][1]).toEqual({ roomId: 'agora-houston', x: 250, y: 230 });
   });
 });

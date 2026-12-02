@@ -119,7 +119,10 @@ export class HiddenKey {
       bounds = layout?.getBoundaryBounds?.();
     } catch {}
     if (!bounds || !Number.isFinite(bounds.w) || bounds.w <= 100) {
-      bounds = { x: 200, y: 200, w: 1200, h: 500 };
+      // Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): the
+      // fallback is the shrunk ground-floor boundary (200,200)-
+      // (1100,650), so a random key spot never lands outside the room.
+      bounds = { x: 200, y: 200, w: 900, h: 450 };
     }
     for (let i = 0; i < 8; i++) {
       const x = bounds.x + 40 + Math.random() * Math.max(40, bounds.w - 80);

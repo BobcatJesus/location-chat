@@ -1,8 +1,28 @@
 // Agora — the cafe room for room "agora-houston".
 //
-// Base: the very large empty-space template (layouts/default.js) — a
-// full 1600x900 room, spawn by the entrance — furnished for the first
-// time in the Agora furniture pass (`agora-furniture-v1`):
+// Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): the ground
+// floor shrank from 1600x900 to 1200x700 to match the user's
+// reference image — a cozy, compact cafe, not a big hall. The
+// boundary is x 200..1100, y 200..650 (interior 900x450), so the
+// north wall (y 0..200) and the west wall (x 0..200) are tall,
+// readable walls like the picture's dollhouse view, and every
+// zone, quest spot and transition was re-laid-out to match the
+// picture: coffee bar along the north wall with Milo behind it,
+// jukebox east of the bar (placed decor — see DecorSystem, which
+// clamps placed decor into the new boundary), Christmas tree in
+// the north-east corner, teal couch and mustard chair on the west
+// side, cafe tables centre/south, rug in the centre, cat sunbeam
+// south-east by the tree, plants scattered, entrance bottom
+// centre, patio door south wall east of the entrance, stairs up
+// on the west wall. The upstairs and the patio keep their own
+// 1600x900 sizes — only the ground floor shrank — but their
+// return transitions moved to match the ground floor's new
+// stairs/door spots, and the upstairs Table 2 moved so it no
+// longer crowds the return stairs.
+//
+// Base: the very large empty-space template (layouts/default.js) —
+// furnished for the first time in the Agora furniture pass
+// (`agora-furniture-v1`):
 //   - a notice board on the south wall, just west of the entrance
 //     (Notice Board v1, `sq-notice-board-v1`): walk up and press E,
 //     or click it, to read the flyers pinned here. Everyone in the
@@ -18,7 +38,7 @@
 //
 // Walkways are kept clear: the centre aisle from the entrance to the
 // puzzle table is open, and nothing solid blocks the bar, the table,
-// the couches, or the cat's sunbeam (south-east, ~1117,583).
+// the couches, or the cat's sunbeam (south-east, by the tree).
 //
 // Wiring: layoutPicker.js returns this layout for agora-houston, and
 // VillageCanvas.jsx forces it (forceAgoraLayout) so the auto-generated
@@ -29,11 +49,16 @@
 export const FLOOR_W = 1600;
 export const FLOOR_H = 900;
 
+// Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): the ground
+// floor is 1200x700; the upstairs and patio keep 1600x900.
+export const GROUND_FLOOR_W = 1200;
+export const GROUND_FLOOR_H = 700;
+
 // agora-furniture-v1 — marker for the furniture-pass landing check.
 export const AGORA_FURNITURE_MARKER = 'agora-furniture-v1';
 
 const AGORA_BOUNDARY = [
-  { x: 80, y: 80 }, { x: 1520, y: 80 }, { x: 1520, y: 820 }, { x: 80, y: 820 },
+  { x: 200, y: 200 }, { x: 1100, y: 200 }, { x: 1100, y: 650 }, { x: 200, y: 650 },
 ];
 
 const F1_ZONES = [
@@ -41,89 +66,92 @@ const F1_ZONES = [
   // Agora Graphic-Novel v1 (`sq-agora-graphic-novel-v1`): the wall
   // is the reference image's warm golden yellow (#fcc960), sampled
   // from the image — the old charcoal is gone.
-  { type: 'wall', x: 0, y: 0, w: FLOOR_W, h: FLOOR_H, solid: true, color: 0xfcc960 },
+  { type: 'wall', x: 0, y: 0, w: GROUND_FLOOR_W, h: GROUND_FLOOR_H, solid: true, color: 0xfcc960 },
   { type: 'wall_polygon', points: AGORA_BOUNDARY, solid: false },
 
   // Entrance (bottom centre) — spawn is just inside it.
-  { type: 'entry', x: 700, y: 780, w: 200, h: 40, label: 'Entrance' },
+  { type: 'entry', x: 520, y: 615, w: 160, h: 30, label: 'Entrance' },
 
   // Notice board (Notice Board v1, `sq-notice-board-v1`) — on the
   // south wall, just west of the entrance, so everyone walks past it
   // coming in. Not solid (it hangs on the wall, like the portrait);
   // interact:true so E opens it. The north wall was considered
   // first, but it is full: bar counter, AGORA sign, portrait.
-  { type: 'notice_board', x: 480, y: 745, w: 180, h: 60, label: 'Notice Board', interact: true, solid: false },
+  { type: 'notice_board', x: 250, y: 610, w: 150, h: 35, label: 'Notice Board', interact: true, solid: false },
 
   // Coffee bar along the north wall. Type 'counter' + a label with
   // "Bar" in it is what the existing drink system looks for
   // (VillageScene._nearestBar / _tryBuyDrink): walk up, press E,
   // -2 coins, instant buy — there is no "Bartender" NPC here, the
   // Barista serves coffee, so no beer drink card ever appears.
-  { type: 'counter', x: 420, y: 110, w: 760, h: 64, label: '☕ Coffee Bar', interact: true, solid: true },
-  { type: 'sign', x: 560, y: 186, w: 480, h: 20, label: '☕ AGORA COFFEE BAR' },
+  { type: 'counter', x: 280, y: 210, w: 600, h: 64, label: '☕ Coffee Bar', interact: true, solid: true },
+  { type: 'sign', x: 410, y: 282, w: 340, h: 20, label: '☕ AGORA COFFEE BAR' },
 
   // The Barista, patrolling in front of the counter. She is the NPC
   // the puzzle's "ask the barista" piece comes from (any nearby NPC
   // works for that — see VillageScene sendChatMessage).
-  { type: 'employee', x: 800, y: 212, w: 40, h: 56, label: 'Barista', patrol: [[560, 212], [800, 212], [1040, 212]] },
+  { type: 'employee', x: 580, y: 300, w: 40, h: 56, label: 'Barista', patrol: [[350, 300], [580, 300], [820, 300]] },
 
   // Framed portrait on the north wall, east end.
-  { type: 'portrait', x: 1300, y: 92, w: 110, h: 64, label: 'Portrait', solid: false },
+  { type: 'portrait', x: 980, y: 60, w: 100, h: 60, label: 'Portrait', solid: false },
 
   // Trash can by the bar — puzzle piece 5 hides in it (PuzzleQuest.js
   // resolves it from this zone; it replaces the old bookshelf spot).
-  { type: 'trash_can', x: 1230, y: 120, w: 36, h: 36, label: 'Trash Can', interact: true, solid: true },
+  { type: 'trash_can', x: 890, y: 222, w: 36, h: 36, label: 'Trash Can', interact: true, solid: true },
 
-  // Plants in the corners / along the edges — small solid footprints,
-  // never in a walkway.
-  { type: 'plant', x: 130, y: 180, w: 48, h: 48, label: 'Plant', solid: true },
-  { type: 'plant', x: 130, y: 690, w: 48, h: 48, label: 'Plant', solid: true },
-  { type: 'plant', x: 1470, y: 260, w: 48, h: 48, label: 'Plant', solid: true },
-  { type: 'plant', x: 1470, y: 690, w: 48, h: 48, label: 'Plant', solid: true },
+  // Plants — small solid footprints, never in a walkway. The
+  // north-east plant sits east of the trash can by the bar; the
+  // south-west plant is south of the couches and east of the
+  // stairs (puzzle piece 6 hides behind it — PuzzleQuest picks
+  // the most south-west plant); the south plant is west of the
+  // patio door.
+  { type: 'plant', x: 940, y: 215, w: 48, h: 48, label: 'Plant', solid: true },
+  { type: 'plant', x: 300, y: 500, w: 48, h: 48, label: 'Plant', solid: true },
+  { type: 'plant', x: 730, y: 595, w: 48, h: 48, label: 'Plant', solid: true },
 
-  // Central seating: rug with two couches facing each other across it
-  // (west of the centre aisle, so the puzzle table keeps room centre).
-  { type: 'rug', x: 480, y: 430, w: 320, h: 160, label: 'Rug', solid: false },
-  { type: 'couch', x: 540, y: 360, w: 200, h: 60, label: 'Couch', solid: true },
-  { type: 'couch', x: 540, y: 600, w: 200, h: 60, label: 'Couch', solid: true },
+  // Central seating: rug in the centre, teal couch and mustard
+  // chair on the west side facing it (the picture's arrangement —
+  // the old north/south pair across the rug is gone).
+  { type: 'rug', x: 490, y: 345, w: 320, h: 160, label: 'Rug', solid: false },
+  { type: 'couch', x: 240, y: 340, w: 200, h: 60, label: 'Couch', solid: true },
+  { type: 'couch', x: 240, y: 430, w: 200, h: 60, label: 'Couch', solid: true },
 
   // Cafe tables — the same 60px circles every other Agora table uses.
-  // Pieces 0-2 of the group puzzle hide under Tables 1-3.
-  { type: 'cafe_table', x: 300, y: 280, label: 'Table 1', interact: true },
-  { type: 'cafe_table', x: 1180, y: 300, label: 'Table 2', interact: true },
-  { type: 'cafe_table', x: 1260, y: 640, label: 'Table 3', interact: true },
-  { type: 'cafe_table', x: 300, y: 640, label: 'Table 4', interact: true },
+  // Pieces 0-2 of the group puzzle hide under Tables 1-3; the
+  // present (and the Table 4 note) hide under Table 4.
+  { type: 'cafe_table', x: 480, y: 345, label: 'Table 1', interact: true },
+  { type: 'cafe_table', x: 850, y: 345, label: 'Table 2', interact: true },
+  { type: 'cafe_table', x: 850, y: 580, label: 'Table 3', interact: true },
+  { type: 'cafe_table', x: 500, y: 575, label: 'Table 4', interact: true },
 
   // Agora & Lola's new areas v1 (`sq-agora-lola-areas-v1`): the
   // transitions out of the ground floor. Both are walk-through
   // zones with a toFloor (the bookstore escalator pattern — the
   // scene's escalator check switches floors when the player steps
   // on one, with a 1500ms cooldown so there is no bounce-back).
-  // Stairs up, west wall, clear of Table 1 (x>=270), the west
-  // plants (y 180-228 / 690-738) and the rug (x>=480).
-  { type: 'stairs', x: 130, y: 300, w: 100, h: 200, label: '▲ Upstairs', toFloor: 1, solid: false },
-  // Patio door, south wall east of the entrance, clear of Table 3
-  // (y 610-670) and the notice board (x<=660). The patio floor
-  // carries the return door at the same spot.
-  { type: 'door', x: 1050, y: 770, w: 100, h: 50, label: '🌿 Patio', toFloor: 2, solid: false },
+  // Stairs up, west wall south section, clear of the couches
+  // (north of them) and the notice board (east of it). The patio
+  // door is on the south wall east of the entrance, clear of
+  // Table 3. The upstairs / patio floors carry the return
+  // transitions at the same spots.
+  { type: 'stairs', x: 215, y: 500, w: 70, h: 110, label: '▲ Upstairs', toFloor: 1, solid: false },
+  { type: 'door', x: 800, y: 615, w: 90, h: 35, label: '🌿 Patio', toFloor: 2, solid: false },
 
   // Agora Graphic-Novel v1 (`sq-agora-graphic-novel-v1`): the wall
   // signs and posters from the user's reference image, as 'poster'
   // decor zones (wooden boards, drawn by RoomLayout). Decor only —
   // solid: false, never an interact zone, so they block nothing and
-  // hide nothing. Placed on the walls, clear of every solid and
-  // every interact zone: the AGORA sign hangs on the north wall
-  // above the coffee bar (the old small '☕ AGORA' sign is gone —
-  // this replaces it); the live-music poster hangs on the west wall
-  // between the north plant and the stairs, clear of Table 1; the
-  // open sign hangs on the east wall below the portrait and above
-  // the east plant; the gingerbread-latte special hangs on the south
-  // wall west of the notice board, clear of the west plant and
-  // Table 4. Wording is exact from the image.
-  { type: 'poster', x: 600, y: 82, w: 400, h: 26, label: 'AGORA', size: 'large', solid: false },
-  { type: 'poster', x: 90, y: 232, w: 170, h: 44, label: 'LIVE MUSIC FRIDAY — 6PM!', solid: false },
-  { type: 'poster', x: 1330, y: 175, w: 170, h: 30, label: 'OPEN 8AM–8PM', solid: false },
-  { type: 'poster', x: 150, y: 750, w: 300, h: 44, label: "TODAY'S SPECIAL: GINGERBREAD LATTE!", solid: false },
+  // hide nothing. Agora Shrink + Walls v1
+  // (`sq-agora-shrink-walls-v1`): all four now hang ON the north
+  // wall itself (the tall wall the shrink made room for), exactly
+  // where the picture has them — the AGORA sign above the coffee
+  // bar, the live-music poster west of it, the open sign east of
+  // it, the gingerbread-latte special below it — instead of
+  // floating just inside the room. Wording is exact from the image.
+  { type: 'poster', x: 400, y: 70, w: 400, h: 30, label: 'AGORA', size: 'large', solid: false },
+  { type: 'poster', x: 240, y: 85, w: 150, h: 40, label: 'LIVE MUSIC FRIDAY — 6PM!', solid: false },
+  { type: 'poster', x: 810, y: 85, w: 110, h: 30, label: 'OPEN 8AM–8PM', solid: false },
+  { type: 'poster', x: 700, y: 130, w: 170, h: 40, label: "TODAY'S SPECIAL: GINGERBREAD LATTE!", solid: false },
 ];
 
 const UPSTAIRS_BOUNDARY = [
@@ -141,8 +169,9 @@ const F2_ZONES = [
   { type: 'wall', x: 0, y: 0, w: FLOOR_W, h: FLOOR_H, solid: true, color: 0x2b2b33 },
   { type: 'wall_polygon', points: UPSTAIRS_BOUNDARY, solid: false },
 
-  // Stairs back down, same spot as the ground-floor stairs up.
-  { type: 'stairs', x: 130, y: 300, w: 100, h: 200, label: '▼ Down', toFloor: 0, solid: false },
+  // Stairs back down, same spot as the ground-floor stairs up
+  // (Agora Shrink + Walls v1, `sq-agora-shrink-walls-v1`).
+  { type: 'stairs', x: 215, y: 500, w: 70, h: 110, label: '▼ Down', toFloor: 0, solid: false },
 
   // Reading nook: four decor shelves along the north wall.
   { type: 'book_shelf', x: 500, y: 110, w: 55, h: 180, label: 'Fiction', solid: true, interact: false },
@@ -156,9 +185,11 @@ const F2_ZONES = [
   { type: 'couch', x: 960, y: 360, w: 200, h: 60, label: 'Couch', solid: true },
   { type: 'couch', x: 960, y: 600, w: 200, h: 60, label: 'Couch', solid: true },
 
-  // Two more cafe tables, west side.
+  // Two more cafe tables, west side. Table 2 moved east
+  // (Agora Shrink + Walls v1, `sq-agora-shrink-walls-v1`): it
+  // used to sit at (300,600), crowding the return stairs.
   { type: 'cafe_table', x: 300, y: 300, label: 'Table 1', interact: true },
-  { type: 'cafe_table', x: 300, y: 600, label: 'Table 2', interact: true },
+  { type: 'cafe_table', x: 420, y: 620, label: 'Table 2', interact: true },
 
   // Plants in the corners.
   { type: 'plant', x: 130, y: 180, w: 48, h: 48, label: 'Plant', solid: true },
@@ -182,8 +213,9 @@ const F3_ZONES = [
   { type: 'wall', x: 0, y: 0, w: FLOOR_W, h: FLOOR_H, solid: true, color: 0x2b2b33 },
   { type: 'wall_polygon', points: PATIO_BOUNDARY, solid: false },
 
-  // Door back inside, same spot as the ground-floor patio door.
-  { type: 'door', x: 1050, y: 770, w: 100, h: 50, label: '🚪 Inside', toFloor: 0, solid: false },
+  // Door back inside, same spot as the ground-floor patio door
+  // (Agora Shrink + Walls v1, `sq-agora-shrink-walls-v1`).
+  { type: 'door', x: 800, y: 615, w: 90, h: 35, label: '🚪 Inside', toFloor: 0, solid: false },
 
   // Outdoor tables.
   { type: 'cafe_table', x: 300, y: 300, label: 'Patio Table 1', interact: true },
@@ -212,13 +244,13 @@ export const agora = {
   // Marker string for the landing check — kept on the live object (not
   // just in a comment) so it survives minification into the built bundle.
   marker: AGORA_FURNITURE_MARKER,
-  spawnF1: { x: 800, y: 720 },
+  spawnF1: { x: 600, y: 560 },
   floors: [
     {
       id: 'ground',
       name: 'Ground Floor',
-      width: FLOOR_W,
-      height: FLOOR_H,
+      width: GROUND_FLOOR_W,
+      height: GROUND_FLOOR_H,
       // Agora Graphic-Novel v1 (`sq-agora-graphic-novel-v1`): warm
       // honey-wood carpet (#c98f4e) and golden-yellow walls (#fcc960),
       // both sampled from the user's reference image. The old pale
@@ -228,7 +260,10 @@ export const agora = {
       // yellow is now actually painted, not just data: Agora Real
       // Walls v1 (`sq-agora-real-walls-v1`) draws the north and west
       // walls from this wallColor (RoomLayout._drawAgoraWalls) —
-      // south and east stay open, dollhouse view.
+      // south and east stay open, dollhouse view. Agora Shrink +
+      // Walls v1 (`sq-agora-shrink-walls-v1`): the floor is now
+      // 1200x700, so the walls are 200px tall/wide — tall and
+      // readable like the picture, not the old 80px strips.
       carpet: 0xc98f4e,
       wallColor: 0xfcc960,
       zones: F1_ZONES,
@@ -242,7 +277,7 @@ export const agora = {
       wallColor: 0x2b2b33,
       // Where the player lands stepping up the stairs: east of
       // the stairs return zone, clear of the tables and shelves.
-      spawn: { x: 300, y: 400 },
+      spawn: { x: 350, y: 555 },
       zones: F2_ZONES,
     },
     {
@@ -255,7 +290,7 @@ export const agora = {
       outdoor: true,
       // Where the player lands stepping out the patio door: just
       // north of the door, clear of the flowerbed and tables.
-      spawn: { x: 1100, y: 700 },
+      spawn: { x: 845, y: 570 },
       zones: F3_ZONES,
     },
   ],

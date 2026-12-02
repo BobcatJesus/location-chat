@@ -5,6 +5,9 @@
 // the comic treatment (halftone + ink) visible by default, even
 // with the menu toggle off. Agora only: no other room changes, and
 // the patio keeps its grass.
+// Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): the ground
+// floor shrank to 1200x700 — the posters now sit ON the tall north
+// wall.
 //
 // The module reads globalThis.localStorage (guarded) — tests install
 // the same Map-backed stub the bread-shop tests use.
@@ -128,14 +131,17 @@ describe('wall posters', () => {
     for (const { label } of EXPECTED) expect(labels).not.toContain(label);
   });
 
-  it('posters sit inside the room and overlap no solid', () => {
+  it('posters sit on a wall inside the floor and overlap no solid', () => {
     const drawn = drawLayout('agora-houston', 'Agora', agora, 0);
     const solids = drawn.staticSolidZones; // {left, top, right, bottom}
     for (const p of groundZones('poster')) {
-      expect(p.x).toBeGreaterThanOrEqual(80);
-      expect(p.y).toBeGreaterThanOrEqual(80);
-      expect(p.x + p.w).toBeLessThanOrEqual(1520);
-      expect(p.y + p.h).toBeLessThanOrEqual(820);
+      // Inside the 1200x700 floor, and fully ON a wall band —
+      // north (y + h <= 200) or west (x + w <= 200).
+      expect(p.x).toBeGreaterThanOrEqual(0);
+      expect(p.y).toBeGreaterThanOrEqual(0);
+      expect(p.x + p.w).toBeLessThanOrEqual(1200);
+      expect(p.y + p.h).toBeLessThanOrEqual(700);
+      expect(p.y + p.h <= 200 || p.x + p.w <= 200, `poster "${p.label}" is not on a wall`).toBe(true);
       for (const s of solids) {
         expect(
           rectsOverlap(p, { x: s.left, y: s.top, w: s.right - s.left, h: s.bottom - s.top }),

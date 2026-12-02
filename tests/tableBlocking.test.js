@@ -87,16 +87,20 @@ describe('cafe table blocking', () => {
   });
 
   it('leaves every other Agora solid exactly as it was', () => {
+    // Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): the
+    // ground floor shrank to 1200x700, so every solid moved — the
+    // bar, plants, couches and trash can are all still solid, at
+    // their new positions.
     const rl = drawLayout(agora);
     const has = (l, t, r, b) => rl.staticSolidZones.some(
       (z) => z.left === l && z.top === t && z.right === r && z.bottom === b,
     );
-    expect(has(420, 110, 1180, 174)).toBe(true); // coffee bar counter, full 760x64
-    expect(has(130, 180, 178, 228)).toBe(true); // NW plant, full 48x48
-    expect(has(130, 690, 178, 738)).toBe(true); // SW plant, full 48x48
-    expect(has(540, 360, 740, 420)).toBe(true); // north couch, full 200x60
-    expect(has(540, 600, 740, 660)).toBe(true); // south couch, full 200x60
-    expect(has(1230, 120, 1266, 156)).toBe(true); // trash can, full 36x36
+    expect(has(280, 210, 880, 274)).toBe(true); // coffee bar counter, full 600x64
+    expect(has(940, 215, 988, 263)).toBe(true); // NE plant, full 48x48
+    expect(has(300, 500, 348, 548)).toBe(true); // SW plant, full 48x48
+    expect(has(240, 340, 440, 400)).toBe(true); // west couch 1, full 200x60
+    expect(has(240, 430, 440, 490)).toBe(true); // west couch 2, full 200x60
+    expect(has(890, 222, 926, 258)).toBe(true); // trash can, full 36x36
   });
 
   it('registers no solid box for a generic table zone (Collab Commons)', () => {
@@ -123,20 +127,20 @@ describe('cafe table blocking', () => {
   });
 
   it('opens the west-side corridor between real Agora Tables 1 and 4', () => {
-    // Table 1 (300,280) and Table 4 (300,640): the corridor straight
-    // down x=300 between them, and straight through Table 1's centre.
+    // Table 1 (480,345) and Table 4 (500,575): the corridor straight
+    // down x=490 between them, and straight through Table 1's centre.
     const rl = drawLayout(agora);
-    expect(rl.collidesWithSolid(300, 315, PLAYER_RADIUS)).toBe(false);
-    expect(rl.collidesWithSolid(300, 605, PLAYER_RADIUS)).toBe(false);
-    expect(rl.collidesWithSolid(300, 280, PLAYER_RADIUS)).toBe(false);
+    expect(rl.collidesWithSolid(490, 380, PLAYER_RADIUS)).toBe(false);
+    expect(rl.collidesWithSolid(490, 540, PLAYER_RADIUS)).toBe(false);
+    expect(rl.collidesWithSolid(490, 345, PLAYER_RADIUS)).toBe(false);
     // The whole corridor walks through without snagging.
-    const walked = rl.resolveAgainstSolids(300, 320, 300, 600, PLAYER_RADIUS);
-    expect(walked.x).toBe(300);
-    expect(walked.y).toBeGreaterThanOrEqual(590);
+    const walked = rl.resolveAgainstSolids(490, 380, 490, 540, PLAYER_RADIUS);
+    expect(walked.x).toBe(490);
+    expect(walked.y).toBeGreaterThanOrEqual(530);
     // And straight through Table 1's centre.
-    const through = rl.resolveAgainstSolids(300, 240, 300, 320, PLAYER_RADIUS);
-    expect(through.x).toBe(300);
-    expect(through.y).toBe(320);
+    const through = rl.resolveAgainstSolids(490, 305, 490, 385, PLAYER_RADIUS);
+    expect(through.x).toBe(490);
+    expect(through.y).toBe(385);
   });
 });
 

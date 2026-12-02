@@ -53,15 +53,15 @@ export const PRESENT_TIMEZONE = 'America/Chicago';
 // (layouts/agora.js: { type: 'cafe_table', x: 300, y: 640,
 // label: 'Table 4', interact: true }), drawn unconditionally as a
 // 60px circle (r=30, RoomLayout.js 'cafe_table' case) — it is
-// always in the room. The spot is the table's centre (300,640):
-// cafe tables carry no w/h, so the table's zone centre IS (300,640).
+// always in the room. The spot is the table's centre (500,575):
+// cafe tables carry no w/h, so the table's zone centre IS (500,575).
 // Clear of everything else in Agora (all distances from the spot):
-//   hat spot (1400,430) 1120px · lights box (1430,770) 1137px ·
-//   tree box (170,760) 177px · lights SW hang spot (180,600) 126px ·
-//   Table 1 (300,280) 360px · Table 2 (1180,300) 943px ·
-//   Table 3 (1260,640) 960px · SW plant (130,690) 177px ·
-//   puzzle table (800,410) 550px · tree 2 spot (190,470) 202px ·
-//   cat sunbeam (~1117,583) 819px.
+//   hat spot (990,380) 527px · lights box (1010,610) 511px ·
+//   tree box (720,610) 223px · lights SW hang spot (460,620) 60px ·
+//   Table 1 (480,345) 231px · Table 2 (850,345) 419px ·
+//   Table 3 (850,580) 350px · SW plant (300,500) 214px ·
+//   puzzle table (650,389) 239px · tree 2 spot (980,580) 480px ·
+//   cat sunbeam (~848,506) 355px.
 // The player stands within the 140px search range by walking up
 // to the table — the same reach the puzzle's under-table pieces
 // (Tables 1-3) already rely on, so the spot is reachable on foot.
@@ -69,16 +69,17 @@ export const PRESENT_TIMEZONE = 'America/Chicago';
 // ItemsSystem.js documents that one click on the trash can counts
 // toward BOTH a hidden item and a puzzle piece): the note
 // ('note-table4', ItemsSystem) hides at this exact spot too — it
-// resolves to zoneCenter(Table 4), which is (300,640), with a
+// resolves to zoneCenter(Table 4), which is (500,575), with a
 // 60px hit circle, while the present's hide radius is 50px. So a
 // player who has not found the note yet finds BOTH the note and
 // the present with the same 3 clicks under Table 4. The note is
 // one-time per profile, so after it is found the zone feeds the
 // present alone (one find per Chicago day, as before).
-export const PRESENT_HIDE_SPOT = { x: 300, y: 640 };
-// Agora bounds (1600x900, RoomLayout.js roomBoundary): the spot
-// must sit inside them, and the search range must be reachable.
-export const PRESENT_ROOM_BOUNDS = { xMin: 0, yMin: 0, xMax: 1600, yMax: 900 };
+export const PRESENT_HIDE_SPOT = { x: 500, y: 575 };
+// Agora bounds (1200x700, RoomLayout.js roomBoundary — Agora
+// Shrink + Walls v1, `sq-agora-shrink-walls-v1`): the spot must
+// sit inside them, and the search range must be reachable.
+export const PRESENT_ROOM_BOUNDS = { xMin: 0, yMin: 0, xMax: 1200, yMax: 700 };
 
 /** Chicago wall-clock date for a Date, 'YYYY-MM-DD' via Intl —
 //  the same pattern as catHunger.js chicagoDateParts. Falls back

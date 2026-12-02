@@ -528,7 +528,11 @@ export class PuzzleQuest {
     let bounds = null;
     try { bounds = layout?.getBoundaryBounds?.(); } catch {}
     if (!bounds || !Number.isFinite(bounds.w) || bounds.w <= 100) {
-      bounds = { x: 200, y: 200, w: 1200, h: 500 };
+      // Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): the
+      // fallback is the shrunk ground-floor boundary (200,200)-
+      // (1100,650), so the table still lands at the room centre
+      // (650,389) even if the layout never reports its bounds.
+      bounds = { x: 200, y: 200, w: 900, h: 450 };
     }
     const candidates = [
       { x: bounds.x + bounds.w * 0.5, y: bounds.y + bounds.h * 0.42 },
@@ -640,7 +644,10 @@ export class PuzzleQuest {
     let bounds = null;
     try { bounds = layout?.getBoundaryBounds?.(); } catch {}
     if (!bounds || !Number.isFinite(bounds.w) || bounds.w <= 100) {
-      bounds = { x: 200, y: 200, w: 1200, h: 500 };
+      // Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): the
+      // fallback is the shrunk ground-floor boundary (200,200)-
+      // (1100,650).
+      bounds = { x: 200, y: 200, w: 900, h: 450 };
     }
     const frac = (fx, fy) => ({ x: bounds.x + bounds.w * fx, y: bounds.y + bounds.h * fy });
     // All floor zones, not just interact ones: couches and plants

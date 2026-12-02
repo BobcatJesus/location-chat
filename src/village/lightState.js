@@ -70,22 +70,26 @@ export function lightsStage(counted) {
 }
 
 // Bulb slots on the walls: absolute room coordinates (the room is
-// 1600x900, boundary 80..1520 x 80..820). 25 slots, one per counted
-// string, spread along the north wall (above the coffee bar), then
-// the east wall, then the west wall, so the room lights up evenly
-// as the count grows. Deterministic — every client renders the
-// same slots.
+// 1200x700, boundary 200..1100 x 200..650 — Agora Shrink + Walls v1,
+// `sq-agora-shrink-walls-v1`). 25 slots, one per counted string,
+// spread along the north wall (above the coffee bar, two strands),
+// then the west wall, so the room lights up evenly as the count
+// grows. The room has no east wall (south and east stay open,
+// dollhouse view), so the old east-wall strand moved to a second
+// north-wall strand above the bar. Deterministic — every client
+// renders the same slots.
 export const LIGHTS_BULB_SLOTS = [
   // North wall (above the coffee bar), 10 bulbs, slight sag.
-  { x: 200, y: 100 }, { x: 333, y: 112 }, { x: 466, y: 100 }, { x: 600, y: 112 },
-  { x: 733, y: 100 }, { x: 866, y: 112 }, { x: 1000, y: 100 }, { x: 1133, y: 112 },
-  { x: 1266, y: 100 }, { x: 1400, y: 112 },
-  // East wall, 7 bulbs.
-  { x: 1500, y: 180 }, { x: 1490, y: 267 }, { x: 1500, y: 353 }, { x: 1490, y: 440 },
-  { x: 1500, y: 527 }, { x: 1490, y: 613 }, { x: 1500, y: 700 },
-  // West wall, 8 bulbs.
-  { x: 100, y: 180 }, { x: 110, y: 255 }, { x: 100, y: 330 }, { x: 110, y: 405 },
-  { x: 100, y: 480 }, { x: 110, y: 555 }, { x: 100, y: 630 }, { x: 110, y: 705 },
+  { x: 280, y: 120 }, { x: 360, y: 132 }, { x: 440, y: 120 }, { x: 520, y: 132 },
+  { x: 600, y: 120 }, { x: 680, y: 132 }, { x: 760, y: 120 }, { x: 840, y: 132 },
+  { x: 920, y: 120 }, { x: 1000, y: 132 },
+  // North wall, second strand just above the bar, 7 bulbs.
+  { x: 320, y: 185 }, { x: 420, y: 185 }, { x: 520, y: 185 }, { x: 620, y: 185 },
+  { x: 720, y: 185 }, { x: 820, y: 185 }, { x: 920, y: 185 },
+  // West wall, 8 bulbs (x 170 — east of the door and window, which
+  // hang on the same wall).
+  { x: 170, y: 250 }, { x: 170, y: 300 }, { x: 170, y: 350 }, { x: 170, y: 400 },
+  { x: 170, y: 450 }, { x: 170, y: 500 }, { x: 170, y: 550 }, { x: 170, y: 600 },
 ];
 
 // Bulb colours cycle so the strands are not 25 identical dots.

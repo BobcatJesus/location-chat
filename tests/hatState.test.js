@@ -46,15 +46,17 @@ describe('hat constants', () => {
     expect(HAT_SEARCH_RANGE).toBe(140);
   });
 
-  it('hides at the foot of tree 1 (east side), behind the trunk', () => {
-    // v1.1: trunk spans y 446–484 (fillRect(-14,-34,28,38) at spot
-    // 1400,480); the spot sits 16px north of its top edge, centred
+  it('hides at the foot of tree 1 (north-east corner), behind the trunk', () => {
+    // v1.1: trunk spans y 396–434 (fillRect(-14,-34,28,38) at spot
+    // 990,430); the spot sits 16px north of its top edge, centred
     // on the trunk's x — and inside the tree's own click zone
-    // (x 1285–1515, y 195–510), so clicks count for both.
-    expect(HAT_HIDE_SPOT.x).toBe(1400);
-    expect(HAT_HIDE_SPOT.y).toBe(430);
-    expect(HAT_HIDE_SPOT.y).toBeLessThan(446);
-    expect(HAT_HIDE_SPOT.y).toBeGreaterThan(195);
+    // (x 875–1105, y 145–460), so clicks count for both.
+    // Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): tree 1
+    // moved to the north-east corner (990,430).
+    expect(HAT_HIDE_SPOT.x).toBe(990);
+    expect(HAT_HIDE_SPOT.y).toBe(380);
+    expect(HAT_HIDE_SPOT.y).toBeLessThan(396);
+    expect(HAT_HIDE_SPOT.y).toBeGreaterThan(145);
   });
 });
 

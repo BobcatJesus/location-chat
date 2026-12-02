@@ -2,6 +2,9 @@
 // (`sq-santas-lost-present-v1.1`). Pure logic only: the Chicago
 // date, the one-find-per-day rule, serialize/parse, and the
 // date-keyed coin guard.
+// Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): the ground
+// floor shrank to 1200x700 — the present hides under Table 4 at its
+// new spot.
 
 import { describe, it, expect } from 'vitest';
 import {
@@ -152,7 +155,7 @@ describe('hiding spot — inside the Agora and clear of the room', () => {
   // (not hardcoded guesses): the hat spot, both ornament boxes,
   // the lights box + hang spots, the puzzle table, and — for the
   // present itself — Table 4, straight out of the Agora layout.
-  it('sits inside the 1600x900 Agora bounds with room to stand', () => {
+  it('sits inside the 1200x700 Agora bounds with room to stand', () => {
     expect(PRESENT_HIDE_SPOT.x).toBeGreaterThanOrEqual(PRESENT_ROOM_BOUNDS.xMin + 40);
     expect(PRESENT_HIDE_SPOT.x).toBeLessThanOrEqual(PRESENT_ROOM_BOUNDS.xMax - 40);
     expect(PRESENT_HIDE_SPOT.y).toBeGreaterThanOrEqual(PRESENT_ROOM_BOUNDS.yMin + 40);
@@ -202,15 +205,22 @@ describe('hiding spot — inside the Agora and clear of the room', () => {
     near(TREE_BOX_POS, 150); // the ornament box
     near(LIGHTS_BOX_POS, 500); // the lights box
     for (const spot of LIGHTS_HANG_SPOTS) near(spot, 100); // every hang spot
-    // The other cafe tables (Table 1 (300,280), Table 2
-    // (1180,300), Table 3 (1260,640)) — Table 4 IS the spot now.
-    for (const table of [{ x: 300, y: 280 }, { x: 1180, y: 300 }, { x: 1260, y: 640 }]) {
+    // The other cafe tables (Table 1 (480,345), Table 2
+    // (850,345), Table 3 (850,580)) — Table 4 IS the spot now.
+    for (const table of [{ x: 480, y: 345 }, { x: 850, y: 345 }, { x: 850, y: 580 }]) {
       near(table, 150);
     }
-    // The SW plant (130,690 — puzzle piece 6) and the puzzle table (800,410).
-    near({ x: 130, y: 690 }, 150);
-    near({ x: 800, y: 410 }, 300);
-    // And the old v1 spot — the foot of tree 2 (190,470) — the
+    // The SW plant (300,500 — puzzle piece 6) and the puzzle table.
+    // The puzzle table is NOT a layout zone: PuzzleQuest._findTableSpot
+    // puts it at the room centre (x = 200 + 900*0.5, y = 200 + 450*0.42)
+    // = (650,389), 239px from the present. The 200px minimum is the
+    // honest bound — the table's E-key range (TABLE_RANGE 130) plus
+    // the present's 50px search is 180px, so 239px keeps the two
+    // interactions well apart (the old 300px bound was set when the
+    // separation was 583px).
+    near({ x: 300, y: 500 }, 150);
+    near({ x: 650, y: 389 }, 200);
+    // And the old v1 spot — the foot of tree 2 (980,580) — the
     // present no longer hides there (tree 2 may not exist yet).
     near(TREE_SPOTS[1], 150);
   });

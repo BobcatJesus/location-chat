@@ -64,22 +64,24 @@ const RESPAWN_CHECK_MS = 1000; // how often update() re-checks the tree/box
 
 // BUILDER DECISION — tree + box placement in Agora (free spots that
 // do not collide with the coffee bar (north wall), entrance (bottom
-// centre), couches, tables, plants, trash can, or portrait):
-//   tree 1 — east side, (1400, 480): clear of Table 3 (1260,640),
-//     the east plants (1470,260) / (1470,690), and the cat's sunbeam
-//     (~1117,583). Base at y=480, ~280 tall, ~210 wide at the base.
-//   tree 2 — west side, (190, 470): clear of Table 1 (300,280),
-//     Table 4 (300,640), and the west plants. Same size as tree 1.
-//   box — south-west corner, (170, 760): clear of the SW plant
-//     (130,690) and Table 4, inside the boundary (y max 820).
+// centre), couches, tables, plants, trash can, or portrait).
+// Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): the ground
+// floor shrank to 1200x700, so the trees and the box moved:
+//   tree 1 — north-east corner, (990, 430): clear of Table 3
+//     (850,580), the NE plant (940,215), and the cat's sunbeam
+//     (~848,506). Base at y=430, ~280 tall, ~210 wide at the base.
+//   tree 2 — south-east corner, (980, 580): clear of Table 3
+//     (850,580) and the lights box (1010,610). Same size as tree 1.
+//   box — south side, (720, 610): clear of the south plant
+//     (730,595) and Table 4 (500,575), inside the boundary (y max 650).
 // The trees and the box are NOT solid (same as the puzzle table):
 // players can walk through the tree's lower branches. A future pass
 // can register dynamic solids for them.
 export const TREE_SPOTS = [
-  { x: 1400, y: 480 }, // tree 1
-  { x: 190, y: 470 }, // tree 2
+  { x: 990, y: 430 }, // tree 1 — north-east corner, by the cat's sunbeam
+  { x: 980, y: 580 }, // tree 2 — south-east corner
 ];
-export const TREE_BOX_POS = { x: 170, y: 760 };
+export const TREE_BOX_POS = { x: 720, y: 610 };
 
 // Light positions on the tree (deterministic — every client renders
 // the same lights). Stage 3 lights the first 12, stage 4 all 20.

@@ -235,7 +235,10 @@ export class CafeCat {
       const b = this.scene?.roomLayout?.getBoundaryBounds?.();
       if (b && Number.isFinite(b.w) && b.w > 100) return b;
     } catch {}
-    return { x: 200, y: 200, w: 1200, h: 500 };
+    // Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): the
+    // fallback is the shrunk ground-floor boundary (200,200)-
+    // (1100,650), so the cat never wanders outside the room.
+    return { x: 200, y: 200, w: 900, h: 450 };
   }
 
   _randomWanderPoint() {

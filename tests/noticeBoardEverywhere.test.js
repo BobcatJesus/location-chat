@@ -82,10 +82,13 @@ describe('notice board everywhere', () => {
     expect(spot.y + spot.h).toBeLessThanOrEqual(880);
   });
 
-  it("Lola's board is on the south wall, west of the entrance (Agora's spot unchanged)", () => {
+  it("Lola's board is on the south wall, west of the entrance (Agora's spot moved by the shrink)", () => {
     const lolas = boardZone(bar);
     expect(lolas).toMatchObject({ x: 480, y: 775, w: 180, h: 60, interact: true, solid: false });
-    expect(boardZone(agora)).toMatchObject({ x: 480, y: 745, w: 180, h: 60 });
+    // Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): the
+    // Agora board moved to the south-west of the shrunk ground
+    // floor, west of the entrance.
+    expect(boardZone(agora)).toMatchObject({ x: 250, y: 610, w: 150, h: 35 });
   });
 
   it('the Library board is on the ground floor, east of the Main Entrance', () => {

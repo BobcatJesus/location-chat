@@ -115,10 +115,15 @@ const RESPAWN_CHECK_MS = 1000; // how often update() re-checks the strands/box
 //     corner spots would hang ornaments instead of lights.
 // The box and the strands are NOT solid (same as the puzzle table):
 // players walk under the wall strands freely.
-export const LIGHTS_BOX_POS = { x: 1430, y: 770 };
-export const LIGHTS_HANG_SPOT = { x: 800, y: 190 };
+// Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): the room
+// is 1200x700 now (boundary 200..1100 x 200..650), so the box and
+// the hang spots moved with it — the box to the south wall under
+// tree 2, the main hang spot just south of the coffee bar, the
+// other four at the room's corners.
+export const LIGHTS_BOX_POS = { x: 1010, y: 610 };
+export const LIGHTS_HANG_SPOT = { x: 600, y: 290 };
 // The hang tap zone is the bar's span on the north wall.
-export const LIGHTS_HANG_TAP = { xMin: 420, xMax: 1180, yMin: 130, yMax: 240 };
+export const LIGHTS_HANG_TAP = { xMin: 320, xMax: 880, yMin: 205, yMax: 300 };
 // v1.3 (`sq-christmas-lights-v1.3`): every spot a string can be hung
 // from — the bar wall first, then the four corners, in the order
 // above. nearestHangSpot returns the NEAREST in-range spot, so the
@@ -127,10 +132,10 @@ export const LIGHTS_HANG_TAP = { xMin: 420, xMax: 1180, yMin: 130, yMax: 240 };
 // LIGHTS_HANG_RANGE) is unchanged and applies per spot.
 export const LIGHTS_HANG_SPOTS = [
   LIGHTS_HANG_SPOT,
-  { x: 220, y: 170 }, // north-west corner
-  { x: 1380, y: 170 }, // north-east corner
-  { x: 1420, y: 620 }, // south-east, lower east strand
-  { x: 180, y: 600 }, // south-west, lower west strand
+  { x: 250, y: 230 }, // north-west corner
+  { x: 1070, y: 280 }, // north-east corner
+  { x: 1060, y: 480 }, // south-east, lower east strand
+  { x: 240, y: 625 }, // south-west, lower west strand
 ];
 // Click half-extents for a corner spot's tap zone — the same 48x40
 // box the lights box itself uses (see boxTapAt), so a click on the
@@ -588,15 +593,17 @@ export class ChristmasLightsQuest {
       if (slot) this._drawBulb(g, slot.x, slot.y, bulbColor(idx), state.completed);
     }
     // Counter-front strand — stage 4+ (19+ counted): a warm line
-    // of bulbs along the front of the coffee bar (y 178, x 440-1160).
+    // of bulbs along the front of the coffee bar. Agora Shrink +
+    // Walls v1 (`sq-agora-shrink-walls-v1`): the bar is (280,210,
+    // 600x64) now, so the strand runs y 282, x 320..860.
     if (stage >= 4) {
       const front = [];
-      for (let x = 460; x <= 1140; x += 85) front.push({ x, y: 178 });
+      for (let x = 320; x <= 860; x += 68) front.push({ x, y: 282 });
       this._drawWire(g, front);
       front.forEach((p, i) => this._drawBulb(g, p.x, p.y, bulbColor(i), state.completed));
     }
     const label = scene.add.text(
-      800, 72,
+      500, 165,
       state.completed
         ? '💡 Agora is fully lit! 🎉'
         : `💡 Christmas Lights — ${state.counted}/${LIGHTS_TOTAL}`,

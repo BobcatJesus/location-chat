@@ -82,6 +82,16 @@ export const AGORA_WALL_WAINSCOT = 0x9c6b30; // warm medium wood panelling
 export const AGORA_WALL_WAINSCOT_RAIL = 0x6b4423; // dark wood rail above the wainscot
 const AGORA_WALL_BAND = 22; // wainscot height/depth in px along the wall's base edge
 
+// Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): the ground
+// floor shrank to 1200x700, so the north and west walls are 200px
+// tall/wide now, and the picture's wall content hangs on them —
+// the door with its wreath and the window on the west wall, the
+// hanging plant on the north wall. Also: the floor is smaller than
+// the camera minimum (1600x900), so the void around the room gets
+// a dark warm "table" color instead of the bare canvas background.
+export const AGORA_SHRINK_WALLS_MARKER = 'sq-agora-shrink-walls-v1';
+export const ROOM_VOID_COLOR = 0x241a12; // dark warm brown "table" under a small room
+
 function isAgoraLayout(layout = {}) {
   const id = String(layout?.id || '').toLowerCase();
   const name = String(layout?.name || '').toLowerCase();
@@ -270,6 +280,17 @@ export class RoomLayout {
         carpetColor,
         roomBoundaryType: this.roomBoundary?.type || null,
       };
+    }
+    // Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): the
+    // ground floor is 1200x700, smaller than the camera minimum
+    // (1600x900) — fill the surrounding void with a dark warm
+    // "table" color first, so the dollhouse sits on something
+    // instead of the bare canvas background. For full-size floors
+    // this rect is exactly the carpet rect and is immediately
+    // overpainted by the carpet fill, so nothing changes for them.
+    if (W < 1600 || H < 900) {
+      this.gfx.fillStyle(ROOM_VOID_COLOR, 1);
+      this.gfx.fillRect(0, 0, Math.max(W, 1600), Math.max(H, 900));
     }
     this.gfx.fillStyle(carpetColor, 1);
     this.gfx.fillRect(0, 0, W, H);
@@ -540,6 +561,84 @@ export class RoomLayout {
       g.lineStyle(2, AGORA_INK, 1);
       g.lineBetween(0, 0, 0, maxY);
     }
+
+    // Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): the
+    // picture's wall content, painted ON the walls — the door with
+    // its Christmas wreath and the window with plants on the sill
+    // on the west wall, the hanging plant on the north wall. Drawn
+    // last so they sit on top of the wall fill, dots and wainscot.
+    // Visual only: no zone, no solid, no interact.
+    this._drawAgoraWallItems(g);
+  }
+
+  // Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): the
+  // wall content from the reference image. Positions are absolute
+  // room coordinates for the 1200x700 ground floor (north wall
+  // y 0..200, west wall x 0..200) — the door and window sit on the
+  // west wall clear of the wainscot (x 178..200), the hanging
+  // plant on the north wall clear of the posters. All inside their
+  // wall band, so they never touch the floor or any furniture.
+  _drawAgoraWallItems(g) {
+    // Door with Christmas wreath, west wall (x 55..145, y 250..400).
+    g.fillStyle(0x7a4a28, 1);
+    g.fillRect(55, 250, 90, 150);
+    g.lineStyle(3, AGORA_INK, 1);
+    g.strokeRect(55, 250, 90, 150);
+    g.fillStyle(0x8b5a2b, 1);
+    g.fillRect(63, 258, 74, 134);
+    g.lineStyle(1.5, AGORA_INK, 0.7);
+    g.strokeRect(70, 266, 60, 52);
+    g.strokeRect(70, 330, 60, 52);
+    // Wreath: green ring with red berries + bow, on the door.
+    g.fillStyle(0x166534, 1);
+    g.fillCircle(100, 292, 22);
+    g.fillStyle(0xfcc960, 1);
+    g.fillCircle(100, 292, 12);
+    g.fillStyle(0xdc2626, 1);
+    g.fillCircle(88, 280, 3);
+    g.fillCircle(112, 280, 3);
+    g.fillCircle(100, 306, 3);
+    g.fillCircle(100, 314, 4);
+    // Brass knob.
+    g.fillStyle(0xfbbf24, 1);
+    g.fillCircle(130, 330, 4);
+
+    // Window with plants on the sill, west wall (x 45..165, y 70..170).
+    g.fillStyle(0xfdf3d8, 1);
+    g.fillRect(45, 70, 120, 100);
+    g.lineStyle(3, AGORA_INK, 1);
+    g.strokeRect(45, 70, 120, 100);
+    g.fillStyle(0xbae6fd, 1);
+    g.fillRect(52, 77, 106, 86);
+    g.lineStyle(2, AGORA_INK, 0.9);
+    g.lineBetween(105, 77, 105, 163);
+    g.lineBetween(52, 120, 158, 120);
+    // Sill + two little potted plants on it.
+    g.fillStyle(0x7a4a28, 1);
+    g.fillRect(40, 170, 130, 10);
+    g.fillStyle(0x15803d, 1);
+    g.fillCircle(70, 162, 9);
+    g.fillCircle(140, 162, 9);
+    g.fillStyle(0xd96c3f, 1);
+    g.fillRect(64, 166, 12, 8);
+    g.fillRect(134, 166, 12, 8);
+
+    // Hanging plant, north wall (pot x 905..955, y 12..34, vines to y 80).
+    g.fillStyle(0xd96c3f, 1);
+    g.fillRect(905, 12, 50, 22);
+    g.lineStyle(2, AGORA_INK, 1);
+    g.strokeRect(905, 12, 50, 22);
+    g.fillStyle(0x15803d, 1);
+    g.fillCircle(915, 40, 7);
+    g.fillCircle(930, 52, 8);
+    g.fillCircle(945, 44, 7);
+    g.fillCircle(922, 64, 7);
+    g.fillCircle(940, 70, 8);
+    g.fillCircle(952, 58, 6);
+    g.lineStyle(1.5, 0x15803d, 1);
+    g.lineBetween(915, 34, 915, 40);
+    g.lineBetween(930, 34, 930, 52);
+    g.lineBetween(945, 34, 945, 44);
   }
 
   // Horizontal scanline of y across a polygon → [[x1, x2], ...] segments.

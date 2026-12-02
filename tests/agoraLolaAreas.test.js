@@ -178,11 +178,15 @@ describe('layout structure', () => {
   });
 
   it('each new floor has its own spawn, near its return transition', () => {
-    expect(agora.floors[AGORA_FLOOR.UPSTAIRS].spawn).toEqual({ x: 300, y: 400 });
-    expect(agora.floors[AGORA_FLOOR.PATIO].spawn).toEqual({ x: 1100, y: 700 });
+    // Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): the
+    // Agora ground floor shrank to 1200x700, so its spawns moved —
+    // upstairs (350,555), patio (845,570), ground (600,560).
+    // Lola's is unchanged.
+    expect(agora.floors[AGORA_FLOOR.UPSTAIRS].spawn).toEqual({ x: 350, y: 555 });
+    expect(agora.floors[AGORA_FLOOR.PATIO].spawn).toEqual({ x: 845, y: 570 });
     expect(bar.floors[LOLAS_FLOOR.BEER_GARDEN].spawn).toEqual({ x: 1100, y: 700 });
-    // The ground-floor spawn (the entrance) is untouched.
-    expect(agora.spawnF1).toEqual({ x: 800, y: 720 });
+    // The ground-floor spawn (the entrance) moved with the shrink.
+    expect(agora.spawnF1).toEqual({ x: 600, y: 560 });
     expect(bar.spawnF1).toEqual({ x: 800, y: 720 });
   });
 
@@ -195,18 +199,22 @@ describe('layout structure', () => {
 
 describe('existing ground-floor content is unchanged', () => {
   it('Agora ground floor keeps the coffee bar, board, tables, entrance and barista', () => {
+    // Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): the
+    // ground floor shrank to 1200x700 and everything moved to fit
+    // it — the content is all still there, at the new positions.
+    // (Lola's ground floor, below, is untouched.)
     const f0 = agora.floors[AGORA_FLOOR.GROUND].zones;
     const byType = (type) => f0.filter((z) => z.type === type);
-    expect(zoneIn(agora, 0, 'counter', '☕ Coffee Bar')).toMatchObject({ x: 420, y: 110, w: 760, h: 64 });
-    expect(zoneIn(agora, 0, 'notice_board', 'Notice Board')).toMatchObject({ x: 480, y: 745, w: 180, h: 60 });
-    expect(zoneIn(agora, 0, 'entry', 'Entrance')).toMatchObject({ x: 700, y: 780, w: 200, h: 40 });
+    expect(zoneIn(agora, 0, 'counter', '☕ Coffee Bar')).toMatchObject({ x: 280, y: 210, w: 600, h: 64 });
+    expect(zoneIn(agora, 0, 'notice_board', 'Notice Board')).toMatchObject({ x: 250, y: 610, w: 150, h: 35 });
+    expect(zoneIn(agora, 0, 'entry', 'Entrance')).toMatchObject({ x: 520, y: 615, w: 160, h: 30 });
     expect(zoneIn(agora, 0, 'employee', 'Barista')).toBeDefined();
     expect(byType('cafe_table').map((z) => [z.x, z.y])).toEqual([
-      [300, 280], [1180, 300], [1260, 640], [300, 640],
+      [480, 345], [850, 345], [850, 580], [500, 575],
     ]);
     expect(byType('couch')).toHaveLength(2);
     expect(byType('rug')).toHaveLength(1);
-    expect(byType('plant')).toHaveLength(4);
+    expect(byType('plant')).toHaveLength(3);
     expect(byType('portrait')).toHaveLength(1);
     expect(byType('trash_can')).toHaveLength(1);
   });
@@ -253,28 +261,28 @@ describe('transitions', () => {
     const drawn = drawLayout('agora-houston', 'Agora', agora, AGORA_FLOOR.GROUND);
     const stairs = drawn.escalatorZones.find((z) => z.type === 'stairs');
     const door = drawn.escalatorZones.find((z) => z.type === 'door');
-    expect(stairs).toMatchObject({ x: 130, y: 300, w: 100, h: 200, toFloor: AGORA_FLOOR.UPSTAIRS });
-    expect(door).toMatchObject({ x: 1050, y: 770, w: 100, h: 50, toFloor: AGORA_FLOOR.PATIO });
-    expect(drawn.checkEscalator(180, 400)).toMatchObject({ toFloor: AGORA_FLOOR.UPSTAIRS });
-    expect(drawn.checkEscalator(1100, 795)).toMatchObject({ toFloor: AGORA_FLOOR.PATIO });
+    expect(stairs).toMatchObject({ x: 215, y: 500, w: 70, h: 110, toFloor: AGORA_FLOOR.UPSTAIRS });
+    expect(door).toMatchObject({ x: 800, y: 615, w: 90, h: 35, toFloor: AGORA_FLOOR.PATIO });
+    expect(drawn.checkEscalator(250, 555)).toMatchObject({ toFloor: AGORA_FLOOR.UPSTAIRS });
+    expect(drawn.checkEscalator(845, 632)).toMatchObject({ toFloor: AGORA_FLOOR.PATIO });
     // The spawn and the coffee bar are not transitions.
-    expect(drawn.checkEscalator(800, 720)).toBeNull();
-    expect(drawn.checkEscalator(800, 140)).toBeNull();
+    expect(drawn.checkEscalator(600, 560)).toBeNull();
+    expect(drawn.checkEscalator(600, 242)).toBeNull();
   });
 
   it('Agora upstairs registers only the stairs down, at the same spot', () => {
     const drawn = drawLayout('agora-houston', 'Agora', agora, AGORA_FLOOR.UPSTAIRS);
     expect(drawn.escalatorZones).toHaveLength(1);
-    expect(drawn.escalatorZones[0]).toMatchObject({ x: 130, y: 300, w: 100, h: 200, toFloor: AGORA_FLOOR.GROUND });
-    expect(drawn.checkEscalator(180, 400)).toMatchObject({ toFloor: AGORA_FLOOR.GROUND });
+    expect(drawn.escalatorZones[0]).toMatchObject({ x: 215, y: 500, w: 70, h: 110, toFloor: AGORA_FLOOR.GROUND });
+    expect(drawn.checkEscalator(250, 555)).toMatchObject({ toFloor: AGORA_FLOOR.GROUND });
     expect(drawn.checkEscalator(800, 400)).toBeNull();
   });
 
   it('Agora patio registers only the door back inside, at the same spot', () => {
     const drawn = drawLayout('agora-houston', 'Agora', agora, AGORA_FLOOR.PATIO);
     expect(drawn.escalatorZones).toHaveLength(1);
-    expect(drawn.escalatorZones[0]).toMatchObject({ x: 1050, y: 770, w: 100, h: 50, toFloor: AGORA_FLOOR.GROUND });
-    expect(drawn.checkEscalator(1100, 795)).toMatchObject({ toFloor: AGORA_FLOOR.GROUND });
+    expect(drawn.escalatorZones[0]).toMatchObject({ x: 800, y: 615, w: 90, h: 35, toFloor: AGORA_FLOOR.GROUND });
+    expect(drawn.checkEscalator(845, 632)).toMatchObject({ toFloor: AGORA_FLOOR.GROUND });
     expect(drawn.checkEscalator(800, 400)).toBeNull();
   });
 
@@ -306,12 +314,12 @@ describe('transitions', () => {
 describe('placement: every new zone is inside the boundary and reachable', () => {
   it('the Agora transition centres are walkable on both sides', () => {
     const ground = drawLayout('agora-houston', 'Agora', agora, AGORA_FLOOR.GROUND);
-    expect(isWalkable(ground, 180, 400)).toBe(true); // stairs centre
-    expect(isWalkable(ground, 1100, 795)).toBe(true); // patio door centre
+    expect(isWalkable(ground, 250, 555)).toBe(true); // stairs centre
+    expect(isWalkable(ground, 845, 632)).toBe(true); // patio door centre
     const upstairs = drawLayout('agora-houston', 'Agora', agora, AGORA_FLOOR.UPSTAIRS);
-    expect(isWalkable(upstairs, 180, 400)).toBe(true); // stairs back down
+    expect(isWalkable(upstairs, 250, 555)).toBe(true); // stairs back down
     const patio = drawLayout('agora-houston', 'Agora', agora, AGORA_FLOOR.PATIO);
-    expect(isWalkable(patio, 1100, 795)).toBe(true); // door back inside
+    expect(isWalkable(patio, 845, 632)).toBe(true); // door back inside
   });
 
   it("the Lola's door centre is walkable on both sides", () => {
@@ -323,8 +331,8 @@ describe('placement: every new zone is inside the boundary and reachable', () =>
 
   it("each new floor's spawn is walkable and outside its return transition zone", () => {
     const cases = [
-      ['agora-houston', 'Agora', agora, AGORA_FLOOR.UPSTAIRS, { x: 130, y: 300, w: 100, h: 200 }],
-      ['agora-houston', 'Agora', agora, AGORA_FLOOR.PATIO, { x: 1050, y: 770, w: 100, h: 50 }],
+      ['agora-houston', 'Agora', agora, AGORA_FLOOR.UPSTAIRS, { x: 215, y: 500, w: 70, h: 110 }],
+      ['agora-houston', 'Agora', agora, AGORA_FLOOR.PATIO, { x: 800, y: 615, w: 90, h: 35 }],
       ['lolas-depot', "Lola's Depot", bar, LOLAS_FLOOR.BEER_GARDEN, { x: 1050, y: 770, w: 100, h: 50 }],
     ];
     for (const [roomId, roomName, layoutObj, fi, ret] of cases) {
@@ -368,9 +376,9 @@ describe('placement: every new zone is inside the boundary and reachable', () =>
       return false;
     };
     const up = drawLayout('agora-houston', 'Agora', agora, AGORA_FLOOR.UPSTAIRS);
-    expect(approachable(up, 180, 400)).toBe(true);
+    expect(approachable(up, 250, 555)).toBe(true);
     const patio = drawLayout('agora-houston', 'Agora', agora, AGORA_FLOOR.PATIO);
-    expect(approachable(patio, 1100, 795)).toBe(true);
+    expect(approachable(patio, 845, 632)).toBe(true);
     const garden = drawLayout('lolas-depot', "Lola's Depot", bar, LOLAS_FLOOR.BEER_GARDEN);
     expect(approachable(garden, 1100, 795)).toBe(true);
   });

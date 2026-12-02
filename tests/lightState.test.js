@@ -3,6 +3,9 @@
 // v1.2 (`sq-christmas-multi-v1.2` — every hang counts).
 // v1.4 (`sq-christmas-lights-v1.4` — the bulb lights nearest to
 // where the player hung it: `lit` lists the lit slots in hang order).
+// Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): the ground
+// floor shrank to 1200x700 — the bulb slots moved onto the tall
+// north + west walls.
 // Pure logic only: multi-hang counting, 25 to light the room,
 // one round per venue, fill stages, bulb slots, serialize / parse.
 
@@ -45,13 +48,15 @@ describe('lights constants', () => {
     expect(LIGHTS_HANG_RANGE).toBe(100);
   });
 
-  it('has 25 bulb slots, all inside the room', () => {
+  it('has 25 bulb slots, all inside the room, on a wall', () => {
     expect(LIGHTS_BULB_SLOTS).toHaveLength(25);
     for (const s of LIGHTS_BULB_SLOTS) {
-      expect(s.x).toBeGreaterThanOrEqual(80);
-      expect(s.x).toBeLessThanOrEqual(1520);
-      expect(s.y).toBeGreaterThanOrEqual(80);
-      expect(s.y).toBeLessThanOrEqual(820);
+      expect(s.x).toBeGreaterThanOrEqual(0);
+      expect(s.x).toBeLessThanOrEqual(1200);
+      expect(s.y).toBeGreaterThanOrEqual(0);
+      expect(s.y).toBeLessThanOrEqual(700);
+      // On a wall band: north (y < 200) or west (x < 200).
+      expect(s.y < 200 || s.x < 200).toBe(true);
     }
   });
 
@@ -176,39 +181,42 @@ describe('serialize / parse', () => {
 });
 
 describe('nearest-slot lighting — the bulb lights where the player hung it (v1.4)', () => {
-  // Slot layout: north wall 0-9, east wall 10-16, west wall 17-24.
-  it('a hang at the SE corner lights an east-wall slot, not slot 0', () => {
+  // Slot layout: north wall upper strand 0-9, north wall lower
+  // strand 10-16, west wall 17-24. (The room has no east wall —
+  // south and east stay open, dollhouse view — so the old east
+  // strand moved to a second north strand above the bar.)
+  it('a hang at the SE corner lights the eastmost north-wall slot, not slot 0', () => {
     const s = createLightState();
-    // SE corner spot (1420, 620): nearest slot is (1490, 613), index 15.
-    const r = hangLight(s, 'alice', { x: 1420, y: 620 });
-    expect(r).toMatchObject({ ok: true, litSlot: 15 });
-    expect(s.lit).toEqual([15]);
+    // SE corner spot (1060, 480): nearest slot is (920, 185), index 16.
+    const r = hangLight(s, 'alice', { x: 1060, y: 480 });
+    expect(r).toMatchObject({ ok: true, litSlot: 16 });
+    expect(s.lit).toEqual([16]);
     expect(s.counted).toBe(1);
-    expect(LIGHTS_BULB_SLOTS[15]).toEqual({ x: 1490, y: 613 });
+    expect(LIGHTS_BULB_SLOTS[16]).toEqual({ x: 920, y: 185 });
   });
 
   it('a hang at the bar lights a north-wall slot', () => {
     const s = createLightState();
-    // Bar spot (800, 190): nearest slot is (866, 112), index 5.
-    const r = hangLight(s, 'alice', { x: 800, y: 190 });
-    expect(r).toMatchObject({ ok: true, litSlot: 5 });
-    expect(s.lit).toEqual([5]);
+    // Bar spot (600, 290): nearest slot is (620, 185), index 13.
+    const r = hangLight(s, 'alice', { x: 600, y: 290 });
+    expect(r).toMatchObject({ ok: true, litSlot: 13 });
+    expect(s.lit).toEqual([13]);
   });
 
   it('a second hang at a different corner lights a different nearby slot, never a duplicate', () => {
     const s = createLightState();
-    hangLight(s, 'alice', { x: 800, y: 190 }); // bar -> slot 5
-    const r = hangLight(s, 'alice', { x: 1420, y: 620 }); // SE corner -> slot 15
-    expect(r).toMatchObject({ ok: true, litSlot: 15 });
-    expect(s.lit).toEqual([5, 15]);
+    hangLight(s, 'alice', { x: 600, y: 290 }); // bar -> slot 13
+    const r = hangLight(s, 'alice', { x: 1060, y: 480 }); // SE corner -> slot 16
+    expect(r).toMatchObject({ ok: true, litSlot: 16 });
+    expect(s.lit).toEqual([13, 16]);
     expect(s.counted).toBe(2);
     expect(s.lit).toHaveLength(2);
-    // Hang at the SE corner again: slot 15 is taken, so the NEXT
-    // nearest east slot lights instead — still east, still not a dup.
-    const r2 = hangLight(s, 'bob', { x: 1420, y: 620 });
-    expect(r2.litSlot).not.toBe(15);
-    expect(r2.litSlot).toBeGreaterThanOrEqual(10);
-    expect(r2.litSlot).toBeLessThanOrEqual(16);
+    // Hang at the SE corner again: slot 16 is taken, so the NEXT
+    // nearest slot lights instead — the eastmost upper-north slot
+    // (index 9), still east, still not a dup.
+    const r2 = hangLight(s, 'bob', { x: 1060, y: 480 });
+    expect(r2.litSlot).not.toBe(16);
+    expect(r2.litSlot).toBe(9);
     expect(new Set(s.lit).size).toBe(s.lit.length);
   });
 
@@ -226,8 +234,8 @@ describe('nearest-slot lighting — the bulb lights where the player hung it (v1
   it('counted === lit.length after hangs, and 25 hangs light all 25 slots exactly once', () => {
     const s = createLightState();
     const spots = [
-      { x: 800, y: 190 }, { x: 1420, y: 620 }, { x: 220, y: 170 },
-      { x: 1380, y: 170 }, { x: 180, y: 600 },
+      { x: 600, y: 290 }, { x: 1060, y: 480 }, { x: 250, y: 230 },
+      { x: 1070, y: 280 }, { x: 240, y: 625 },
     ];
     for (let i = 0; i < 25; i++) hangLight(s, `user-${i % 3}`, spots[i % spots.length]);
     expect(s.counted).toBe(25);
@@ -257,10 +265,10 @@ describe('nearest-slot lighting — the bulb lights where the player hung it (v1
 
   it('serialize round-trips `lit` in hang order', () => {
     const s = createLightState();
-    hangLight(s, 'alice', { x: 1420, y: 620 }); // SE -> 15
-    hangLight(s, 'bob', { x: 800, y: 190 }); // bar -> 5
+    hangLight(s, 'alice', { x: 1060, y: 480 }); // SE -> 16
+    hangLight(s, 'bob', { x: 600, y: 290 }); // bar -> 13
     const back = parseLightState(serializeLightState(s));
-    expect(back.lit).toEqual([15, 5]);
+    expect(back.lit).toEqual([16, 13]);
     expect(back.counted).toBe(2);
   });
 });
