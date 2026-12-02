@@ -58,15 +58,47 @@ export const MILO_DISPLAY_WIDTH = Math.round(
 // PLAYER avatar uses this same sprite at this same height — the
 // yardstick is the NPC above, not the chibis: display height 120
 // in every room (MiloAvatar.js passes this as its targetHeight).
-// In the Agora Practice Room the painted Milo reads ~118px tall
-// (215px visible in the illustration × 0.55 scale), so the player
-// figure (opaque figure 751/768 of the frame → ~117px at display
-// height 120) matches her within ~1px — the same person, the
-// same height, not taller, not shorter. The NPC's own figure is
-// the same 751/768 × 120 ≈ 117px, so player and NPC figures are
-// identical heights wherever they stand.
 export const MILO_PLAYER_AVATAR_MARKER = 'sq-human-avatar-milo-v1';
 export const MILO_PLAYER_AVATAR_TARGET_HEIGHT = MILO_DISPLAY_HEIGHT;
+
+// Playable Milo in the AGORA PRACTICE ROOM
+// (`sq-human-avatar-milo-v1.1`): a SEPARATE, much bigger height —
+// 285px, not 120 — and ONLY in the practice room (ground floor).
+// The v1 claim that the player matched the painted Milo (~117px
+// vs ~118px) was WRONG, and the screenshot `image-6fbbe6c5.png`
+// proves it: the player is about half the painted Milo's size.
+// The error: v1 compared the painted Milo's VISIBLE height
+// (~215px in the illustration — beanie top ~y115 to the counter
+// top ~y330, i.e. head + shoulders only, her legs hidden behind
+// the bar) to the player's FULL body (120px, head to shoes).
+// That is a partial body against a whole body. The correct
+// yardstick is the HEAD, the part visible on both:
+//   * Painted Milo's head (beanie top to chin): ~111px tall in
+//     the illustration (grounding bbox y 155–285/1000 of 854).
+//     At the practice-room scale 0.55: ~61px in world.
+//   * Player sprite's head (beanie top y~14 to chin y~175):
+//     ~161px of the 768px sprite, i.e. 161/751 ≈ 21% of the
+//     opaque figure.
+//   * Extrapolated painted FULL figure: 111 / 0.214 ≈ 518px in
+//     the illustration, × 0.55 ≈ 285px in the practice room.
+//   * At targetHeight 285 the player's head is 161/768 × 285
+//     ≈ 60px — within ~2% of the painted head's ~61px.
+//   * At the old 120 the player's head was ~25px — 2.4× too
+//     small, which is exactly the ~half-size look in the
+//     screenshot (head ratio 61/25 ≈ 2.4; torso ratio ≈ 2.2).
+// The camera zoom does NOT explain it: at Ultra zoom the avatar
+// visual scale is 1.3 while the camera zoom is 2.85, so the
+// player is if anything flattered relative to the background —
+// the mismatch is in the world sizes, not the camera.
+// The live Agora is NOT changed: there the Milo NPC is 120px
+// and the player at 120 matches her exactly, because the live
+// room is code-drawn at game scale, not a scaled illustration.
+// Honest limit: the two drawings are not the same proportions —
+// at head-height match the player's figure is ~96px wide vs the
+// painted Milo's ~78px shoulders, so she reads a little broader
+// than the painted one. Head height is the match point.
+export const MILO_PLAYER_AVATAR_V11_MARKER = 'sq-human-avatar-milo-v1.1';
+export const PRACTICE_MILO_PLAYER_TARGET_HEIGHT = 285;
 
 // Interaction radii (px), matching the bartender's: click her within
 // MILO_CLICK_RADIUS of her centre, talk to her (E) within

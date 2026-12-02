@@ -10,12 +10,17 @@
 // picker model, at the NPC's exact display height.
 //
 // Yardstick (per the user's clarification): the player human
-// avatar matches the barista — MILO_DISPLAY_HEIGHT (120) live,
-// ~118px in the practice room at 0.55 scale. Not taller, not
-// shorter. The opaque figure fills 751/768 of the sprite frame,
-// so at display height 120 the figure is ~117px — the same as
-// the NPC's own figure, and within ~1px of the painted Milo's
-// ~118px (215px visible × 0.55) in the practice room.
+// avatar matches the barista — MILO_DISPLAY_HEIGHT (120) in
+// live rooms. In the practice room she is 285px
+// (PRACTICE_MILO_PLAYER_TARGET_HEIGHT, `sq-human-avatar-milo-v1.1`):
+// the v1 claim of ~118px there was WRONG — it compared the
+// painted Milo's VISIBLE upper body (~215px in the illustration,
+// head + shoulders only) to the player's FULL body. The real
+// yardstick is the head: painted ~111px in the illustration,
+// ~61px at the 0.55 practice scale; the sprite head is ~161px
+// of 768, so a 285px player has a ~60px head (within ~2%).
+// At 120 her head was ~25px — 2.4x too small, the half-size
+// look in screenshot `image-6fbbe6c5.png`.
 //
 // Wiring is the standard pattern (avatarModels.js header): one
 // AVATAR_MODELS entry (the picker renders the list, so Milo
@@ -50,6 +55,8 @@ import {
   MILO_DISPLAY_WIDTH,
   MILO_PLAYER_AVATAR_MARKER,
   MILO_PLAYER_AVATAR_TARGET_HEIGHT,
+  MILO_PLAYER_AVATAR_V11_MARKER,
+  PRACTICE_MILO_PLAYER_TARGET_HEIGHT,
 } from '../src/village/miloState.js';
 import {
   PRACTICE_ROOM_MARKER,
@@ -169,24 +176,42 @@ describe('human avatar marker + yardstick', () => {
     expect(MILO_DISPLAY_WIDTH).toBe(Math.round((120 * MILO_SPRITE_W) / MILO_SPRITE_H));
   });
 
-  it('matches the painted Milo in the practice room within ~1px', () => {
-    // Practice room yardsticks (agoraPractice.js header): the
-    // painted Milo's visible height is ~215px in the illustration
-    // (beanie top ~y115 to counter top ~y330) at 0.55 scale.
-    const paintedMiloHeight = 215 * PRACTICE_ROOM_SCALE;
-    expect(paintedMiloHeight).toBeCloseTo(118, 0);
-    // The player figure is the sprite's opaque figure (see the
-    // asset test below: 751 of 768 frame rows), scaled to the
-    // same 120 display height as the NPC.
+  it('matches the painted Milo in the practice room — by the HEAD, not the visible torso', () => {
+    // v1.1 (`sq-human-avatar-milo-v1.1`): the old test compared
+    // the painted Milo's VISIBLE height (~215px, head + shoulders
+    // only, legs behind the bar) to the player's FULL body and
+    // claimed a ~1px match. That was the bug. The yardstick is
+    // the head, visible on both:
+    //   painted head ~111px in the illustration × 0.55 ≈ 61px;
+    //   sprite head ~161px of the 768px frame (beanie top y~14
+    //   to chin y~175), so at 285 the player head is ~60px.
+    const paintedHeadHeight = 111 * PRACTICE_ROOM_SCALE;
+    expect(paintedHeadHeight).toBeCloseTo(61, 0);
+    const playerHeadHeight = (161 / MILO_SPRITE_H) * PRACTICE_MILO_PLAYER_TARGET_HEIGHT;
+    expect(playerHeadHeight).toBeCloseTo(60, 0);
+    expect(Math.abs(playerHeadHeight - paintedHeadHeight) / paintedHeadHeight)
+      .toBeLessThan(0.05);
+    // And the OLD height fails the same yardstick by 2.4x — the
+    // half-size look in screenshot `image-6fbbe6c5.png`.
+    const oldHeadHeight = (161 / MILO_SPRITE_H) * MILO_PLAYER_AVATAR_TARGET_HEIGHT;
+    expect(oldHeadHeight).toBeCloseTo(25, 0);
+    expect(paintedHeadHeight / oldHeadHeight).toBeGreaterThan(2.3);
+    // Full-body extrapolation agrees: painted head is 161/751
+    // ≈ 21% of a full figure, so the painted full figure is
+    // ~518px in the illustration, ~285px at 0.55.
+    const paintedFullFigure = (111 / (161 / 751)) * PRACTICE_ROOM_SCALE;
+    expect(paintedFullFigure).toBeCloseTo(285, 0);
+    expect(PRACTICE_MILO_PLAYER_TARGET_HEIGHT).toBe(285);
+    expect(MILO_PLAYER_AVATAR_V11_MARKER).toBe('sq-human-avatar-milo-v1.1');
+    // The live height is unchanged: player still matches the
+    // live NPC at 120 there (see the test above).
     const img = decodePngRgba8(readFileSync(MILO_PNG_ABS));
     const figure = opaqueBBox(img);
     expect(figure.h).toBe(751);
-    const playerFigureHeight = (figure.h / MILO_SPRITE_H) * MILO_PLAYER_AVATAR_TARGET_HEIGHT;
-    expect(playerFigureHeight).toBeCloseTo(117.3, 1);
-    // Same figure, same height — within 1px of the painted Milo.
-    expect(Math.abs(playerFigureHeight - paintedMiloHeight)).toBeLessThanOrEqual(1);
-    // And it is NOT chibi scale: the bunny is 64, the base default 52.
-    expect(playerFigureHeight).toBeGreaterThan(100);
+    const liveFigureHeight = (figure.h / MILO_SPRITE_H) * MILO_PLAYER_AVATAR_TARGET_HEIGHT;
+    expect(liveFigureHeight).toBeCloseTo(117.3, 1);
+    // And she is NOT chibi scale at either height: bunny is 64.
+    expect(liveFigureHeight).toBeGreaterThan(100);
   });
 });
 
@@ -274,7 +299,10 @@ describe('MiloAvatar class + factory wiring', () => {
     expect(src).toContain('sq-human-avatar-milo-v1');
     expect(src).toContain('extends SpriteAvatarBase');
     expect(src).toContain('frameKeys: AVATAR_FRAME_KEYS.milo');
-    expect(src).toContain('targetHeight: MILO_PLAYER_AVATAR_TARGET_HEIGHT');
+    // v1.1: the height is resolved per room, not hardcoded —
+    // 285 in the practice room, 120 in live rooms.
+    expect(src).toContain('targetHeight: resolveTargetHeight(scene, options)');
+    expect(src).toContain('PRACTICE_MILO_PLAYER_TARGET_HEIGHT');
     expect(src).toContain("from '../../village/miloState.js'");
   });
 
@@ -351,8 +379,12 @@ describe('practice room still works with a human avatar', () => {
 
   it('the human avatar fits the room: shorter than the room, taller than a chibi', () => {
     // Head at bar-counter / couch-back height, feet on the floor
-    // line — 120px in a 470px-tall room, not a speck (v1 bunny
-    // was ~52px against a 1:1 room) and not a giant.
+    // line — 285px in a 470px-tall practice room (v1.1: she is a
+    // ~285px person there, 61% of the room height, matching the
+    // painted Milo), and 120px in live rooms, not a speck (v1
+    // bunny was ~52px against a 1:1 room) and not a giant.
+    expect(PRACTICE_MILO_PLAYER_TARGET_HEIGHT).toBeLessThan(PRACTICE_ROOM_H);
+    expect(PRACTICE_MILO_PLAYER_TARGET_HEIGHT).toBeGreaterThan(64);
     expect(MILO_PLAYER_AVATAR_TARGET_HEIGHT).toBeLessThan(PRACTICE_ROOM_H / 2);
     expect(MILO_PLAYER_AVATAR_TARGET_HEIGHT).toBeGreaterThan(64);
   });

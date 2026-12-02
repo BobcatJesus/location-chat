@@ -209,8 +209,11 @@ describe('scale yardsticks: the player and the live Agora are untouched', () => 
 
   it('the live Milo is still 120px tall — the yardstick the scale was picked from', () => {
     expect(MILO_DISPLAY_HEIGHT).toBe(120);
-    // Painted Milo's visible height (~215px at 1:1) scales to
-    // ~118px at 0.55 — the same height as the live Milo.
+    // v1.1 correction (`sq-human-avatar-milo-v1.1`): the painted Milo's VISIBLE height (~215px
+    // at 1:1) is head + shoulders only, NOT her full height —
+    // it must never be compared to a player's full body. The
+    // head is the yardstick (see humanAvatarMilo.test.js): a
+    // Milo player is 285px in this room, 120px in live rooms.
     expect(Math.round(215 * PRACTICE_ROOM_SCALE)).toBe(118);
   });
 

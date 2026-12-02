@@ -24,15 +24,30 @@
 //   floor). The player, the avatar system and the live Agora
 //   are untouched — only this room's world is smaller.
 // * The scale was picked from two yardsticks that agree:
-//   - Milo: the painted Milo's visible height (beanie top ~y115
+//   - Milo: the painted Milo's VISIBLE height (beanie top ~y115
 //     to the counter top ~y330) is ~215px in the illustration;
 //     the live Milo's display height is 120px (miloState.js),
-//     so 120 / 215 ≈ 0.56.
+//     so 120 / 215 ≈ 0.56. NOTE (`sq-human-avatar-milo-v1.1`):
+//     that 215px is only her head + shoulders — her legs are
+//     hidden behind the bar — so it is NOT her full height and
+//     must never be compared to a player's full body. The head
+//     is the real yardstick: painted head ~111px in the
+//     illustration, ~61px at 0.55; a full painted figure
+//     extrapolates to ~518px in the illustration, ~285px in
+//     this room — which is why a Milo PLAYER is 285px here
+//     (PRACTICE_MILO_PLAYER_TARGET_HEIGHT, miloState.js), not
+//     120. The v1 "117 vs 118px" match claim was that exact
+//     partial-vs-whole error; see the screenshot
+//     `image-6fbbe6c5.png` where the 120px player is about
+//     half the painted Milo's size.
 //   - The rug: ~550px wide in the illustration, 320px wide in
 //     the live Agora, so 320 / 550 ≈ 0.58.
-//   Both land at ~0.55–0.58, so 0.55 it is: the painted Milo
-//   reads ~118px tall (vs live Milo's 120px) and the rug ~303px
-//   wide (vs live 320px). The room is 704x470.
+//   Both land at ~0.55–0.58, so 0.55 it is: the painted Milo's
+//   VISIBLE upper body reads ~118px tall at 0.55 — but that is
+//   head + shoulders only, NOT her full height (see the Milo
+//   note above: a full painted figure is ~285px here, which is
+//   why a Milo PLAYER is 285px). The rug is ~303px wide (vs
+//   live 320px). The room is 704x470.
 // * Every coordinate below is the v1 1:1 measurement (kept in
 //   the comments) passed through `s()` — one scale, applied
 //   everywhere, so the picture, the zones, the Milo hit areas

@@ -31,6 +31,8 @@ import {
   MILO_SPRITE_W,
   MILO_SPRITE_H,
   MILO_DISPLAY_HEIGHT,
+  MILO_PLAYER_AVATAR_TARGET_HEIGHT,
+  PRACTICE_MILO_PLAYER_TARGET_HEIGHT,
   MILO_DISPLAY_WIDTH,
   MILO_CLICK_RADIUS,
   MILO_TALK_RADIUS,
@@ -5070,5 +5072,23 @@ export class VillageScene extends Phaser.Scene {
     this.player.gx = safeSpawn.x;
     this.player.gy = safeSpawn.y;
     this.player.sync();
+    // Human Milo size fix (`sq-human-avatar-milo-v1.1`): a Milo
+    // player is 285px on the practice room's ground floor (the
+    // painted Milo there is a ~285px person) and 120px everywhere
+    // else — including the practice room's patio, which is the
+    // live Agora's patio at live scale. MiloAvatar picks the
+    // right height at spawn; floor switches need the live
+    // resize, for the local player and for any remote Milo
+    // players in the room. Other avatars have no
+    // setTargetHeight, so they are untouched.
+    if (this._isPracticeRoom?.()) {
+      const practiceHeight = floorIndex === 0
+        ? PRACTICE_MILO_PLAYER_TARGET_HEIGHT
+        : MILO_PLAYER_AVATAR_TARGET_HEIGHT;
+      this.player.avatar?.setTargetHeight?.(practiceHeight);
+      this.remotePlayers?.forEach?.((remote) => {
+        remote?.avatar?.setTargetHeight?.(practiceHeight);
+      });
+    }
   }
 }
