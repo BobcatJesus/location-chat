@@ -55,7 +55,7 @@ function recordingGraphics() {
     'fillRect', 'fillCircle', 'fillPath', 'strokePath', 'lineBetween',
     'beginPath', 'moveTo', 'lineTo', 'closePath', 'strokeRect', 'strokeCircle',
     'fillEllipse', 'strokeEllipse', 'fillRoundedRect', 'strokeRoundedRect',
-    'fillTriangle', 'strokeTriangle', 'arc', 'setDepth', 'setScrollFactor', 'setOrigin',
+    'fillTriangle', 'strokeTriangle', 'fillPoints', 'strokePoints', 'arc', 'setDepth', 'setScrollFactor', 'setOrigin',
     'setPosition', 'setAlpha', 'setSize', 'setVisible', 'setDisplaySize',
     'setScale', 'clear', 'destroy',
   ]) {

@@ -1,4 +1,5 @@
-// agoraPerspective34.test.js — Agora 3/4 Perspective v1 (`sq-agora-perspective-34-v1`).
+// agoraPerspective34.test.js — Agora 3/4 Perspective v1 (`sq-agora-perspective-34-v1`),
+// as revised by v1.1 (`sq-agora-perspective-34-v1.1`).
 //
 // The game was top-down, so the 3D-ish items (Milo's full-body
 // sprite, the bar counter items, the door and window) looked pasted
@@ -8,12 +9,24 @@
 // north and west walls as vertical faces with light from above and
 // a shadow where they meet the floor, the bar with a deeper
 // countertop surface, and couches / cafe tables / the rug with
-// fronts and height. The door and window stand upright ON the west
-// wall face again (superseding the v1.2 rotation). The patio, the
-// upstairs and every other room stay exactly as they are — still
-// top-down. Rendering only: no zone, solid, quest spot, spawn,
-// boundary or coordinate moves anywhere, and this file pins that
-// with a full geometry regression guard.
+// fronts and height. The patio, the upstairs and every other room
+// stay exactly as they are — still top-down. Rendering only: no
+// zone, solid, quest spot, spawn, boundary or coordinate moves
+// anywhere, and this file pins that with a full geometry regression
+// guard.
+//
+// 3/4 Perspective v1.1: the west wall is ANGLED, not a straight
+// vertical strip — in the reference image it recedes to the back
+// (northwest), so its face points southeast, toward the viewer.
+// The door and window are slight parallelograms ON that angled
+// face (their top edges shifted west by their skew), moved down
+// (top y=150) so the wreath clears the top UI, and the monstera
+// is a moderate potted plant. The v1 upright door/window
+// rectangles (10, 30, 75, 300) and (95, 30, 75, 160) are gone —
+// the door and window stand ON the angled face now, facing
+// southeast, not east. The north wall light band extends west to
+// the angled corner (x=136) and the west light band is a quad
+// following the diagonal.
 //
 // The module reads globalThis.localStorage (guarded) — tests install
 // the same Map-backed stub the bread-shop tests use.
@@ -21,12 +34,18 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
   AGORA_PERSPECTIVE_34_MARKER,
+  AGORA_PERSPECTIVE_34_V11_MARKER,
   AGORA_WALL_LIGHT,
   AGORA_WALL_DARK,
   AGORA_COUCH_TEAL_DARK,
   AGORA_COUCH_MUSTARD_DARK,
   RoomLayout,
 } from '../src/village/RoomLayout.js';
+import {
+  skewedRectCorners,
+  AGORA_WEST_DOOR,
+  AGORA_WEST_WINDOW,
+} from '../src/village/agoraWestWall.js';
 import { agora } from '../src/village/layouts/agora.js';
 import { bar } from '../src/village/layouts/bar.js';
 import { BAR_ITEM_BASE_DY } from '../src/village/barCounter.js';
@@ -46,10 +65,17 @@ import { PRESENT_HIDE_SPOT } from '../src/village/presentState.js';
 // wall band is the strip left of it (x 0..200).
 const BOUNDARY = { minX: 200, maxX: 1100, minY: 200, maxY: 650 };
 const WALL_YELLOW = 0xfcc960;
+const WEST_TOP_X = 136; // minX - 64: the angled wall's top inner corner
 const PLANK_SEAM = 0xb57e3e;
 const BAR = { x: 280, y: 210, w: 600, h: 64 };
-const DOOR = { x: 10, y: 30, w: 75, h: 300 };
-const WINDOW = { x: 95, y: 30, w: 75, h: 160 };
+// 3/4 Perspective v1.1 (`sq-agora-perspective-34-v1.1`): the door
+// and window are skewed parallelograms on the angled west wall
+// face. These are their BOUNDING boxes (for the no-solid guard);
+// the exact corners come from skewedRectCorners().
+const DOOR = { x: 2, y: 150, w: 74, h: 260 };
+const WINDOW = { x: 80, y: 150, w: 72, h: 160 };
+const V1_DOOR = { x: 10, y: 30, w: 75, h: 300 };
+const V1_WINDOW = { x: 95, y: 30, w: 75, h: 160 };
 const V12_DOOR = { x: 8, y: 45, w: 166, h: 80 };
 const V12_WINDOW = { x: 8, y: 155, w: 166, h: 90 };
 const GROUND_TABLES = [
@@ -75,7 +101,7 @@ function recordingGraphics() {
     'fillRect', 'fillCircle', 'fillPath', 'strokePath', 'lineBetween',
     'beginPath', 'moveTo', 'lineTo', 'closePath', 'strokeRect', 'strokeCircle',
     'fillEllipse', 'strokeEllipse', 'fillRoundedRect', 'strokeRoundedRect',
-    'fillTriangle', 'arc', 'setDepth', 'setScrollFactor', 'setOrigin',
+    'fillTriangle', 'fillPoints', 'strokePoints', 'arc', 'setDepth', 'setScrollFactor', 'setOrigin',
     'setPosition', 'setAlpha', 'setSize', 'setVisible', 'setDisplaySize',
     'setScale', 'clear', 'destroy',
   ]) {
@@ -128,6 +154,10 @@ function fillRects(gfx, color) {
   return gfx.calls.filter((c) => c.method === 'fillRect' && c.fill === color);
 }
 
+function fillPointsCalls(gfx, color) {
+  return gfx.calls.filter((c) => c.method === 'fillPoints' && c.fill === color);
+}
+
 function plankLines(gfx) {
   return gfx.calls.filter(
     (c) => c.method === 'lineBetween' && c.line && c.line.width === 2 && c.line.color === PLANK_SEAM,
@@ -139,8 +169,9 @@ function rectsIntersect(a, b) {
 }
 
 describe('marker + gate', () => {
-  it('carries the 3/4 perspective kit marker', () => {
+  it('carries the 3/4 perspective kit markers', () => {
     expect(AGORA_PERSPECTIVE_34_MARKER).toBe('sq-agora-perspective-34-v1');
+    expect(AGORA_PERSPECTIVE_34_V11_MARKER).toBe('sq-agora-perspective-34-v1.1');
   });
 
   it('the 3/4 gate is true on the Agora ground floor only', () => {
@@ -201,16 +232,27 @@ describe('the walls are vertical faces', () => {
   it('light falls at the top of both walls', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     expect(AGORA_WALL_LIGHT).toBe(0xfcd379);
+    // 3/4 Perspective v1.1 (`sq-agora-perspective-34-v1.1`): the
+    // north light band extends west to the angled corner (x=136),
+    // and the west light band is a quad following the diagonal.
     const north = fillRects(gfx, AGORA_WALL_LIGHT).find(
-      (c) => c.args[0] === BOUNDARY.minX && c.args[1] === 0
-        && c.args[2] === BOUNDARY.maxX - BOUNDARY.minX && c.args[3] === 64,
+      (c) => c.args[0] === WEST_TOP_X && c.args[1] === 0
+        && c.args[2] === BOUNDARY.maxX - WEST_TOP_X && c.args[3] === 64,
     );
-    expect(north, 'north wall light band (200, 0, 900, 64)').toBeDefined();
-    const west = fillRects(gfx, AGORA_WALL_LIGHT).find(
+    expect(north, 'north wall light band (136, 0, 964, 64)').toBeDefined();
+    const west = fillPointsCalls(gfx, AGORA_WALL_LIGHT).find(
+      (c) => c.args[0].length === 4 && c.args[0][0].x === 0 && c.args[0][0].y === 0,
+    );
+    expect(west, 'west wall light band quad').toBeDefined();
+    expect(west.args[0][1]).toEqual({ x: 136, y: 0 });
+    expect(west.args[0][2].x).toBeCloseTo(156.48, 1);
+    expect(west.args[0][2].y).toBe(64);
+    expect(west.args[0][3]).toEqual({ x: 0, y: 64 });
+    const oldWest = fillRects(gfx, AGORA_WALL_LIGHT).find(
       (c) => c.args[0] === 0 && c.args[1] === 0
         && c.args[2] === BOUNDARY.minX && c.args[3] === 64,
     );
-    expect(west, 'west wall light band (0, 0, 200, 64)').toBeDefined();
+    expect(oldWest, 'old west light band rect (0, 0, 200, 64) must not be painted').toBeUndefined();
   });
 
   it('the north wall deepens low down, above the wainscot', () => {
@@ -249,13 +291,21 @@ describe('the walls are vertical faces', () => {
       expect(south, `no wall fill south of y=650 in ${color.toString(16)}`).toHaveLength(0);
       const east = fillRects(gfx, color).filter((c) => c.args[0] >= BOUNDARY.maxX);
       expect(east, `no wall fill east of x=1100 in ${color.toString(16)}`).toHaveLength(0);
+      for (const c of fillPointsCalls(gfx, color)) {
+        for (const p of c.args[0]) {
+          expect(p.y, `no wall fill south of y=650 in ${color.toString(16)}`).toBeLessThanOrEqual(BOUNDARY.maxY);
+          expect(p.x, `no wall fill east of x=1100 in ${color.toString(16)}`).toBeLessThanOrEqual(BOUNDARY.maxX);
+        }
+      }
     }
   });
 
   it('the upstairs has no walls at all', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 1);
     expect(fillRects(gfx, WALL_YELLOW), 'no yellow wall fill upstairs').toHaveLength(0);
+    expect(fillPointsCalls(gfx, WALL_YELLOW), 'no yellow wall polygon upstairs').toHaveLength(0);
     expect(fillRects(gfx, AGORA_WALL_LIGHT), 'no wall light band upstairs').toHaveLength(0);
+    expect(fillPointsCalls(gfx, AGORA_WALL_LIGHT), 'no wall light polygon upstairs').toHaveLength(0);
   });
 });
 
@@ -396,31 +446,55 @@ describe('the rug carries the reference pattern on the ground floor', () => {
   });
 });
 
-describe('the door and window stand upright on the wall face', () => {
-  it('the door is tall and narrow again — the v1.2 flat door is gone', () => {
+describe('the door and window stand on the angled wall face', () => {
+  it('the door is a tall, narrow parallelogram — the v1 upright door is gone', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    const door = fillRects(gfx, 0x7a4a28).find(
-      (c) => c.args[0] === DOOR.x && c.args[1] === DOOR.y && c.args[2] === DOOR.w && c.args[3] === DOOR.h,
+    // 3/4 Perspective v1.1 (`sq-agora-perspective-34-v1.1`): the
+    // door is a skewed parallelogram ON the angled west wall face
+    // — tall and narrow, facing southeast toward the viewer, not
+    // a flat rectangle facing east. The v1 upright rectangle
+    // (10, 30, 75, 300) is gone, and the v1.2 flat door (8, 45,
+    // 166, 80) stays gone.
+    const door = fillPointsCalls(gfx, 0x7a4a28).find(
+      (c) => c.args[0].length === 4 && c.args[0][0].y === AGORA_WEST_DOOR.y,
     );
-    expect(door, 'door body (10, 30, 75, 300)').toBeDefined();
+    expect(door, 'door body parallelogram').toBeDefined();
+    expect(door.args[0]).toEqual(skewedRectCorners(AGORA_WEST_DOOR));
     const old = fillRects(gfx, 0x7a4a28).find(
+      (c) => c.args[0] === V1_DOOR.x && c.args[1] === V1_DOOR.y
+        && c.args[2] === V1_DOOR.w && c.args[3] === V1_DOOR.h,
+    );
+    expect(old, 'v1 door (10, 30, 75, 300) must not be painted').toBeUndefined();
+    const oldFlat = fillRects(gfx, 0x7a4a28).find(
       (c) => c.args[0] === V12_DOOR.x && c.args[1] === V12_DOOR.y
         && c.args[2] === V12_DOOR.w && c.args[3] === V12_DOOR.h,
     );
-    expect(old, 'v1.2 door (8, 45, 166, 80) must not be painted').toBeUndefined();
+    expect(oldFlat, 'v1.2 door (8, 45, 166, 80) must not be painted').toBeUndefined();
   });
 
-  it('the window is tall and narrow again, east of the door', () => {
+  it('the window is a tall, narrow parallelogram, east of the door', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    const win = fillRects(gfx, 0xfdf3d8).find(
-      (c) => c.args[0] === WINDOW.x && c.args[1] === WINDOW.y && c.args[2] === WINDOW.w && c.args[3] === WINDOW.h,
+    // 3/4 Perspective v1.1 (`sq-agora-perspective-34-v1.1`): the
+    // window is a skewed parallelogram ON the angled wall face,
+    // side by side with the door at the same height — not above
+    // it, not rotated flat. The v1 upright rectangle (95, 30, 75,
+    // 160) is gone, and the v1.2 flat window (8, 155, 166, 90)
+    // stays gone.
+    const win = fillPointsCalls(gfx, 0xfdf3d8).find(
+      (c) => c.args[0].length === 4 && c.args[0][0].y === AGORA_WEST_WINDOW.y,
     );
-    expect(win, 'window frame (95, 30, 75, 160)').toBeDefined();
+    expect(win, 'window frame parallelogram').toBeDefined();
+    expect(win.args[0]).toEqual(skewedRectCorners(AGORA_WEST_WINDOW));
     const old = fillRects(gfx, 0xfdf3d8).find(
+      (c) => c.args[0] === V1_WINDOW.x && c.args[1] === V1_WINDOW.y
+        && c.args[2] === V1_WINDOW.w && c.args[3] === V1_WINDOW.h,
+    );
+    expect(old, 'v1 window (95, 30, 75, 160) must not be painted').toBeUndefined();
+    const oldFlat = fillRects(gfx, 0xfdf3d8).find(
       (c) => c.args[0] === V12_WINDOW.x && c.args[1] === V12_WINDOW.y
         && c.args[2] === V12_WINDOW.w && c.args[3] === V12_WINDOW.h,
     );
-    expect(old, 'v1.2 window (8, 155, 166, 90) must not be painted').toBeUndefined();
+    expect(oldFlat, 'v1.2 window (8, 155, 166, 90) must not be painted').toBeUndefined();
   });
 });
 
@@ -531,7 +605,9 @@ describe('nothing moved — the geometry regression guard', () => {
   it("Lola's is untouched — no Agora perspective there", () => {
     const { gfx } = drawLayoutWithRecorder('lolas-depot', "Lola's Depot", bar, 0);
     expect(fillRects(gfx, WALL_YELLOW), "no Agora yellow wall at Lola's").toHaveLength(0);
+    expect(fillPointsCalls(gfx, WALL_YELLOW), "no Agora yellow wall polygon at Lola's").toHaveLength(0);
     expect(fillRects(gfx, AGORA_WALL_LIGHT), "no wall light band at Lola's").toHaveLength(0);
+    expect(fillPointsCalls(gfx, AGORA_WALL_LIGHT), "no wall light polygon at Lola's").toHaveLength(0);
     expect(plankLines(gfx), "no diagonal planks at Lola's").toHaveLength(0);
   });
 });

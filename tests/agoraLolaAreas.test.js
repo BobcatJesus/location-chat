@@ -70,7 +70,7 @@ function chainable() {
     'lineBetween', 'setOrigin', 'setPosition', 'setAlpha', 'setDepth', 'setSize',
     'setVisible', 'setScrollFactor', 'beginPath', 'moveTo', 'lineTo', 'closePath', 'fillPath',
     'strokePath', 'fillEllipse', 'strokeEllipse', 'fillRoundedRect', 'strokeRoundedRect',
-    'fillTriangle', 'arc', 'setDisplaySize', 'setScale',
+    'fillTriangle', 'fillPoints', 'strokePoints', 'arc', 'setDisplaySize', 'setScale',
     'clear', 'destroy',
   ]) o[m] = () => o;
   o.destroy = () => {};

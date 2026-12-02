@@ -46,7 +46,7 @@ function chainable() {
     'lineBetween', 'setOrigin', 'setPosition', 'setAlpha', 'setDepth', 'setSize',
     'setScrollFactor', 'beginPath', 'moveTo', 'lineTo', 'closePath', 'fillPath',
     'strokePath', 'fillEllipse', 'strokeEllipse', 'fillRoundedRect', 'strokeRoundedRect',
-    'fillTriangle', 'arc', 'setDisplaySize', 'setScale', 'setText',
+    'fillTriangle', 'fillPoints', 'strokePoints', 'arc', 'setDisplaySize', 'setScale', 'setText',
     'clear', 'destroy', 'on', 'setInteractive',
   ]) o[m] = () => o;
   o.setVisible = (v) => { o.visible = v; return o; };
