@@ -1576,6 +1576,24 @@ export class RoomLayout {
         if (z.toFloor !== undefined) this.escalatorZones.push({ x, y, w, h, toFloor: z.toFloor, type: z.type });
         break;
 
+      case 'door': {
+        // Agora & Lola's new areas v1 (`sq-agora-lola-areas-v1`): a
+        // doorway between areas of the same room (Agora patio,
+        // Lola's beer garden). Walk-through, like stairs: when it
+        // carries a toFloor, stepping on it switches floors (the
+        // scene's escalator check + _switchFloor). Drawn as a warm
+        // lit opening with a frame and a label.
+        g.fillStyle(0x3f2d1e, 1);
+        g.fillRect(x, y, w, h);
+        g.fillStyle(0xfbbf24, 0.9);
+        g.fillRect(x + 6, y + 6, w - 12, h - 12);
+        g.lineStyle(2, C.WALL, 1);
+        g.strokeRect(x, y, w, h);
+        this._lbl(x + w / 2, y + h / 2, z.label || 'Door', { ...SIGN_STYLE, backgroundColor: undefined, color: '#2b2b33' }, 0.5, 0.5);
+        if (z.toFloor !== undefined) this.escalatorZones.push({ x, y, w, h, toFloor: z.toFloor, type: z.type });
+        break;
+      }
+
       case 'atrium':
       case 'void':
         g.fillStyle(OUTSIDE_ROOM_COLOR, 0.12);

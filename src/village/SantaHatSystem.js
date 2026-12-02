@@ -36,6 +36,9 @@
 // "carried" while the hat sat somewhere the room cannot see.
 
 import { DEPTH } from './depth.js';
+// Agora & Lola's new areas v1 (`sq-agora-lola-areas-v1`): the
+// ground-floor gate for the Agora systems.
+import { isSceneOnGroundFloor } from './areaFloors.js';
 import {
   HAT_MARKER_V1,
   HAT_MARKER_V11,
@@ -109,13 +112,25 @@ export class SantaHatSystem {
     this._unconfirmedPickup = null; // true from a timed-out pickup
     this._hatNotice = '';
     this._hatNoticeSeq = 0;
+    // sq-hat-reset-v1 — first-load silence: the first applyState() is
+    // the initial state load on join, not a live transition, so it
+    // must fire NO notice (the constructor's 'hidden' default would
+    // otherwise read as a fresh find). Set on the first call; the
+    // pocket re-sync and pending handling above still run on it.
+    this._stateLoaded = false;
     this._slipEmittedFor = 0; // slipAt value already emitted for (once per slip)
     this._pendingTimeoutMs = null; // test seam: tests use a few ms
     this._lastCheckMs = 0;
   }
 
   get enabled() {
-    return this.scene?.roomId === AGORA_ROOM_ID;
+    // Agora & Lola's new areas v1 (`sq-agora-lola-areas-v1`):
+    // ground floor only. This system draws world objects from the
+    // CURRENT floor's zones/bounds, so without this gate it would
+    // leak onto the patio and upstairs. Every draw path (refresh,
+    // the 1s update respawn check, and applyState's _drawAll)
+    // already funnels through `enabled`.
+    return this.scene?.roomId === AGORA_ROOM_ID && isSceneOnGroundFloor(this.scene);
   }
 
   _myUserId() {
@@ -251,6 +266,17 @@ export class SantaHatSystem {
     // the hat is anywhere but on the cat.
     if (next.status !== 'onCat') this._slipEmittedFor = 0;
 
+    // sq-hat-reset-v1 — first-load silence: the FIRST applyState()
+    // call is the initial state load on join, not a live transition,
+    // so the whole notice block below is skipped on it. The state
+    // is still set and drawn, and the pocket re-sync / pending
+    // handling above still ran — only the notices are suppressed.
+    // (The +3 first-placement payout lives in the first branch and
+    // is guarded by the localStorage paid-hats record, so skipping
+    // the block on first load cannot double-pay.)
+    const firstLoad = !this._stateLoaded;
+    this._stateLoaded = true;
+    if (!firstLoad) {
     // ---- one notice per transition (never two for the same event) ----
     // sq-hat-reset-v1: when *I* pick the hat up — found behind the tree,
     // picked up off the ground, or a late pickup confirm — the notice is
@@ -293,6 +319,7 @@ export class SantaHatSystem {
     } else if (pickedConfirmed) {
       this._setHatNotice(HAT_PICKUP_PROMPT);
     }
+    } // end first-load silence (sq-hat-reset-v1)
 
     this._drawAll();
   }

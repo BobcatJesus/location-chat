@@ -32,6 +32,9 @@
 // (recordSantasPresentCompletion) on the confirmed find.
 
 import { DEPTH } from './depth.js';
+// Agora & Lola's new areas v1 (`sq-agora-lola-areas-v1`): the
+// ground-floor gate for the Agora systems.
+import { isSceneOnGroundFloor } from './areaFloors.js';
 import {
   PRESENT_ID,
   PRESENT_MARKER,
@@ -93,7 +96,13 @@ export class SantasPresentSystem {
   }
 
   get enabled() {
-    return this.scene?.roomId === AGORA_ROOM_ID;
+    // Agora & Lola's new areas v1 (`sq-agora-lola-areas-v1`):
+    // ground floor only. This system draws world objects from the
+    // CURRENT floor's zones/bounds, so without this gate it would
+    // leak onto the patio and upstairs. Every draw path (refresh,
+    // the 1s update respawn check, and applyState's _drawAll)
+    // already funnels through `enabled`.
+    return this.scene?.roomId === AGORA_ROOM_ID && isSceneOnGroundFloor(this.scene);
   }
 
   _myUserId() {

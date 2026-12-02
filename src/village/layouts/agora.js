@@ -91,6 +91,99 @@ const F1_ZONES = [
   { type: 'cafe_table', x: 1180, y: 300, label: 'Table 2', interact: true },
   { type: 'cafe_table', x: 1260, y: 640, label: 'Table 3', interact: true },
   { type: 'cafe_table', x: 300, y: 640, label: 'Table 4', interact: true },
+
+  // Agora & Lola's new areas v1 (`sq-agora-lola-areas-v1`): the
+  // transitions out of the ground floor. Both are walk-through
+  // zones with a toFloor (the bookstore escalator pattern — the
+  // scene's escalator check switches floors when the player steps
+  // on one, with a 1500ms cooldown so there is no bounce-back).
+  // Stairs up, west wall, clear of Table 1 (x>=270), the west
+  // plants (y 180-228 / 690-738) and the rug (x>=480).
+  { type: 'stairs', x: 130, y: 300, w: 100, h: 200, label: '▲ Upstairs', toFloor: 1, solid: false },
+  // Patio door, south wall east of the entrance, clear of Table 3
+  // (y 610-670) and the notice board (x<=660). The patio floor
+  // carries the return door at the same spot.
+  { type: 'door', x: 1050, y: 770, w: 100, h: 50, label: '🌿 Patio', toFloor: 2, solid: false },
+];
+
+const UPSTAIRS_BOUNDARY = [
+  { x: 80, y: 80 }, { x: 1520, y: 80 }, { x: 1520, y: 820 }, { x: 80, y: 820 },
+];
+
+// Upstairs (floor 1): a quieter second floor — a reading nook
+// along the north wall plus more seating. Nothing here is a quest
+// spot: the ground-floor systems (puzzle, tree, lights, hat,
+// present, key) are gated to floor 0 (see areaFloors.js), so none
+// of them leak up here. The shelves are decor only (interact:
+// false): the shelf panel's header is hardcoded to the library,
+// so opening it in the Agora would be wrong.
+const F2_ZONES = [
+  { type: 'wall', x: 0, y: 0, w: FLOOR_W, h: FLOOR_H, solid: true, color: 0x2b2b33 },
+  { type: 'wall_polygon', points: UPSTAIRS_BOUNDARY, solid: false },
+
+  // Stairs back down, same spot as the ground-floor stairs up.
+  { type: 'stairs', x: 130, y: 300, w: 100, h: 200, label: '▼ Down', toFloor: 0, solid: false },
+
+  // Reading nook: four decor shelves along the north wall.
+  { type: 'book_shelf', x: 500, y: 110, w: 55, h: 180, label: 'Fiction', solid: true, interact: false },
+  { type: 'book_shelf', x: 580, y: 110, w: 55, h: 180, label: 'Fiction', solid: true, interact: false },
+  { type: 'book_shelf', x: 700, y: 110, w: 55, h: 180, label: 'Poetry', solid: true, interact: false },
+  { type: 'book_shelf', x: 780, y: 110, w: 55, h: 180, label: 'Poetry', solid: true, interact: false },
+  { type: 'sign', x: 1000, y: 110, w: 240, h: 22, label: '📚 Reading Nook' },
+
+  // More seating, east side: rug with two couches facing each other.
+  { type: 'rug', x: 900, y: 430, w: 320, h: 160, label: 'Rug', solid: false },
+  { type: 'couch', x: 960, y: 360, w: 200, h: 60, label: 'Couch', solid: true },
+  { type: 'couch', x: 960, y: 600, w: 200, h: 60, label: 'Couch', solid: true },
+
+  // Two more cafe tables, west side.
+  { type: 'cafe_table', x: 300, y: 300, label: 'Table 1', interact: true },
+  { type: 'cafe_table', x: 300, y: 600, label: 'Table 2', interact: true },
+
+  // Plants in the corners.
+  { type: 'plant', x: 130, y: 180, w: 48, h: 48, label: 'Plant', solid: true },
+  { type: 'plant', x: 1470, y: 180, w: 48, h: 48, label: 'Plant', solid: true },
+  { type: 'plant', x: 130, y: 690, w: 48, h: 48, label: 'Plant', solid: true },
+  { type: 'plant', x: 1470, y: 690, w: 48, h: 48, label: 'Plant', solid: true },
+];
+
+const PATIO_BOUNDARY = [
+  { x: 80, y: 80 }, { x: 1520, y: 80 }, { x: 1520, y: 820 }, { x: 80, y: 820 },
+];
+
+// Patio (floor 2): the outdoor patio, `outdoor: true` so the
+// snowfall gate treats it as outside (snowfall.js). Grass carpet
+// (the park interior green) so it reads as outside, not as
+// another carpeted room. Five outdoor tables, string lights along
+// the north edge, plants and a flowerbed. The cat wanders out
+// here — CafeCat respawns inside the current floor's bounds on
+// every floor switch, so she is on the patio when you are.
+const F3_ZONES = [
+  { type: 'wall', x: 0, y: 0, w: FLOOR_W, h: FLOOR_H, solid: true, color: 0x2b2b33 },
+  { type: 'wall_polygon', points: PATIO_BOUNDARY, solid: false },
+
+  // Door back inside, same spot as the ground-floor patio door.
+  { type: 'door', x: 1050, y: 770, w: 100, h: 50, label: '🚪 Inside', toFloor: 0, solid: false },
+
+  // Outdoor tables.
+  { type: 'cafe_table', x: 300, y: 300, label: 'Patio Table 1', interact: true },
+  { type: 'cafe_table', x: 700, y: 280, label: 'Patio Table 2', interact: true },
+  { type: 'cafe_table', x: 1100, y: 300, label: 'Patio Table 3', interact: true },
+  { type: 'cafe_table', x: 450, y: 600, label: 'Patio Table 4', interact: true },
+  { type: 'cafe_table', x: 950, y: 620, label: 'Patio Table 5', interact: true },
+
+  // String lights along the north edge.
+  { type: 'sign', x: 350, y: 130, w: 300, h: 24, label: '✨ String Lights ✨' },
+  { type: 'sign', x: 950, y: 130, w: 300, h: 24, label: '✨ String Lights ✨' },
+
+  // Plants in the corners, two big bushes mid-room, a flowerbed.
+  { type: 'plant', x: 130, y: 180, w: 48, h: 48, label: 'Plant', solid: true },
+  { type: 'plant', x: 1470, y: 180, w: 48, h: 48, label: 'Plant', solid: true },
+  { type: 'plant', x: 130, y: 690, w: 48, h: 48, label: 'Plant', solid: true },
+  { type: 'plant', x: 1470, y: 690, w: 48, h: 48, label: 'Plant', solid: true },
+  { type: 'plant', x: 200, y: 450, w: 80, h: 80, label: 'Bush', solid: true },
+  { type: 'plant', x: 1400, y: 450, w: 80, h: 80, label: 'Bush', solid: true },
+  { type: 'planter_border', x: 700, y: 700, w: 200, h: 60, label: 'Flowerbed', solid: false },
 ];
 
 export const agora = {
@@ -109,6 +202,31 @@ export const agora = {
       carpet: 0xfef3c7,
       wallColor: 0x2b2b33,
       zones: F1_ZONES,
+    },
+    {
+      id: 'upstairs',
+      name: 'Upstairs',
+      width: FLOOR_W,
+      height: FLOOR_H,
+      carpet: 0xfef3c7,
+      wallColor: 0x2b2b33,
+      // Where the player lands stepping up the stairs: east of
+      // the stairs return zone, clear of the tables and shelves.
+      spawn: { x: 300, y: 400 },
+      zones: F2_ZONES,
+    },
+    {
+      id: 'patio',
+      name: 'Patio',
+      width: FLOOR_W,
+      height: FLOOR_H,
+      carpet: 0x8bd77a,
+      wallColor: 0x2b2b33,
+      outdoor: true,
+      // Where the player lands stepping out the patio door: just
+      // north of the door, clear of the flowerbed and tables.
+      spawn: { x: 1100, y: 700 },
+      zones: F3_ZONES,
     },
   ],
 };

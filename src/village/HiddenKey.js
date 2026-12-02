@@ -13,6 +13,9 @@
 // destroyed in shutdown(). Agora only (roomId === 'agora-houston').
 
 import { DEPTH } from './depth.js';
+// Agora & Lola's new areas v1 (`sq-agora-lola-areas-v1`): the
+// ground-floor gate for the Agora systems.
+import { isSceneOnGroundFloor } from './areaFloors.js';
 
 const AGORA_ROOM_ID = 'agora-houston';
 const QUEST_ID = 'golden-key';
@@ -31,7 +34,13 @@ export class HiddenKey {
   }
 
   get enabled() {
-    return this.scene?.roomId === AGORA_ROOM_ID;
+    // Agora & Lola's new areas v1 (`sq-agora-lola-areas-v1`):
+    // ground floor only. This system draws world objects from the
+    // CURRENT floor's zones/bounds, so without this gate it would
+    // leak onto the patio and upstairs. Every draw path (refresh,
+    // the 1s update respawn check) already funnels through
+    // `enabled`.
+    return this.scene?.roomId === AGORA_ROOM_ID && isSceneOnGroundFloor(this.scene);
   }
 
   /** True only while the Golden Key quest is the one being tracked. */

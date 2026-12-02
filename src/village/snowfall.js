@@ -35,6 +35,9 @@
 
 import { DEPTH } from './depth.js';
 import { isOutdoorLocation } from './outdoorRoomDetection.js';
+// Agora & Lola's new areas v1 (`sq-agora-lola-areas-v1`): a
+// patio/beer-garden floor of an indoor room is outdoors too.
+import { isOutdoorFloor } from './areaFloors.js';
 
 export const SNOWFALL_MARKER_V1 = 'sq-snowfall-v1';
 
@@ -126,6 +129,17 @@ export function isSnowOutdoor(roomId = '', roomName = '', amenityTag = '', shopT
   return ` ${text} `.includes(' plaza ');
 }
 
+/** Outdoor for snow on the scene's CURRENT floor: the room gate
+ *  OR the current floor is an outdoor floor (an Agora patio or a
+ *  Lola's beer garden — `outdoor: true` on the layout floor). The
+ *  room itself stays an indoor room, so only the snow gate is
+ *  floor-aware. */
+export function isSnowOutdoorForScene(scene) {
+  return isSnowOutdoor(
+    scene?.roomId, scene?.roomName, scene?.amenityTag, scene?.shopTag,
+  ) || isOutdoorFloor(scene?.layout, scene?.currentFloor);
+}
+
 /** The full gate: the `?snow=` override wins when present;
  *  otherwise snow needs an outdoor room in November or December. */
 export function shouldSnow({ outdoor = false, date = new Date(), override } = {}) {
@@ -143,10 +157,24 @@ export class SnowfallMode {
   }
 
   start() {
-    const outdoor = isSnowOutdoor(
-      this.scene.roomId, this.scene.roomName, this.scene.amenityTag, this.scene.shopTag,
-    );
-    if (!shouldSnow({ outdoor, override: snowOverrideFromWindow() })) return;
+    this.refresh();
+  }
+
+  /** Re-evaluate the snow gate for the CURRENT floor (Agora &
+   *  Lola's new areas v1, `sq-agora-lola-areas-v1`): the room gate
+   *  is room-level, but a patio/beer-garden floor of an indoor
+   *  room is outdoors too (its layout floor carries `outdoor:
+   *  true`). Called on floor switches (VillageScene _switchFloor)
+   *  so walking out to the patio starts the snow and walking back
+   *  inside stops it. Idempotent: starting twice never doubles
+   *  the flakes, stopping twice never throws. */
+  refresh() {
+    const outdoor = isSnowOutdoorForScene(this.scene);
+    if (!shouldSnow({ outdoor, override: snowOverrideFromWindow() })) {
+      if (this.active) this.destroy();
+      return;
+    }
+    if (this.active) return;
     this.active = true;
     this.elapsed = 0;
     if (!this._ensureTexture()) { this.active = false; return; }

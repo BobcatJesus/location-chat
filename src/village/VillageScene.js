@@ -4576,6 +4576,11 @@ export class VillageScene extends Phaser.Scene {
     if (!this.layout.floors[floorIndex]) return;
     this.currentFloor = floorIndex;
     this.roomLayout.drawFloor(floorIndex);
+    // Agora & Lola's new areas v1 (`sq-agora-lola-areas-v1`):
+    // re-evaluate the snowfall gate for the new floor — a patio /
+    // beer-garden floor is outdoors, so walking out starts the
+    // snow and walking back inside stops it.
+    this.snowfall?.refresh();
     this.duckPond?.refresh();
     this.cafeCat?.refresh();
     this.questManager?.refresh();
@@ -4615,7 +4620,13 @@ export class VillageScene extends Phaser.Scene {
     this._renderStaticNpcs();
     const spawn = floorIndex === 0
       ? (this.layout.spawnF1 || { x: 800, y: 750 })
-      : (this.layout.spawnF2 || { x: 900, y: 370 });
+      // Agora & Lola's new areas v1 (`sq-agora-lola-areas-v1`): a
+      // floor may carry its own spawn (where the player lands when
+      // they step through to that floor) — the Agora has two upper
+      // floors, so one shared spawnF2 cannot put the player by the
+      // right door on both. Falls back to the shared spawnF2 (the
+      // bookstore pattern), then the old default.
+      : (this.layout.floors?.[floorIndex]?.spawn || this.layout.spawnF2 || { x: 900, y: 370 });
     const safeSpawn = this.roomLayout?.resolveSafeSpawnPoint?.([
       spawn,
       this.roomLayout?.getBoundaryBounds?.()
