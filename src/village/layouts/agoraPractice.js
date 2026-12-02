@@ -1,4 +1,4 @@
-// agoraPractice.js — the Agora PRACTICE room (`sq-practice-room-v1`).
+// agoraPractice.js — the Agora PRACTICE room (`sq-practice-room-v1.1`).
 //
 // A separate room that is IDENTICAL to the user's reference
 // illustration (`image-c3522aeb.png`, the Agora illustration) — a
@@ -9,29 +9,47 @@
 // look right first, and whatever works here can be ported back
 // later.
 //
-// HOW IT WORKS — the whole reference image IS the room:
-// * The world is exactly the illustration's size, 1280x854, so
-//   game coordinates ARE image pixels, 1:1, nothing warped.
-// * RoomLayout draws the illustration itself
-//   (`public/assets/sprites/agora-practice-room.jpg`, a JPEG of
-//   the reference) as the full-scene background on the ground
-//   floor — floor, north and west walls, bar, couches, tables,
-//   rug, tree, cat, jukebox, door and window, posters and signs,
-//   all painted exactly as in the picture.
-// * Nothing code-drawn doubles it: in the practice room
-//   RoomLayout draws NO zone art at all (see _draw's practice
-//   branch) — zones exist only as invisible solids and
-//   interact/escalator registrations, measured from the
-//   illustration itself (see the grid-measured rects below).
+// HOW IT WORKS — the reference image IS the room, SCALED DOWN:
+// * v1 drew the 1280x854 illustration 1:1 as the world, and the
+//   player (a ~52px-tall chibi, targetHeight 52 in
+//   SpriteAvatarBase) came out very, very tiny next to it —
+//   screenshot `image-4fed4fa8.png`: the bunny is a speck next
+//   to the teal couch, the rug, the bar and the tables.
+// * v1.1 (`sq-practice-room-v1.1`) does NOT enlarge the player.
+//   The image is the problem, not the player: the illustration
+//   is a dollhouse close-up, so its furniture is drawn far bigger
+//   than game scale. The whole room is shrunk by
+//   PRACTICE_ROOM_SCALE = 0.55, so the furniture matches the
+//   normal player size, like the live Agora (1200x700 ground
+//   floor). The player, the avatar system and the live Agora
+//   are untouched — only this room's world is smaller.
+// * The scale was picked from two yardsticks that agree:
+//   - Milo: the painted Milo's visible height (beanie top ~y115
+//     to the counter top ~y330) is ~215px in the illustration;
+//     the live Milo's display height is 120px (miloState.js),
+//     so 120 / 215 ≈ 0.56.
+//   - The rug: ~550px wide in the illustration, 320px wide in
+//     the live Agora, so 320 / 550 ≈ 0.58.
+//   Both land at ~0.55–0.58, so 0.55 it is: the painted Milo
+//   reads ~118px tall (vs live Milo's 120px) and the rug ~303px
+//   wide (vs live 320px). The room is 704x470.
+// * Every coordinate below is the v1 1:1 measurement (kept in
+//   the comments) passed through `s()` — one scale, applied
+//   everywhere, so the picture, the zones, the Milo hit areas
+//   and the exit strip all stay in register. RoomLayout draws
+//   the illustration at PRACTICE_ROOM_W x PRACTICE_ROOM_H, so
+//   the picture shrinks with the world — no warp, the aspect
+//   ratio is preserved (704/470 ≈ 1280/854).
 // * Milo is the PAINTED Milo in the illustration — no code Milo
 //   sprite is spawned (the sprite is 41px wide; the painted
-//   Milo is ~155px wide, so a live sprite would double her, or
-//   read as a small doll in front of her). Talking to her works
-//   through PRACTICE_MILO below: VillageScene's painted-Milo
-//   fallback (click her face / press E near the bar) opens her
-//   normal dialogue panel with the same drinks, 2 coins each.
-//   The cat is the PAINTED sleeping cat (bottom right) — no live
-//   cat spawns here (CafeCat is gated to 'agora-houston').
+//   Milo is ~155px wide at 1:1, so a live sprite would double
+//   her, or read as a small doll in front of her). Talking to
+//   her works through PRACTICE_MILO below: VillageScene's
+//   painted-Milo fallback (click her face / press E near the
+//   bar) opens her normal dialogue panel with the same drinks,
+//   2 coins each. The cat is the PAINTED sleeping cat (bottom
+//   right) — no live cat spawns here (CafeCat is gated to
+//   'agora-houston').
 // * The bar still sells coffee: the invisible counter zone
 //   registers in interactZones, so E at the bar buys a coffee
 //   for 2 coins through the normal instant buy (the practice
@@ -61,36 +79,57 @@
 
 import { agora } from './agora.js';
 
-export const PRACTICE_ROOM_MARKER = 'sq-practice-room-v1';
+export const PRACTICE_ROOM_MARKER = 'sq-practice-room-v1.1';
 export const PRACTICE_ROOM_ID = 'agora-practice';
 export const PRACTICE_ROOM_NAME = 'Agora Practice';
 
+// Practice Room v1.1 (`sq-practice-room-v1.1`): the whole room
+// is the reference illustration scaled DOWN by this factor — see
+// the header for why (painted Milo ~215px visible vs live Milo
+// 120px; rug ~550px vs live 320px; both ≈ 0.55–0.58).
+// The player is NOT resized: the normal ~52px chibi now reads
+// correctly next to the furniture, like in the live Agora.
+export const PRACTICE_ROOM_SCALE = 0.55;
+
+// The reference illustration's own size, before scaling.
+export const PRACTICE_IMAGE_W = 1280;
+export const PRACTICE_IMAGE_H = 854;
+
+// Scale one v1 (1:1, image-pixel) measurement into the v1.1
+// world. Math.round, so every coordinate is a whole pixel.
+const s = (v) => Math.round(v * PRACTICE_ROOM_SCALE);
+
 // The reference illustration itself, as the room's background.
 // JPEG (the picture is fully opaque, so no alpha channel is
-// needed): 1280x854, copied from `image-c3522aeb.png`.
+// needed): 1280x854, copied from `image-c3522aeb.png`, drawn at
+// the scaled size below — same picture, same aspect, smaller.
 export const PRACTICE_ROOM_IMAGE_KEY = 'agora-practice-room';
 export const PRACTICE_ROOM_IMAGE_PATH = '/assets/sprites/agora-practice-room.jpg';
-export const PRACTICE_ROOM_W = 1280;
-export const PRACTICE_ROOM_H = 854;
+export const PRACTICE_ROOM_W = s(PRACTICE_IMAGE_W);
+export const PRACTICE_ROOM_H = s(PRACTICE_IMAGE_H);
 
 // The PAINTED Milo in the illustration (measured from the
-// reference, in image pixels = game coords). She stands behind
-// the bar: head top ~y115, face centre ~(620, 165), shoulders
-// x 545..700, counter hiding her below ~y330. There is no code
-// Milo sprite in this room — this is where she is talked to:
-// click her face (CLICK_CENTRE, 60px radius) or press E within
-// TALK_RADIUS of TALK_POINT (standing at the bar, south of the
-// counter). The dialogue panel anchors at PANEL_ANCHOR.
+// reference, in image pixels, then scaled by `s()` — see the
+// v1 numbers in the comments). She stands behind the bar: head
+// top ~y115, face centre ~(620, 165), shoulders x 545..700,
+// counter hiding her below ~y330. There is no code Milo sprite
+// in this room — this is where she is talked to: click her face
+// (CLICK_CENTRE, CLICK_RADIUS) or press E within TALK_RADIUS
+// of TALK_POINT (standing at the bar, south of the counter).
+// The dialogue panel anchors at PANEL_ANCHOR.
 export const PRACTICE_MILO = {
   // Where her face is in the picture (click target).
-  CLICK_CENTRE: { x: 620, y: 165 },
-  CLICK_RADIUS: 70,
+  // v1: (620, 165), radius 70.
+  CLICK_CENTRE: { x: s(620), y: s(165) },
+  CLICK_RADIUS: s(70),
   // Where the player stands to talk (in front of the bar).
-  TALK_POINT: { x: 615, y: 380 },
-  TALK_RADIUS: 150,
-  ORDER_RADIUS: 170,
+  // v1: (615, 380), radius 150.
+  TALK_POINT: { x: s(615), y: s(380) },
+  TALK_RADIUS: s(150),
+  ORDER_RADIUS: s(170),
   // Where her dialogue panel anchors (over the bar).
-  PANEL_ANCHOR: { x: 615, y: 320 },
+  // v1: (615, 320).
+  PANEL_ANCHOR: { x: s(615), y: s(320) },
 };
 
 // Pure helpers for the painted-Milo interaction (no Phaser, so
@@ -109,28 +148,30 @@ export function isPaintedMiloOrderRange(px, py) {
   return Math.hypot(px - PRACTICE_MILO.TALK_POINT.x, py - PRACTICE_MILO.TALK_POINT.y)
     <= PRACTICE_MILO.ORDER_RADIUS;
 }
-// itself is x ~75..200, y ~40..360 on the west wall, wreath at
-// ~(110..170, 130..210). The exit strip is the floor in front
-// of it, inside the walkable boundary, clear of the teal couch
-// (solid from y445) and the bar counter (solid from y360):
-// reachable by walking north up the west side at y ~435, or by
-// clicking the painted door (tap-to-move clamps to the
-// boundary, y 430, which is inside the strip — the escalator
-// check is inclusive on both edges).
-export const PRACTICE_WEST_DOOR_EXIT = { x: 60, y: 385, w: 150, h: 45 };
-export const PRACTICE_WEST_DOOR_EXIT_LABEL = { x: 135, y: 345 };
+// The west door exit: the painted door on the west wall — the
+// door itself is x ~75..200, y ~40..360 on the west wall, wreath
+// at ~(110..170, 130..210), all at 1:1. The exit strip is the
+// floor in front of it, inside the walkable boundary, clear of
+// the teal couch (solid from y445 at 1:1) and the bar counter
+// (solid from y360 at 1:1): reachable by walking north up the
+// west side at y ~435 at 1:1, or by clicking the painted door
+// (tap-to-move clamps to the boundary, y 430 at 1:1, which is
+// inside the strip — the escalator check is inclusive on both
+// edges). v1 strip: x 60, y 385, w 150, h 45.
+export const PRACTICE_WEST_DOOR_EXIT = { x: s(60), y: s(385), w: s(150), h: s(45) };
+export const PRACTICE_WEST_DOOR_EXIT_LABEL = { x: s(135), y: s(345) };
 
-// The walkable floor, measured from the illustration: the open
-// floor starts just south of the bar front (y ~430) and runs to
-// the entrance at the bottom (y ~830) — except for a notch at
-// the west door (x 40..280, y 385..430): the floor in front of
-// the painted door, so the exit strip sits INSIDE the boundary
-// and the player can actually stand in it. Furniture solids
-// (below) keep the player out of the painted couches, tables,
-// tree and jukebox.
+// The walkable floor, measured from the illustration at 1:1:
+// the open floor starts just south of the bar front (y ~430)
+// and runs to the entrance at the bottom (y ~830) — except for
+// a notch at the west door (x 40..280, y 385..430): the floor
+// in front of the painted door, so the exit strip sits INSIDE
+// the boundary and the player can actually stand in it.
+// Furniture solids (below) keep the player out of the painted
+// couches, tables, tree and jukebox.
 export const PRACTICE_BOUNDARY = [
-  { x: 40, y: 385 }, { x: 280, y: 385 }, { x: 280, y: 430 },
-  { x: 1240, y: 430 }, { x: 1240, y: 830 }, { x: 40, y: 830 },
+  { x: s(40), y: s(385) }, { x: s(280), y: s(385) }, { x: s(280), y: s(430) },
+  { x: s(1240), y: s(430) }, { x: s(1240), y: s(830) }, { x: s(40), y: s(830) },
 ];
 
 const GROUND_ZONES = [
@@ -140,29 +181,42 @@ const GROUND_ZONES = [
   { type: 'wall_polygon', points: PRACTICE_BOUNDARY, solid: false },
 
   // Entrance (bottom centre) — spawn is just inside it, west of
-  // the lower cafe table.
-  { type: 'entry', x: 420, y: 800, w: 160, h: 30, label: 'Entrance' },
+  // the lower cafe table. v1: x 420, y 800, w 160, h 30.
+  { type: 'entry', x: s(420), y: s(800), w: s(160), h: s(30), label: 'Entrance' },
 
   // Coffee bar: the painted counter's front face (x 280..800,
-  // y 360..430 in the picture). Invisible and solid — the player
-  // stands south of it and presses E; _nearestBar finds it by
-  // its 'Bar' label, so coffee still sells (2 coins, instant
-  // buy — this room is not 'agora-houston', so no decor shop).
-  { type: 'counter', x: 280, y: 360, w: 520, h: 70, label: '☕ Coffee Bar', interact: true, solid: true },
+  // y 360..430 in the picture at 1:1). Invisible and solid —
+  // the player stands south of it and presses E; _nearestBar
+  // finds it by its 'Bar' label, so coffee still sells (2
+  // coins, instant buy — this room is not 'agora-houston', so
+  // no decor shop).
+  { type: 'counter', x: s(280), y: s(360), w: s(520), h: s(70), label: '☕ Coffee Bar', interact: true, solid: true },
 
   // The west door exit to the patio (see PRACTICE_WEST_DOOR_EXIT).
   { type: 'door', x: PRACTICE_WEST_DOOR_EXIT.x, y: PRACTICE_WEST_DOOR_EXIT.y, w: PRACTICE_WEST_DOOR_EXIT.w, h: PRACTICE_WEST_DOOR_EXIT.h, label: '🌿 Outside', toFloor: 1, solid: false, westDoorExit: true },
 
   // Painted furniture, as invisible solids (measured from the
-  // illustration — no art is drawn for them, the picture IS the
-  // art). The rug and the sleeping cat are not solid.
-  { type: 'couch', x: 20, y: 445, w: 320, h: 195, label: 'Couch', solid: true },
-  { type: 'couch', x: 20, y: 620, w: 340, h: 210, label: 'Couch', solid: true },
-  { type: 'cafe_table', x: 700, y: 540, w: 280, h: 170, label: 'Table 1', solid: true },
-  { type: 'cafe_table', x: 620, y: 680, w: 280, h: 150, label: 'Table 2', solid: true },
-  { type: 'plant', x: 1050, y: 430, w: 230, h: 190, label: 'Christmas Tree', solid: true },
-  { type: 'plant', x: 830, y: 430, w: 170, h: 60, label: 'Jukebox', solid: true },
-  { type: 'plant', x: 285, y: 400, w: 75, h: 35, label: 'Plant', solid: true },
+  // illustration at 1:1, then scaled — no art is drawn for
+  // them, the picture IS the art). The rug and the sleeping cat
+  // are not solid. v1 rects in the comments.
+  // Couch 1 (teal): v1 x 20, y 445, w 320, h 195.
+  { type: 'couch', x: s(20), y: s(445), w: s(320), h: s(195), label: 'Couch', solid: true },
+  // Couch 2 (mustard): v1 x 20, y 620, w 340, h 210.
+  { type: 'couch', x: s(20), y: s(620), w: s(340), h: s(210), label: 'Couch', solid: true },
+  // Table 1: v1 x 700, y 540, w 280, h 170.
+  { type: 'cafe_table', x: s(700), y: s(540), w: s(280), h: s(170), label: 'Table 1', solid: true },
+  // Table 2: v1 x 620, y 680, w 280, h 150.
+  { type: 'cafe_table', x: s(620), y: s(680), w: s(280), h: s(150), label: 'Table 2', solid: true },
+  // Christmas tree: v1 x 1050, y 430, w 230, h 190. The tree
+  // runs to the picture's right edge (x 1280 at 1:1), so its
+  // width is the scaled right edge minus its scaled left edge —
+  // rounding x and w separately would overshoot the 704px room
+  // by 1px (578 + 127 = 705).
+  { type: 'plant', x: s(1050), y: s(430), w: s(1050 + 230) - s(1050), h: s(190), label: 'Christmas Tree', solid: true },
+  // Jukebox: v1 x 830, y 430, w 170, h 60.
+  { type: 'plant', x: s(830), y: s(430), w: s(170), h: s(60), label: 'Jukebox', solid: true },
+  // Plant by the bar: v1 x 285, y 400, w 75, h 35.
+  { type: 'plant', x: s(285), y: s(400), w: s(75), h: s(35), label: 'Plant', solid: true },
 ];
 
 export const agoraPractice = {
@@ -171,7 +225,8 @@ export const agoraPractice = {
   // Marker string kept on the live object (not just in a
   // comment) so it survives minification into the built bundle.
   marker: PRACTICE_ROOM_MARKER,
-  spawnF1: { x: 500, y: 800 },
+  // v1 spawn: (500, 800) at 1:1.
+  spawnF1: { x: s(500), y: s(800) },
   floors: [
     {
       id: 'ground',

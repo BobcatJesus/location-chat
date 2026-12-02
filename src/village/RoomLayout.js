@@ -543,10 +543,12 @@ export class RoomLayout {
       this._drawAgoraWalls();
     }
 
-    // Agora Practice Room v1 (`sq-practice-room-v1`): the ground
+    // Agora Practice Room v1.1 (`sq-practice-room-v1.1`): the ground
     // floor IS the reference illustration — the whole 1280x854
-    // picture, 1:1, as the background. Placed here, on top of
-    // the carpet fill (same depth as the wall panels,
+    // picture, scaled DOWN by PRACTICE_ROOM_SCALE (0.55) to
+    // 704x470, so the furniture matches the normal player size
+    // (v1 drew it 1:1 and the player came out tiny). Placed here,
+    // on top of the carpet fill (same depth as the wall panels,
     // DEPTH.GROUND + 1, added after the gfx object so it renders
     // above it) and tracked in _practiceImage so drawFloor
     // destroys it on redraw. The patio (floor 1) is the live

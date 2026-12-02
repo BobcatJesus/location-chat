@@ -1,14 +1,19 @@
-// agoraPracticeRoom.test.js — Agora Practice Room v1
-// (`sq-practice-room-v1`).
+// agoraPracticeRoom.test.js — Agora Practice Room v1.1
+// (`sq-practice-room-v1.1`).
 //
-// The practice room is a separate room that IS the user's
-// reference illustration (`image-c3522aeb.png`): the whole
-// 1280x854 picture as the ground-floor background, 1:1, with
-// invisible zones measured from the illustration for solids,
-// the bar, Milo and the west-door exit. The live Agora ground
-// floor is untouched by this kit — these tests pin that the
-// practice room exists and works, and that pickLayout still
-// returns the live Agora layout for 'agora-houston'.
+// The practice room is the user's reference illustration
+// (`image-c3522aeb.png`): the whole 1280x854 picture as the
+// ground-floor background — but SCALED DOWN by 0.55, so the
+// furniture matches the normal ~52px player instead of
+// dwarfing it (v1 drew it 1:1 and the player came out very,
+// very tiny — screenshot `image-4fed4fa8.png`). The room is
+// 704x470; every zone, Milo hit area and the exit strip is the
+// v1 1:1 measurement × 0.55. The player is NOT resized, and
+// the live Agora ground floor is untouched by this kit — these
+// tests pin that the practice room exists and works, that the
+// live Agora is still 1200x700 with Milo at 120px, and that
+// pickLayout still returns the live Agora layout for
+// 'agora-houston'.
 //
 // The module reads globalThis.localStorage (guarded) — tests
 // install the same Map-backed stub the bread-shop tests use.
@@ -23,6 +28,9 @@ import {
   PRACTICE_ROOM_NAME,
   PRACTICE_ROOM_IMAGE_KEY,
   PRACTICE_ROOM_IMAGE_PATH,
+  PRACTICE_ROOM_SCALE,
+  PRACTICE_IMAGE_W,
+  PRACTICE_IMAGE_H,
   PRACTICE_ROOM_W,
   PRACTICE_ROOM_H,
   PRACTICE_MILO,
@@ -33,7 +41,8 @@ import {
   isPaintedMiloOrderRange,
   agoraPractice,
 } from '../src/village/layouts/agoraPractice.js';
-import { agora } from '../src/village/layouts/agora.js';
+import { agora, GROUND_FLOOR_W, GROUND_FLOOR_H } from '../src/village/layouts/agora.js';
+import { MILO_DISPLAY_HEIGHT } from '../src/village/miloState.js';
 import { pickLayout } from '../src/village/layoutPicker.js';
 import { RoomLayout, PRACTICE_ROOM_V1_MARKER } from '../src/village/RoomLayout.js';
 import { isOpenAccessRoom } from '../src/accessPolicy.js';
@@ -153,9 +162,9 @@ afterEach(() => {
 
 describe('marker and identity', () => {
   it('carries the practice-room kit marker', () => {
-    expect(PRACTICE_ROOM_MARKER).toBe('sq-practice-room-v1');
-    expect(PRACTICE_ROOM_V1_MARKER).toBe('sq-practice-room-v1');
-    expect(agoraPractice.marker).toBe('sq-practice-room-v1');
+    expect(PRACTICE_ROOM_MARKER).toBe('sq-practice-room-v1.1');
+    expect(PRACTICE_ROOM_V1_MARKER).toBe('sq-practice-room-v1.1');
+    expect(agoraPractice.marker).toBe('sq-practice-room-v1.1');
   });
 
   it('is its own room, not the live Agora', () => {
@@ -166,11 +175,16 @@ describe('marker and identity', () => {
     expect(agora.id).toBe('agora-houston');
   });
 
-  it('is a full-image room: 1280x854, the reference size, 1:1', () => {
-    expect(PRACTICE_ROOM_W).toBe(1280);
-    expect(PRACTICE_ROOM_H).toBe(854);
-    expect(agoraPractice.floors[0].width).toBe(1280);
-    expect(agoraPractice.floors[0].height).toBe(854);
+  it('is the reference image scaled down 0.55: 704x470, not 1280x854', () => {
+    expect(PRACTICE_ROOM_SCALE).toBe(0.55);
+    expect(PRACTICE_IMAGE_W).toBe(1280);
+    expect(PRACTICE_IMAGE_H).toBe(854);
+    expect(PRACTICE_ROOM_W).toBe(704);
+    expect(PRACTICE_ROOM_H).toBe(470);
+    expect(agoraPractice.floors[0].width).toBe(704);
+    expect(agoraPractice.floors[0].height).toBe(470);
+    // Aspect preserved — the picture is smaller, not warped.
+    expect(Math.abs((PRACTICE_ROOM_W / PRACTICE_ROOM_H) - (1280 / 854))).toBeLessThan(0.01);
     expect(PRACTICE_ROOM_IMAGE_KEY).toBe('agora-practice-room');
     expect(PRACTICE_ROOM_IMAGE_PATH).toBe('/assets/sprites/agora-practice-room.jpg');
   });
@@ -185,7 +199,41 @@ describe('marker and identity', () => {
   });
 });
 
-describe('ground floor geometry (measured from the reference)', () => {
+describe('scale yardsticks: the player and the live Agora are untouched', () => {
+  it('the live Agora ground floor is still 1200x700', () => {
+    expect(GROUND_FLOOR_W).toBe(1200);
+    expect(GROUND_FLOOR_H).toBe(700);
+    expect(agora.floors[0].width).toBe(1200);
+    expect(agora.floors[0].height).toBe(700);
+  });
+
+  it('the live Milo is still 120px tall — the yardstick the scale was picked from', () => {
+    expect(MILO_DISPLAY_HEIGHT).toBe(120);
+    // Painted Milo's visible height (~215px at 1:1) scales to
+    // ~118px at 0.55 — the same height as the live Milo.
+    expect(Math.round(215 * PRACTICE_ROOM_SCALE)).toBe(118);
+  });
+
+  it('the practice layout defines no player/avatar size override', () => {
+    expect(agoraPractice.playerScale).toBeUndefined();
+    expect(agoraPractice.avatarScale).toBeUndefined();
+    expect(agoraPractice.avatarTargetHeight).toBeUndefined();
+  });
+
+  it('every practice coordinate is the v1 1:1 value x 0.55', () => {
+    // Spot-check the scaled constants against the v1 numbers
+    // (Math.round, as in the layout's s()).
+    expect(PRACTICE_MILO.CLICK_CENTRE).toEqual({ x: Math.round(620 * 0.55), y: Math.round(165 * 0.55) });
+    expect(PRACTICE_MILO.TALK_POINT).toEqual({ x: Math.round(615 * 0.55), y: Math.round(380 * 0.55) });
+    expect(PRACTICE_WEST_DOOR_EXIT).toEqual({
+      x: Math.round(60 * 0.55), y: Math.round(385 * 0.55),
+      w: Math.round(150 * 0.55), h: Math.round(45 * 0.55),
+    });
+    expect(agoraPractice.spawnF1).toEqual({ x: Math.round(500 * 0.55), y: Math.round(800 * 0.55) });
+  });
+});
+
+describe('ground floor geometry (measured from the reference, scaled 0.55)', () => {
   const ground = agoraPractice.floors[0];
 
   it('has two floors: ground + patio', () => {
@@ -196,6 +244,7 @@ describe('ground floor geometry (measured from the reference)', () => {
 
   it('spawns inside the walkable boundary, on open floor', () => {
     const spawn = agoraPractice.spawnF1;
+    expect(spawn).toEqual({ x: 275, y: 440 });
     expect(pointInPolygon(spawn, PRACTICE_BOUNDARY)).toBe(true);
     for (const s of solidZones(ground)) {
       expect(rectsIntersect(
@@ -211,11 +260,11 @@ describe('ground floor geometry (measured from the reference)', () => {
     expect(bar.interact).toBe(true);
     expect(bar.solid).toBe(true);
     expect(bar.label).toMatch(/Bar/i);
-    // The painted counter's front face in the illustration.
-    expect(bar.x).toBe(280);
-    expect(bar.y).toBe(360);
-    expect(bar.w).toBe(520);
-    expect(bar.h).toBe(70);
+    // The painted counter's front face in the illustration, x 0.55.
+    expect(bar.x).toBe(154);
+    expect(bar.y).toBe(198);
+    expect(bar.w).toBe(286);
+    expect(bar.h).toBe(39);
   });
 
   it('has NO employee zone — Milo is the painted Milo, not a sprite', () => {
@@ -250,6 +299,7 @@ describe('ground floor geometry (measured from the reference)', () => {
     expect(exit.solid).toBe(false);
     expect(exit.x).toBe(PRACTICE_WEST_DOOR_EXIT.x);
     expect(exit.y).toBe(PRACTICE_WEST_DOOR_EXIT.y);
+    expect(PRACTICE_WEST_DOOR_EXIT).toEqual({ x: 33, y: 212, w: 83, h: 25 });
     // The whole strip is walkable floor.
     expect(pointInPolygon({ x: exit.x + 10, y: exit.y + 10 }, PRACTICE_BOUNDARY)).toBe(true);
     expect(pointInPolygon({ x: exit.x + exit.w - 10, y: exit.y + exit.h - 10 }, PRACTICE_BOUNDARY)).toBe(true);
@@ -281,25 +331,26 @@ describe('painted Milo (no sprite — the illustration IS Milo)', () => {
     }
     // Her face is behind the bar, up in the picture; the talk
     // point is on the floor in front of the bar.
-    expect(PRACTICE_MILO.CLICK_CENTRE.y).toBeLessThan(300);
-    expect(PRACTICE_MILO.TALK_POINT.y).toBeGreaterThan(300);
+    expect(PRACTICE_MILO.CLICK_CENTRE).toEqual({ x: 341, y: 91 });
+    expect(PRACTICE_MILO.CLICK_CENTRE.y).toBeLessThan(200);
+    expect(PRACTICE_MILO.TALK_POINT.y).toBeGreaterThan(200);
   });
 
   it('talk range reaches a player standing at the bar', () => {
-    expect(isPaintedMiloTalkPoint(615, 470)).toBe(true);
-    expect(isPaintedMiloTalkPoint(615, 380)).toBe(true);
-    expect(isPaintedMiloTalkPoint(100, 800)).toBe(false);
+    expect(isPaintedMiloTalkPoint(338, 260)).toBe(true);
+    expect(isPaintedMiloTalkPoint(338, 209)).toBe(true);
+    expect(isPaintedMiloTalkPoint(100, 440)).toBe(false);
   });
 
   it('click hits her face and misses the bar counter', () => {
-    expect(isPaintedMiloClick(620, 165)).toBe(true);
-    expect(isPaintedMiloClick(620, 500)).toBe(false);
-    expect(isPaintedMiloClick(100, 165)).toBe(false);
+    expect(isPaintedMiloClick(341, 91)).toBe(true);
+    expect(isPaintedMiloClick(341, 275)).toBe(false);
+    expect(isPaintedMiloClick(100, 91)).toBe(false);
   });
 
   it('order range matches the talk range at the bar', () => {
-    expect(isPaintedMiloOrderRange(615, 470)).toBe(true);
-    expect(isPaintedMiloOrderRange(100, 800)).toBe(false);
+    expect(isPaintedMiloOrderRange(338, 260)).toBe(true);
+    expect(isPaintedMiloOrderRange(100, 440)).toBe(false);
   });
 });
 
@@ -333,10 +384,10 @@ describe('RoomLayout draws the picture, not code art', () => {
     expect(images).toHaveLength(1);
     const img = images[0];
     expect(img.key).toBe(PRACTICE_ROOM_IMAGE_KEY);
-    expect(img.x).toBe(640);
-    expect(img.y).toBe(427);
-    expect(img.displayW).toBe(1280);
-    expect(img.displayH).toBe(854);
+    expect(img.x).toBe(352);
+    expect(img.y).toBe(235);
+    expect(img.displayW).toBe(704);
+    expect(img.displayH).toBe(470);
     expect(img.depth).toBe(DEPTH.GROUND + 1);
     expect(layout._practiceImage).not.toBeNull();
   });
@@ -344,9 +395,9 @@ describe('RoomLayout draws the picture, not code art', () => {
   it('registers the bar as interactable and the west door as an escalator, and nothing else', () => {
     const { layout } = drawLayoutWithRecorder('agora-practice', 'Agora Practice', agoraPractice, 0);
     expect(layout.interactZones.map((z) => z.type)).toEqual(['counter']);
-    expect(layout.checkEscalator(135, 410)?.toFloor).toBe(1);
-    expect(layout.checkEscalator(135, 200)).toBeNull();
-    expect(layout.checkEscalator(640, 800)).toBeNull();
+    expect(layout.checkEscalator(74, 224)?.toFloor).toBe(1);
+    expect(layout.checkEscalator(74, 110)).toBeNull();
+    expect(layout.checkEscalator(352, 440)).toBeNull();
   });
 
   it('draws no zone labels over the picture — only the Outside label and the floor badge', () => {
