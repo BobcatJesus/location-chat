@@ -374,6 +374,25 @@ export default class SpriteAvatarBase extends Phaser.GameObjects.Container {
     tryCreatePhoto(texKey);
   }
 
+  // Milo Sit v1 (`sq-milo-sit-v1`): sitting is a pose swap, and
+  // only Milo has a seated pose — the base implementation is a
+  // no-op, so a chibi (or a remote chibi) simply never sits. The
+  // scene gates the whole interaction on avatarModel === 'milo'
+  // before it ever calls this; MiloAvatar overrides it for real.
+  // Returns this, like the other avatar setters.
+  setSitting(_sitting) {
+    return this;
+  }
+
+  // The height the face sits at — the standing target height, or
+  // the seated display height for a sitting Milo (MiloAvatar
+  // overrides this). The drink mug/glass and the drunk stars hang
+  // off the face, so they follow the pose instead of floating at
+  // standing height over a seated figure.
+  _faceHeight() {
+    return this._targetHeight;
+  }
+
   // Drunkenness, 0 (sober) to 1 (fully wobbly). The scene owns the
   // buzz math — drinks in, time out — the avatar owns the
   // performance: a lean from the feet, an occasional stumble, and
@@ -396,7 +415,7 @@ export default class SpriteAvatarBase extends Phaser.GameObjects.Container {
         this._stars.push(st);
       }
     }
-    const cy = -this._targetHeight - 5;
+    const cy = -this._faceHeight() - 5;
     this._stars.forEach((st, i) => {
       const a = t * 2.4 + (i * Math.PI * 2) / 3;
       st.setPosition(Math.cos(a) * 14, cy + Math.sin(a) * 5);
@@ -434,7 +453,7 @@ export default class SpriteAvatarBase extends Phaser.GameObjects.Container {
     const key = String(this._frameKeys?.front?.[0] || '');
     const model = key.split('-')[0];
     const fill = FILL[model] ?? 0.85;
-    const faceY = -Math.round(this._targetHeight * fill * 0.8);
+    const faceY = -Math.round(this._faceHeight() * fill * 0.8);
     const handX = this._dir === 'side' ? (this._facingLeft ? -11 : 11) : 6;
     const handY = Math.round(faceY * 0.45);
 
@@ -487,7 +506,7 @@ export default class SpriteAvatarBase extends Phaser.GameObjects.Container {
     const key = String(this._frameKeys?.front?.[0] || '');
     const model = key.split('-')[0];
     const fill = FILL[model] ?? 0.85;
-    const faceY = -Math.round(this._targetHeight * fill * 0.8);
+    const faceY = -Math.round(this._faceHeight() * fill * 0.8);
     const handX = this._dir === 'side' ? (this._facingLeft ? -11 : 11) : 6;
     const handY = Math.round(faceY * 0.45);
 

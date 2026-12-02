@@ -109,6 +109,14 @@ import {
 } from './layouts/agoraPractice.js';
 import { normalizeAvatarModel } from '../game/entities/avatarModels';
 import { isOutdoorLocation } from './outdoorRoomDetection.js';
+// Milo Sit v1 (`sq-milo-sit-v1`): the per-room seat map — where a
+// Milo player can sit (Agora + practice ground floors only).
+import {
+  MILO_SIT_MARKER,
+  SIT_CLICK_RADIUS,
+  nearestSeat,
+  seatAtPoint,
+} from './seats.js';
 
 function getTimeOfDayMood(date = new Date()) {
   if (date && typeof date === 'object' && 'label' in date && 'tone' in date) {
@@ -1016,7 +1024,24 @@ export class VillageScene extends Phaser.Scene {
     this._drinkAnimUntil = 0;
     this._serveBubbleFrom = 0;
     this._buzz = new Map();
+    // Milo Sit v1 (`sq-milo-sit-v1`): seated state — null standing,
+    // { seat, standX, standY } seated. The marker lives on the
+    // scene (not just in a comment) so it survives minification
+    // into the built bundle, like the layout markers.
+    this._sitMarker = MILO_SIT_MARKER;
+    this._seated = null;
+    this._lastSentSitting = false;
     this.drinkPrompt = this.add.text(0, 0, '🍺 Order a drink · 2 coins [E]', {
+      fontSize: '15px',
+      color: '#7c2d12',
+      backgroundColor: 'rgba(255,255,255,0.85)',
+      padding: { x: 8, y: 4 },
+    }).setOrigin(0.5, 1).setDepth(DEPTH.UI).setAlpha(0);
+
+    // Milo Sit v1 (`sq-milo-sit-v1`): the sit / stand prompt —
+    // "Sit on the teal couch [E]" near a seat, "Stand up [E]"
+    // while seated. Same style as the other prompts.
+    this.sitPrompt = this.add.text(0, 0, '🪑 Sit down [E]', {
       fontSize: '15px',
       color: '#7c2d12',
       backgroundColor: 'rgba(255,255,255,0.85)',
@@ -1163,6 +1188,20 @@ export class VillageScene extends Phaser.Scene {
     this.tapDot = this.add.circle(0, 0, 6, 0xffffff, 0).setDepth(DEPTH.OVERHEAD);
     this.input.on('pointerdown', (ptr) => {
       if (this.roomEditor?.isActive) return; // editor handles its own clicks
+      // Milo Sit v1 (`sq-milo-sit-v1`): while seated, a click on
+      // your own seat stands you up and consumes the click; a
+      // click anywhere else stands you up AND keeps going below,
+      // so it walks you there (or talks to Milo, or opens the
+      // puzzle table) like a normal click. Either way you are
+      // standing again before the rest of the handler runs.
+      if (this._seated) {
+        const seat = this._seated.seat;
+        if (Math.hypot(ptr.worldX - seat.x, ptr.worldY - seat.y) <= SIT_CLICK_RADIUS) {
+          this._standUp();
+          return;
+        }
+        this._standUp();
+      }
       const bt = this._bartenderNpc();
       if (bt
         && Math.hypot(ptr.worldX - bt.gx, ptr.worldY - bt.gy) < 46
@@ -1397,6 +1436,19 @@ export class VillageScene extends Phaser.Scene {
           this.onSystemNotice?.('You seem to be offline — try again when you’re connected.');
         }
       } catch {}
+      // Milo Sit v1 (`sq-milo-sit-v1`): a click/tap ON a seat sits
+      // you down — only when you are already standing next to it
+      // (nearestSeat) and the click landed on that same seat.
+      // The furniture search taps above already ran, so clicking
+      // a couch still counts toward a hidden-item search, and
+      // clicking a table still counts toward a puzzle piece.
+      if (!this._seated) {
+        const seat = this._seatAtPoint(ptr.worldX, ptr.worldY);
+        if (seat && this._nearestSeat() === seat) {
+          this._sitDown();
+          return;
+        }
+      }
       this.target = target;
       this.tapDot.setPosition(ptr.worldX, ptr.worldY).setAlpha(0.7);
       this.tweens.add({ targets: this.tapDot, alpha: 0, duration: 400 });
@@ -1626,6 +1678,11 @@ export class VillageScene extends Phaser.Scene {
       if (localAvatar) {
         this.player.avatar = localAvatar;
         if (this.avatarState.photo) localAvatar.attachPhoto(this, this.avatarState.photo);
+        // Milo Sit v1 (`sq-milo-sit-v1`): a respawned avatar (the
+        // recovery path when the avatar went missing) keeps the
+        // pose — otherwise a seated player would respawn standing
+        // while _seated still blocks walking.
+        if (this._seated) localAvatar.setSitting?.(true);
         this.cameras.main.centerOn(spawn.x, spawn.y);
         if (this.cameraMode !== 'overview') {
           this.cameras.main.startFollow(localAvatar, true, 0.1, 0.1);
@@ -1864,6 +1921,14 @@ export class VillageScene extends Phaser.Scene {
       // Milo NPC v1 (`sq-milo-npc-v1`): talk to Milo at the Agora
       // coffee bar — her dialogue panel (portrait, lines, drinks).
       this._openMiloPanel();
+    } else if (kind === 'sit') {
+      // Milo Sit v1 (`sq-milo-sit-v1`): sit down on the nearest
+      // seat — the seated pose, at the seat, until you stand up.
+      this._sitDown();
+    } else if (kind === 'stand') {
+      // Milo Sit v1 (`sq-milo-sit-v1`): stand back up, where you
+      // sat down from.
+      this._standUp();
     } else if (kind === 'bar' || kind === 'coffee-bar') {
       this._tryBuyDrink();
     } else if (kind === 'shop') {
@@ -1897,6 +1962,10 @@ export class VillageScene extends Phaser.Scene {
   // away where they are.)
   getInteractKind() {
     if (!this.player) return null;
+    // Milo Sit v1 (`sq-milo-sit-v1`): while seated, E always stands
+    // you up — first, before every other kind, so a seat under a
+    // puzzle table or next to Milo never traps the key.
+    if (this._seated) return 'stand';
     if (this.duckPond?.nearestPettableDuck(this.player.gx, this.player.gy)) return 'duck';
     if (this.hiddenKey?.nearestKey(this.player.gx, this.player.gy)) return 'key';
     const nearPond = this.duckPond?.nearestFeedablePond(this.player.gx, this.player.gy);
@@ -1943,6 +2012,15 @@ export class VillageScene extends Phaser.Scene {
     // E key / mobile button picks it up the same way.
     if (this.floorLitterSystem?.nearestLitter(this.player.gx, this.player.gy)) return 'floor-item';
     if (this.decorSystem?.nearestDecoration(this.player.gx, this.player.gy)) return 'decoration';
+    // Milo Sit v1 (`sq-milo-sit-v1`): sitting wins over the bar,
+    // the jukebox and talking to Milo — the Table 1 seat sits
+    // inside Milo's talk radius, and without this E would talk to
+    // her instead of sitting you down. It loses to everything
+    // above (picking things up, petting the cat, the puzzle
+    // table): E clears the litter / reads the note first, then a
+    // second E sits. The puzzle board still opens by clicking the
+    // table, and Milo still talks by clicking her.
+    if (this._nearestSeat()) return 'sit';
     // Bread Shop v1 (`sq-bread-shop-v1`): the Register counter in
     // a food-shop room. Checked before the shelves — the counter
     // sits ~60px from the first shelf row, and standing at the
@@ -2024,6 +2102,63 @@ export class VillageScene extends Phaser.Scene {
       if (d < bestD) { bestD = d; best = z; }
     }
     return best ? { label: best.label } : null;
+  }
+
+  // ---- Milo Sit v1 (`sq-milo-sit-v1`) -------------------------------
+  //
+  // Sitting is Milo-only: only the human avatar has a seated pose
+  // (public/assets/sprites/milo-sit.png). Chibis have no sit art,
+  // so _canSit is false for them and no seat prompt or kind ever
+  // fires — they walk past the couches like always. Sitting is
+  // local state (the seat, and where you sat down from) plus a
+  // broadcast flag, so other players see the pose too.
+
+  /** True when this player can sit — a Milo human avatar. */
+  _canSit() {
+    return String(this.avatarState?.avatarModel || '') === 'milo';
+  }
+
+  /** The seat I am standing next to, or null. */
+  _nearestSeat() {
+    if (!this.player || !this._canSit()) return null;
+    return nearestSeat(this.roomId, this.currentFloor, this.player.gx, this.player.gy);
+  }
+
+  /** The seat a click/tap at (wx, wy) landed on, or null. */
+  _seatAtPoint(wx, wy) {
+    if (!this.player || !this._canSit()) return null;
+    return seatAtPoint(this.roomId, this.currentFloor, wx, wy);
+  }
+
+  /** Sit down on the nearest seat: teleport to the seat's spot,
+   *  swap to the sit pose, and stop walking. Standing up returns
+   *  you to the spot you sat down from — never inside the solid
+   *  couch or under the table. Returns false when there is no
+   *  seat near (or you are already seated). */
+  _sitDown() {
+    const seat = this._nearestSeat();
+    if (!seat || this._seated) return false;
+    this._seated = { seat, standX: this.player.gx, standY: this.player.gy };
+    this.player.gx = seat.x;
+    this.player.gy = seat.y;
+    this.target = null;
+    this.player.avatar?.setSitting?.(true);
+    this.player.sync();
+    return true;
+  }
+
+  /** Stand back up where you sat down from, and swap back to the
+   *  standing sprite at the same spot. Returns false when you
+   *  were not seated. */
+  _standUp() {
+    if (!this._seated) return false;
+    const { standX, standY } = this._seated;
+    this._seated = null;
+    this.player.gx = standX;
+    this.player.gy = standY;
+    this.player.avatar?.setSitting?.(false);
+    this.player.sync();
+    return true;
   }
 
   // Bread Shop v1 (`sq-bread-shop-v1`): the nearest shop counter
@@ -3056,6 +3191,10 @@ export class VillageScene extends Phaser.Scene {
               remotePlayer.facingLeft = ddx < 0;
             }
           }
+          // Milo Sit v1 (`sq-milo-sit-v1`): room_state also carries
+          // the pose, so a Milo who was already seated when you
+          // joined still reads as seated.
+          if (player.sitting !== undefined) remotePlayer.avatar?.setSitting?.(Boolean(player.sitting));
           remotePlayer.sync();
           // Quest badges v1: keep their badge record fresh from the
           // room state too (room_state re-renders on the fallback
@@ -3100,7 +3239,7 @@ export class VillageScene extends Phaser.Scene {
       if (socketId) this._updateRemoteBadges(socketId, badges);
     });
 
-    socket.on('player_moved', ({ socketId, x, y }) => {
+    socket.on('player_moved', ({ socketId, x, y, sitting }) => {
       const remotePlayer = this.remotePlayers.get(socketId);
       if (remotePlayer) {
         const nextPoint = this._clampRemotePosition(x, y);
@@ -3115,6 +3254,10 @@ export class VillageScene extends Phaser.Scene {
         remotePlayer.movingUntil = this.time.now + 220;
         remotePlayer.gx = nextPoint.x;
         remotePlayer.gy = nextPoint.y;
+        // Milo Sit v1 (`sq-milo-sit-v1`): a seated remote Milo
+        // shows the sit pose; a standing one shows the standing
+        // sprite. Chibis ignore it (base setSitting is a no-op).
+        if (sitting !== undefined) remotePlayer.avatar?.setSitting?.(Boolean(sitting));
         remotePlayer.sync();
       }
     });
@@ -3903,6 +4046,10 @@ export class VillageScene extends Phaser.Scene {
       });
       if (!avatar || this.remotePlayers.has(socketId)) return;
       if (avatarState.photo) avatar.attachPhoto(this, avatarState.photo);
+      // Milo Sit v1 (`sq-milo-sit-v1`): a remote Milo who joins
+      // already seated (room_state / player_joined carry it) shows
+      // the sit pose from the first frame.
+      avatar.setSitting?.(Boolean(player?.sitting));
       const remotePlayer = {
         userKey,
         gx: spawnPoint.x,
@@ -4167,6 +4314,14 @@ export class VillageScene extends Phaser.Scene {
     const kbU = !typing && (this.cursors?.up.isDown    || this.wasd?.W.isDown);
     const kbD = !typing && (this.cursors?.down.isDown  || this.wasd?.S.isDown);
 
+    // Milo Sit v1 (`sq-milo-sit-v1`): a movement key stands you up
+    // first — then the same held key walks you away in this same
+    // frame. With no movement key, a seated player simply does not
+    // move: the tap target is dropped and dx/dy stay 0 below, so
+    // the avatar idles in the sit pose instead of walking.
+    if (this._seated && (kbL || kbR || kbU || kbD)) this._standUp();
+    if (this._seated) this.target = null;
+
     if (kbL || kbR || kbU || kbD) {
       this.target = null;
       if (kbL) dx -= 1; if (kbR) dx += 1;
@@ -4331,6 +4486,11 @@ export class VillageScene extends Phaser.Scene {
     // prompts below already said "· tap" on touch — same idea.
     const isTouchDevice = typeof window !== 'undefined' && ('ontouchstart' in window || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0));
     const noE = (text) => (isTouchDevice ? text.replace(' [E]', '') : text);
+    // Milo Sit v1 (`sq-milo-sit-v1`): the E action right now — the
+    // sit / stand prompt below mirrors it exactly, and the bar,
+    // jukebox, shelf and shop prompts yield to it (sitting wins
+    // the E key over talking to Milo and ordering a drink).
+    const interactKind = this.getInteractKind();
     const nearDuck = this.duckPond?.nearestPettableDuck(this.player.gx, this.player.gy);
     const nearPond = this.duckPond?.nearestFeedablePond(this.player.gx, this.player.gy);
     // Pet prompt wins when a duck is right next to you; otherwise the
@@ -4453,7 +4613,7 @@ export class VillageScene extends Phaser.Scene {
 
     // Bookshelf: prompt near interactable shelves (duck prompt takes priority).
     const nearShelf = this._nearestShelf();
-    if (nearShelf && !nearPond) {
+    if (nearShelf && !nearPond && interactKind !== 'sit') {
       this.shelfPrompt.setText(noE(`📚 ${nearShelf.label} [E]`)).setPosition(this.player.gx, this.player.gy - 60).setAlpha(1);
     } else {
       this.shelfPrompt.setAlpha(0);
@@ -4488,7 +4648,7 @@ export class VillageScene extends Phaser.Scene {
     // Jukebox: prompt near jukeboxes (pond and shelf prompts take priority).
     // Client-side audio: play CC-licensed tracks when near any jukebox.
     const nearJukebox = this._nearestJukebox();
-    if (nearJukebox && !nearPond && !nearShelf) {
+    if (nearJukebox && !nearPond && !nearShelf && interactKind !== 'sit') {
       this.jukeboxPrompt.setText(noE('🎵 Jukebox [E]')).setPosition(this.player.gx, this.player.gy - 60).setAlpha(1);
     } else {
       this.jukeboxPrompt.setAlpha(0);
@@ -4527,19 +4687,20 @@ export class VillageScene extends Phaser.Scene {
     } else if (nearBar && (myOrderActive || this.time.now < (this._drinkAnimUntil || 0))) {
       // Your drink is being poured / drunk: no prompt over the mug.
       this.drinkPrompt.setAlpha(0);
-    } else if (nearMilo && !nearPond && !nearShelf && !nearJukebox) {
+    } else if (nearMilo && !nearPond && !nearShelf && !nearJukebox && interactKind !== 'sit') {
       // Milo NPC v1 (`sq-milo-npc-v1`): near Milo the prompt is to
       // talk to her — her panel (not the bar's decor shop) is what
-      // E opens there.
+      // E opens there. (Milo Sit v1: at the Table 1 seat sitting
+      // wins the key, so this prompt yields to the sit prompt.)
       this.drinkPrompt.setText(noE('☕ Talk to Milo [E]')).setPosition(this.player.gx, this.player.gy - 60).setAlpha(1);
-    } else if (canOrder && !nearPond && !nearShelf && !nearJukebox) {
+    } else if (canOrder && !nearPond && !nearShelf && !nearJukebox && interactKind !== 'sit') {
       // Agora's coffee bar gets a coffee prompt (not a beer one) —
       // Milo serves coffee via the instant-buy path, -2 coins.
       // Decoration Shop v1: E at the Agora bar opens the shop
       // (coffee or a decoration), so the prompt says so.
       const isCoffeeBar = /coffee/i.test(nearBar?.label || '');
       this.drinkPrompt.setText(bartender ? '🍺 Talk to the bartender to order · 2 coins' : (isCoffeeBar ? `🎄☕ Coffee bar — coffee or decorations ${eHint('☕')}` : `🍺 Buy a drink · 2 coins ${eHint('🍺')}`)).setPosition(this.player.gx, this.player.gy - 60).setAlpha(1);
-    } else if (nearBar && bartender && !nearBartender && !myOrderActive && !nearPond && !nearShelf && !nearJukebox) {
+    } else if (nearBar && bartender && !nearBartender && !myOrderActive && !nearPond && !nearShelf && !nearJukebox && interactKind !== 'sit') {
       this.drinkPrompt.setText('🍺 Get closer to the bartender to order').setPosition(this.player.gx, this.player.gy - 60).setAlpha(1);
     } else {
       this.drinkPrompt.setAlpha(0);
@@ -4552,7 +4713,7 @@ export class VillageScene extends Phaser.Scene {
     // at all — the counter simply does nothing there.
     const nearShop = this._nearestShopCounter();
     const shopStock = nearShop ? this._shopStock() : [];
-    if (nearShop && shopStock.length > 0 && !nearPond && !nearShelf && !nearJukebox) {
+    if (nearShop && shopStock.length > 0 && !nearPond && !nearShelf && !nearJukebox && interactKind !== 'sit') {
       this.shopPrompt.setText(`🛒 Buy bread · 3 coins ${eHint('🛒')}`).setPosition(this.player.gx, this.player.gy - 60).setAlpha(1);
     } else {
       this.shopPrompt.setAlpha(0);
@@ -4566,10 +4727,26 @@ export class VillageScene extends Phaser.Scene {
     // shop). The prompt hides when the doll is owned (nothing
     // left to buy) or not carried.
     const nearKrampusRegister = this.krampusDollSystem?.nearestRegister();
-    if (nearKrampusRegister && !nearPond && !nearShelf && !nearJukebox) {
+    if (nearKrampusRegister && !nearPond && !nearShelf && !nearJukebox && interactKind !== 'sit') {
       this.krampusPrompt.setText(`😈 Buy the Krampus doll · 50 coins ${eHint('😈')}`).setPosition(this.player.gx, this.player.gy - 60).setAlpha(1);
     } else {
       this.krampusPrompt.setAlpha(0);
+    }
+
+    // Milo Sit v1 (`sq-milo-sit-v1`): "Sit [E]" near a seat (Milo
+    // avatar only — chibis never get the kind, so they never see
+    // this), "Stand up [E]" while seated. The kind above is the
+    // whole condition: 'sit' / 'stand' fire exactly when sitting
+    // is the E action, so no other-prompt condition is needed
+    // here — and the bar / jukebox / shelf / shop prompts above
+    // yield to it via their interactKind guard.
+    if (interactKind === 'stand') {
+      this.sitPrompt.setText(noE('🪑 Stand up [E]')).setPosition(this.player.gx, this.player.gy - 60).setAlpha(1);
+    } else if (interactKind === 'sit') {
+      const seat = this._nearestSeat();
+      this.sitPrompt.setText(noE(`🪑 Sit on ${seat?.label || 'the seat'} [E]`)).setPosition(this.player.gx, this.player.gy - 60).setAlpha(1);
+    } else {
+      this.sitPrompt.setAlpha(0);
     }
 
     // Agora 3/4 Perspective v2 (`sq-agora-perspective-34-v2`):
@@ -4594,6 +4771,7 @@ export class VillageScene extends Phaser.Scene {
         this.lightsPrompt, this.snowPrompt, this.shelfPrompt,
         this.decorPrompt, this.mailPrompt, this.jukeboxPrompt,
         this.drinkPrompt, this.shopPrompt, this.krampusPrompt,
+        this.sitPrompt,
       ]) {
         if (prompt && prompt.alpha > 0) {
           const minPromptX = clampAgoraPromptX(prompt.x, prompt.width, prompt.y);
@@ -4663,9 +4841,15 @@ export class VillageScene extends Phaser.Scene {
     if (this.tickAccum >= TICK_MS && this.socket?.connected) {
       this.tickAccum = 0;
       const { gx, gy } = this.player;
-      if (gx !== this.lastPos.x || gy !== this.lastPos.y) {
-        this.socket.emit('send_move', { roomId: this.roomId, x: gx, y: gy, direction: this.dir });
+      // Milo Sit v1 (`sq-milo-sit-v1`): sitting changes no
+      // position, so it needs its own change flag — otherwise the
+      // sit-down never reaches the room and nobody else sees the
+      // pose. The server relays `sitting` in player_moved.
+      const sitting = Boolean(this._seated);
+      if (gx !== this.lastPos.x || gy !== this.lastPos.y || sitting !== this._lastSentSitting) {
+        this.socket.emit('send_move', { roomId: this.roomId, x: gx, y: gy, direction: this.dir, sitting });
         this.lastPos = { x: gx, y: gy };
+        this._lastSentSitting = sitting;
       }
     }
   }
@@ -5046,6 +5230,14 @@ export class VillageScene extends Phaser.Scene {
   _switchFloor(floorIndex) {
     if (floorIndex === this.currentFloor) return;
     if (!this.layout.floors[floorIndex]) return;
+    // Milo Sit v1 (`sq-milo-sit-v1`): changing floors stands you
+    // up — the seat you were on is on another floor, and the new
+    // floor's spawn is a standing spot. Silent (no stand-up
+    // teleport back — the floor switch already moves you).
+    if (this._seated) {
+      this._seated = null;
+      this.player.avatar?.setSitting?.(false);
+    }
     this.currentFloor = floorIndex;
     this.roomLayout.drawFloor(floorIndex);
     // Agora & Lola's new areas v1 (`sq-agora-lola-areas-v1`):

@@ -1,0 +1,555 @@
+// miloSit.test.js — SITTING for the human avatar Milo
+// (Milo Sit v1, `sq-milo-sit-v1`).
+//
+// The user asked: "can you use this image of a human avatar to
+// sit at couches and tables? need more directions? and how do we
+// decide to sit?" The v1 answer is built here, no more directions
+// needed: walk up to a couch or a cafe table and press E (or
+// click/tap the seat itself) to sit; press E again, click the
+// seat again, or press a walk key to stand up. One front-facing
+// SIT pose only — that is enough for v1, and the front pose shows
+// at every seat (a stated limit, not a bug).
+//
+// What is covered, and how:
+// * The sitting image, cut out transparent (the same flood-fill
+//   approach as the standing Milo sprite, but tolerance 4 —
+//   tolerance 24 walked through the soft edges and ate half the
+//   green pants), head-matched to the standing sprite (104px
+//   live, 212px in the practice room).
+// * The per-room seat map (Agora + practice ground floors): the
+//   teal couch, the mustard chair, the 4 cafe tables in each
+//   room — positions, radii, and the geometry that keeps seats
+//   out of the door / stairs / entrance zones.
+// * The scene wiring, by the repo's established pattern for
+//   scene behaviour (source-pattern checks, as in
+//   humanAvatarMilo.test.js): the 'sit' / 'stand' interact kinds,
+//   the sit prompt, the movement lock while seated, the
+//   stand-up-on-floor-switch, and the `sitting` broadcast so
+//   other players see the pose (server relay included).
+// * Chibis can NOT sit: sitting is gated on avatarModel 'milo'
+//   (only Milo has sit art), and the base avatar's setSitting is
+//   a no-op.
+// * The west-door exit still works (the seats were placed to
+//   avoid it, and the zones are asserted intact here).
+
+import { describe, it, expect } from 'vitest';
+import { readFileSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { inflateSync } from 'node:zlib';
+import {
+  MILO_SIT_MARKER,
+  MILO_SIT_SPRITE_KEY,
+  MILO_SIT_SPRITE_PATH,
+  MILO_SIT_SPRITE_W,
+  MILO_SIT_SPRITE_H,
+  MILO_SIT_HEAD_PX,
+  MILO_SIT_FIGURE_PX,
+  MILO_DISPLAY_HEIGHT,
+  MILO_PLAYER_AVATAR_TARGET_HEIGHT,
+  MILO_TALK_RADIUS,
+  PRACTICE_MILO_PLAYER_TARGET_HEIGHT,
+  miloSitDisplayHeight,
+} from '../src/village/miloState.js';
+import {
+  MILO_SIT_TEXTURE_KEY,
+} from '../src/game/entities/avatarTextures.js';
+import {
+  MILO_SIT_MARKER as SEATS_MARKER,
+  SIT_CLICK_RADIUS,
+  seatsForRoom,
+  nearestSeat,
+  seatAtPoint,
+} from '../src/village/seats.js';
+import { agora } from '../src/village/layouts/agora.js';
+import {
+  agoraPractice,
+  PRACTICE_WEST_DOOR_EXIT,
+  PRACTICE_ROOM_W,
+  PRACTICE_ROOM_H,
+} from '../src/village/layouts/agoraPractice.js';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const SRC = (...parts) => readFileSync(join(HERE, '..', 'src', ...parts), 'utf8');
+const SERVER = (...parts) => readFileSync(join(HERE, '..', 'server', ...parts), 'utf8');
+const SIT_PNG_ABS = join(HERE, '..', 'public', MILO_SIT_SPRITE_PATH.replace(/^\//, ''));
+
+// Minimal PNG decoder: 8-bit, colour type 6 (RGBA),
+// non-interlaced — same decoder shape as the Milo NPC tests.
+function decodePngRgba8(buf) {
+  let pos = 8;
+  let width;
+  let height;
+  let bitDepth;
+  let colorType;
+  let interlace;
+  const idat = [];
+  while (pos < buf.length) {
+    const len = buf.readUInt32BE(pos);
+    const type = buf.toString('ascii', pos + 4, pos + 8);
+    const data = buf.subarray(pos + 8, pos + 8 + len);
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      bitDepth = data[8];
+      colorType = data[9];
+      interlace = data[12];
+    } else if (type === 'IDAT') {
+      idat.push(data);
+    } else if (type === 'IEND') {
+      break;
+    }
+    pos += 12 + len;
+  }
+  if (bitDepth !== 8 || colorType !== 6) {
+    throw new Error(`unsupported PNG: bitDepth ${bitDepth} colorType ${colorType}`);
+  }
+  if (interlace !== 0) throw new Error('interlaced PNG not supported by this test decoder');
+  const raw = inflateSync(Buffer.concat(idat));
+  const stride = width * 4;
+  const out = Buffer.alloc(width * height * 4);
+  let p = 0;
+  for (let y = 0; y < height; y++) {
+    const filter = raw[p++];
+    const row = raw.subarray(p, p + stride);
+    p += stride;
+    const prev = y === 0 ? null : out.subarray((y - 1) * stride, y * stride);
+    const cur = out.subarray(y * stride, (y + 1) * stride);
+    for (let x = 0; x < stride; x++) {
+      const a = x >= 4 ? cur[x - 4] : 0;
+      const b = prev ? prev[x] : 0;
+      const c = prev && x >= 4 ? prev[x - 4] : 0;
+      const v = row[x];
+      let recon;
+      switch (filter) {
+        case 0: recon = v; break;
+        case 1: recon = (v + a) & 0xff; break;
+        case 2: recon = (v + b) & 0xff; break;
+        case 3: recon = (v + ((a + b) >> 1)) & 0xff; break;
+        case 4: {
+          const pa = Math.abs(b - c);
+          const pb = Math.abs(a - c);
+          const pc = Math.abs(a + b - 2 * c);
+          const pr = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+          recon = (v + pr) & 0xff;
+          break;
+        }
+        default: throw new Error(`unknown PNG filter ${filter}`);
+      }
+      cur[x] = recon;
+    }
+  }
+  return { width, height, data: out };
+}
+
+function alphaAt(img, x, y) {
+  return img.data[(y * img.width + x) * 4 + 3];
+}
+
+function opaqueBBox(img) {
+  let minX = img.width;
+  let minY = img.height;
+  let maxX = -1;
+  let maxY = -1;
+  for (let y = 0; y < img.height; y++) {
+    for (let x = 0; x < img.width; x++) {
+      if (alphaAt(img, x, y) > 0) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+}
+
+describe('sitting asset: the cut-out', () => {
+  it('exists at the game path, 690x1131, transparent background', () => {
+    expect(MILO_SIT_MARKER).toBe('sq-milo-sit-v1');
+    expect(SEATS_MARKER).toBe('sq-milo-sit-v1');
+    expect(MILO_SIT_SPRITE_KEY).toBe('milo-sit');
+    expect(MILO_SIT_SPRITE_PATH).toBe('/assets/sprites/milo-sit.png');
+    expect(existsSync(SIT_PNG_ABS)).toBe(true);
+    const img = decodePngRgba8(readFileSync(SIT_PNG_ABS));
+    expect(img.width).toBe(MILO_SIT_SPRITE_W);
+    expect(img.height).toBe(MILO_SIT_SPRITE_H);
+    expect(img.width).toBe(690);
+    expect(img.height).toBe(1131);
+    // Transparent corners — the dark background is gone.
+    for (const [cx, cy] of [[0, 0], [689, 0], [0, 1130], [689, 1130]]) {
+      for (let dx = 0; dx < 10; dx++) {
+        for (let dy = 0; dy < 10; dy++) {
+          const x = cx === 0 ? dx : cx - dx;
+          const y = cy === 0 ? dy : cy - dy;
+          expect(alphaAt(img, x, y)).toBe(0);
+        }
+      }
+    }
+  });
+
+  it('keeps the whole figure — beanie to sneakers, pants included', () => {
+    const img = decodePngRgba8(readFileSync(SIT_PNG_ABS));
+    const figure = opaqueBBox(img);
+    // Figure fills the frame (4px trim padding): beanie at the
+    // top, sneakers at the bottom, hair at the sides.
+    expect(figure.y).toBeLessThanOrEqual(10);
+    expect(figure.y + figure.h).toBeGreaterThanOrEqual(1120);
+    expect(figure.h).toBe(MILO_SIT_FIGURE_PX);
+    expect(figure.h).toBe(1123);
+    expect(figure.w).toBeGreaterThan(600);
+    // Apron centre opaque (torso kept), and the green pants kept
+    // — the tolerance-24 cut ate half the pants through the soft
+    // edges, so this is the regression check for tolerance 4.
+    expect(alphaAt(img, 345, 700)).toBe(255);
+    expect(alphaAt(img, 150, 800)).toBe(255);
+    expect(alphaAt(img, 100, 750)).toBe(255);
+  });
+
+  it('is head-matched to the standing sprite: 104 live, 212 in the practice room', () => {
+    // Standing head display at 120: 183 * 120/768 = 28.6px.
+    // Sit head is 310 of the 1131 frame, so the sit display
+    // height with the same head is 104 live and 212 at 244.
+    expect(MILO_SIT_HEAD_PX).toBe(310);
+    expect(MILO_SIT_FIGURE_PX).toBe(1123);
+    expect(miloSitDisplayHeight(MILO_PLAYER_AVATAR_TARGET_HEIGHT)).toBe(104);
+    expect(miloSitDisplayHeight(PRACTICE_MILO_PLAYER_TARGET_HEIGHT)).toBe(212);
+    const standingHead = (183 * MILO_DISPLAY_HEIGHT) / 768;
+    const sitHeadLive = (MILO_SIT_HEAD_PX * miloSitDisplayHeight(120)) / MILO_SIT_SPRITE_H;
+    expect(sitHeadLive).toBeCloseTo(standingHead, 0);
+    const sitHeadPractice = (MILO_SIT_HEAD_PX * miloSitDisplayHeight(244)) / MILO_SIT_SPRITE_H;
+    expect(sitHeadPractice).toBeCloseTo((183 * 244) / 768, 0);
+    // Seated she is SHORTER than standing (legs folded away),
+    // still clearly a person, not a chibi.
+    expect(miloSitDisplayHeight(120)).toBeLessThan(MILO_PLAYER_AVATAR_TARGET_HEIGHT);
+    expect(miloSitDisplayHeight(120)).toBeGreaterThan(64);
+  });
+
+  it('is one texture key, preloaded with the avatar frames', () => {
+    expect(MILO_SIT_TEXTURE_KEY).toBe('milo-sit');
+    const textures = SRC('game', 'entities', 'avatarTextures.js');
+    expect(textures).toContain('sq-milo-sit-v1');
+    expect(textures).toContain('MILO_SIT_TEXTURE_KEY');
+    expect(textures).toContain('scene.load.image(MILO_SIT_TEXTURE_KEY, MILO_SIT_SPRITE_PATH)');
+  });
+});
+
+describe('seat map: Agora ground floor', () => {
+  it('has 6 seats: 2 couches + 4 cafe tables', () => {
+    const seats = seatsForRoom('agora-houston', 0);
+    expect(seats).toHaveLength(6);
+    expect(seats.filter((s) => s.kind === 'couch')).toHaveLength(2);
+    expect(seats.filter((s) => s.kind === 'table')).toHaveLength(4);
+    expect(seats.map((s) => s.id)).toEqual([
+      'agora-couch-teal', 'agora-couch-mustard',
+      'agora-table-1', 'agora-table-2', 'agora-table-3', 'agora-table-4',
+    ]);
+  });
+
+  it('couch seats sit ON the couch rects from the layout', () => {
+    const ground = agora.floors[0];
+    const couches = ground.zones.filter((z) => z.type === 'couch');
+    expect(couches).toHaveLength(2);
+    for (const couch of couches) {
+      const seat = nearestSeat('agora-houston', 0, couch.x + couch.w / 2, couch.y + couch.h / 2);
+      expect(seat).not.toBeNull();
+      expect(seat.kind).toBe('couch');
+      expect(seat.x).toBe(couch.x + couch.w / 2);
+      expect(seat.y).toBe(couch.y + couch.h / 2);
+    }
+    expect(nearestSeat('agora-houston', 0, 340, 370).id).toBe('agora-couch-teal');
+    expect(nearestSeat('agora-houston', 0, 340, 460).id).toBe('agora-couch-mustard');
+  });
+
+  it('table seats sit 45-50px off the table centre, on open floor', () => {
+    const ground = agora.floors[0];
+    const tables = ground.zones.filter((z) => z.type === 'cafe_table');
+    expect(tables).toHaveLength(4);
+    for (const table of tables) {
+      const seat = seatsForRoom('agora-houston', 0).find((s) => s.label === table.label);
+      expect(seat).toBeDefined();
+      // Off the 60px table circle (r 30), close enough to read as
+      // sitting AT the table.
+      const d = Math.hypot(seat.x - table.x, seat.y - table.y);
+      expect(d).toBeGreaterThan(30);
+      expect(d).toBeLessThanOrEqual(50);
+    }
+    expect(nearestSeat('agora-houston', 0, 480, 400).id).toBe('agora-table-1');
+    expect(nearestSeat('agora-houston', 0, 850, 400).id).toBe('agora-table-2');
+    expect(nearestSeat('agora-houston', 0, 850, 540).id).toBe('agora-table-3');
+    expect(nearestSeat('agora-houston', 0, 500, 535).id).toBe('agora-table-4');
+  });
+
+  it('no seat is inside a door, stairs or entrance zone', () => {
+    const ground = agora.floors[0];
+    const walkThrough = ground.zones.filter((z) =>
+      z.type === 'door' || z.type === 'stairs' || z.type === 'entry');
+    expect(walkThrough.length).toBeGreaterThanOrEqual(4);
+    for (const seat of seatsForRoom('agora-houston', 0)) {
+      for (const z of walkThrough) {
+        const inside = seat.x >= z.x && seat.x <= z.x + (z.w || 0)
+          && seat.y >= z.y && seat.y <= z.y + (z.h || 0);
+        expect(inside).toBe(false);
+      }
+      // Inside the ground-floor boundary (x 200..1100, y 200..650).
+      expect(seat.x).toBeGreaterThanOrEqual(200);
+      expect(seat.x).toBeLessThanOrEqual(1100);
+      expect(seat.y).toBeGreaterThanOrEqual(200);
+      expect(seat.y).toBeLessThanOrEqual(650);
+    }
+    // Table 3 sits NORTH on purpose: its south side is the patio
+    // door zone, and walking there would whisk you outside.
+    const table3 = seatsForRoom('agora-houston', 0).find((s) => s.id === 'agora-table-3');
+    expect(table3.y).toBeLessThan(580);
+  });
+
+  it('Table 1 sits inside Milo talk range — so sit must win the E key over talking to her', () => {
+    // Milo NPC stands at (580,300), MILO_TALK_RADIUS 150.
+    // The Table 1 seat (480,395) is ~138px away: without sit
+    // priority in getInteractKind, E would talk to Milo instead
+    // of sitting you down. (She still talks when clicked.)
+    const table1 = seatsForRoom('agora-houston', 0).find((s) => s.id === 'agora-table-1');
+    const d = Math.hypot(table1.x - 580, table1.y - 300);
+    expect(d).toBeLessThan(MILO_TALK_RADIUS);
+    // ...and every seat sits OUTSIDE the puzzle table's E range
+    // (table at (650,389), TABLE_RANGE 130 in PuzzleQuest.js),
+    // so sitting never swallows the puzzle board either.
+    const puzzleTable = { x: 650, y: 389 };
+    for (const seat of seatsForRoom('agora-houston', 0)) {
+      expect(Math.hypot(seat.x - puzzleTable.x, seat.y - puzzleTable.y)).toBeGreaterThan(130);
+    }
+  });
+
+  it('nothing to sit on away from the seats', () => {
+    expect(nearestSeat('agora-houston', 0, 600, 560)).toBeNull();
+    expect(nearestSeat('agora-houston', 0, 100, 100)).toBeNull();
+    expect(nearestSeat('agora-houston', 0, 1050, 600)).toBeNull();
+  });
+});
+
+describe('seat map: practice room ground floor', () => {
+  it('has 4 seats: 2 couches + 2 tables, inside the 704x470 room', () => {
+    const seats = seatsForRoom('agora-practice', 0);
+    expect(seats).toHaveLength(4);
+    expect(seats.filter((s) => s.kind === 'couch')).toHaveLength(2);
+    expect(seats.filter((s) => s.kind === 'table')).toHaveLength(2);
+    for (const seat of seats) {
+      expect(seat.x).toBeGreaterThanOrEqual(0);
+      expect(seat.x).toBeLessThanOrEqual(PRACTICE_ROOM_W);
+      expect(seat.y).toBeGreaterThanOrEqual(0);
+      expect(seat.y).toBeLessThanOrEqual(PRACTICE_ROOM_H);
+    }
+  });
+
+  it('couch seats sit ON the painted couch rects', () => {
+    const ground = agoraPractice.floors[0];
+    const couches = ground.zones.filter((z) => z.type === 'couch');
+    expect(couches).toHaveLength(2);
+    for (const couch of couches) {
+      const seat = nearestSeat('agora-practice', 0, couch.x + couch.w / 2, couch.y + couch.h / 2);
+      expect(seat).not.toBeNull();
+      expect(seat.kind).toBe('couch');
+    }
+  });
+
+  it('table seats sit on open floor — not inside a table, the bar, the jukebox or the tree', () => {
+    const ground = agoraPractice.floors[0];
+    const solids = ground.zones.filter((z) =>
+      z.type === 'cafe_table' || z.type === 'counter' || z.type === 'plant');
+    for (const seat of seatsForRoom('agora-practice', 0).filter((s) => s.kind === 'table')) {
+      for (const z of solids) {
+        const inside = seat.x >= z.x && seat.x <= z.x + (z.w || 0)
+          && seat.y >= z.y && seat.y <= z.y + (z.h || 0);
+        expect(inside).toBe(false);
+      }
+    }
+    // Table 1 sits WEST (its south side IS Table 2, its north
+    // side is the jukebox); Table 2 sits EAST (its south side is
+    // outside the boundary, its north side is Table 1).
+    expect(nearestSeat('agora-practice', 0, 360, 344).id).toBe('practice-table-1');
+    expect(nearestSeat('agora-practice', 0, 520, 415).id).toBe('practice-table-2');
+    expect(nearestSeat('agora-practice', 0, 150, 298).id).toBe('practice-couch-teal');
+    expect(nearestSeat('agora-practice', 0, 150, 399).id).toBe('practice-couch-mustard');
+    expect(nearestSeat('agora-practice', 0, 600, 100)).toBeNull();
+  });
+});
+
+describe('seat map: everywhere else has no seats (yet)', () => {
+  it('upstairs, patio and other rooms return no seats', () => {
+    expect(seatsForRoom('agora-houston', 1)).toEqual([]);
+    expect(seatsForRoom('agora-houston', 2)).toEqual([]);
+    expect(seatsForRoom('agora-practice', 1)).toEqual([]);
+    expect(seatsForRoom('lolas-beer-garden', 0)).toEqual([]);
+    expect(seatsForRoom('shepherd-park', 0)).toEqual([]);
+    expect(seatsForRoom('agora-houston', 0)).toHaveLength(6);
+  });
+
+  it('clicking a seat point finds it; clicking 50px off does not', () => {
+    expect(seatAtPoint('agora-houston', 0, 340, 370).id).toBe('agora-couch-teal');
+    expect(seatAtPoint('agora-houston', 0, 480, 395).id).toBe('agora-table-1');
+    expect(seatAtPoint('agora-houston', 0, 340, 370 + 50)).toBeNull();
+    expect(seatAtPoint('agora-houston', 0, 600, 560)).toBeNull();
+    expect(SIT_CLICK_RADIUS).toBe(36);
+  });
+});
+
+describe('MiloAvatar: the sit pose swap', () => {
+  it('swaps to the sit texture while seated, back on standing', () => {
+    const src = SRC('game', 'entities', 'MiloAvatar.js');
+    expect(src).toContain('sq-milo-sit-v1');
+    expect(src).toContain('setSitting(sitting)');
+    expect(src).toContain('_applyTexture(direction, frameIdx)');
+    expect(src).toContain('MILO_SIT_TEXTURE_KEY');
+    expect(src).toContain('this._sitScale');
+    expect(src).toContain('_computeSitScale()');
+    // Standing up re-applies the standing frame at once.
+    expect(src).toContain('this._applyTexture(this._dir, this._moving ? this._stepFrame : 0)');
+  });
+
+  it('resizes the sit pose with the height, and parks the label over the seated head', () => {
+    const src = SRC('game', 'entities', 'MiloAvatar.js');
+    expect(src).toContain('this._sitScale = this._computeSitScale()');
+    expect(src).toContain('miloSitDisplayHeight(this._targetHeight)');
+    // Label: sit display height + 8 while seated, standing
+    // targetHeight + 8 otherwise.
+    expect(src).toContain('const height = this._sitting ? miloSitDisplayHeight(this._targetHeight) : this._targetHeight;');
+  });
+
+  it('the drink mug and drunk stars meet the seated face, not the standing one', () => {
+    const base = SRC('game', 'entities', 'SpriteAvatarBase.js');
+    expect(base).toContain('sq-milo-sit-v1');
+    expect(base).toContain('_faceHeight()');
+    expect(base).toContain('const faceY = -Math.round(this._faceHeight() * fill * 0.8);');
+    const milo = SRC('game', 'entities', 'MiloAvatar.js');
+    expect(milo).toContain('_faceHeight()');
+    expect(milo).toContain('return this._sitting ? miloSitDisplayHeight(this._targetHeight) : this._targetHeight;');
+  });
+});
+
+describe('chibis cannot sit', () => {
+  it('the base avatar setSitting is a no-op — only Milo overrides it', () => {
+    const base = SRC('game', 'entities', 'SpriteAvatarBase.js');
+    expect(base).toContain('setSitting(_sitting)');
+    expect(base).toContain('return this;');
+    // The scene gates the whole interaction on the Milo model.
+    const scene = SRC('village', 'VillageScene.js');
+    expect(scene).toContain("_canSit()");
+    expect(scene).toContain("String(this.avatarState?.avatarModel || '') === 'milo'");
+  });
+});
+
+describe('VillageScene: how to sit and stand', () => {
+  it('E sits near a seat and stands while seated — sit wins over Milo and the bar', () => {
+    const scene = SRC('village', 'VillageScene.js');
+    expect(scene).toContain('sq-milo-sit-v1');
+    expect(scene).toContain("if (this._seated) return 'stand';");
+    expect(scene).toContain("if (this._nearestSeat()) return 'sit';");
+    expect(scene).toContain("} else if (kind === 'sit') {");
+    expect(scene).toContain("} else if (kind === 'stand') {");
+    expect(scene).toContain('this._sitDown();');
+    expect(scene).toContain('this._standUp();');
+  });
+
+  it('sitting teleports to the seat and remembers where you sat down from', () => {
+    const scene = SRC('village', 'VillageScene.js');
+    expect(scene).toContain('this._seated = { seat, standX: this.player.gx, standY: this.player.gy };');
+    expect(scene).toContain('this.player.gx = seat.x;');
+    expect(scene).toContain('this.player.gy = seat.y;');
+    expect(scene).toContain("this.player.avatar?.setSitting?.(true);");
+    expect(scene).toContain('const { standX, standY } = this._seated;');
+    expect(scene).toContain('this.player.gx = standX;');
+    expect(scene).toContain('this.player.gy = standY;');
+    expect(scene).toContain("this.player.avatar?.setSitting?.(false);");
+  });
+
+  it('a walk key stands you up, and you cannot walk while seated', () => {
+    const scene = SRC('village', 'VillageScene.js');
+    expect(scene).toContain('if (this._seated && (kbL || kbR || kbU || kbD)) this._standUp();');
+    expect(scene).toContain('if (this._seated) this.target = null;');
+  });
+
+  it('clicking the seat sits you; clicking it again while seated stands you up', () => {
+    const scene = SRC('village', 'VillageScene.js');
+    expect(scene).toContain('if (this._seated) {');
+    expect(scene).toContain('Math.hypot(ptr.worldX - seat.x, ptr.worldY - seat.y) <= SIT_CLICK_RADIUS');
+    expect(scene).toContain('const seat = this._seatAtPoint(ptr.worldX, ptr.worldY);');
+    expect(scene).toContain('if (seat && this._nearestSeat() === seat) {');
+  });
+
+  it('the sit prompt appears near a seat and yields the bar / jukebox prompts', () => {
+    const scene = SRC('village', 'VillageScene.js');
+    expect(scene).toContain('this.sitPrompt = this.add.text(0, 0,');
+    expect(scene).toContain("if (interactKind === 'stand') {");
+    expect(scene).toContain("} else if (interactKind === 'sit') {");
+    expect(scene).toContain('🪑 Sit on ${seat?.label');
+    expect(scene).toContain('🪑 Stand up [E]');
+    // The other prompts step aside when sitting is the E action.
+    expect(scene).toContain("interactKind !== 'sit'");
+    // ...and the sit prompt is clamped off the west wall art like the rest.
+    expect(scene).toContain('this.sitPrompt,');
+  });
+
+  it('the mobile interact button knows the sit / stand kinds', () => {
+    const canvas = SRC('village', 'VillageCanvas.jsx');
+    expect(canvas).toContain("sit: ['🪑', 'Sit down']");
+    expect(canvas).toContain("stand: ['🧍', 'Stand up']");
+  });
+
+  it('sitting broadcasts so other players see the pose', () => {
+    const scene = SRC('village', 'VillageScene.js');
+    expect(scene).toContain('sitting !== this._lastSentSitting');
+    expect(scene).toContain("this.socket.emit('send_move', { roomId: this.roomId, x: gx, y: gy, direction: this.dir, sitting });");
+    expect(scene).toContain("socket.on('player_moved', ({ socketId, x, y, sitting }) => {");
+    expect(scene).toContain('remotePlayer.avatar?.setSitting?.(Boolean(sitting))');
+    expect(scene).toContain('avatar.setSitting?.(Boolean(player?.sitting))');
+    expect(scene).toContain('remotePlayer.avatar?.setSitting?.(Boolean(player.sitting))');
+  });
+
+  it('changing floors stands you up', () => {
+    const scene = SRC('village', 'VillageScene.js');
+    expect(scene).toContain('if (this._seated) {\n      this._seated = null;\n      this.player.avatar?.setSitting?.(false);\n    }');
+  });
+
+  it('a respawned avatar keeps the pose (recovery path)', () => {
+    const scene = SRC('village', 'VillageScene.js');
+    expect(scene).toContain('if (this._seated) localAvatar.setSitting?.(true);');
+  });
+});
+
+describe('server: the sitting flag is stored and relayed', () => {
+  it('send_move accepts sitting, stores it, and relays it in player_moved', () => {
+    const socket = SERVER('socket.js');
+    expect(socket).toContain('sq-milo-sit-v1');
+    expect(socket).toContain("socket.on('send_move', ({ roomId, x, y, direction, sitting }) => {");
+    expect(socket).toContain('rooms[roomId][socket.id].sitting = sitting === true;');
+    expect(socket).toContain('sitting: sitting === true,');
+    // Nobody joins seated.
+    expect(socket).toContain('sitting: false,');
+  });
+});
+
+describe('west-door exit still works', () => {
+  it('the Agora west door zone is intact (seats avoid it, exit untouched)', () => {
+    const ground = agora.floors[0];
+    const doors = ground.zones.filter((z) => z.westDoorExit);
+    expect(doors).toHaveLength(1);
+    expect(doors[0].type).toBe('door');
+    expect(doors[0].toFloor).toBe(2);
+    expect(doors[0].x).toBe(200);
+    expect(doors[0].y).toBe(210);
+    expect(doors[0].w).toBe(70);
+    expect(doors[0].h).toBe(120);
+  });
+
+  it('the practice west door exit is intact', () => {
+    const ground = agoraPractice.floors[0];
+    const doors = ground.zones.filter((z) => z.westDoorExit);
+    expect(doors).toHaveLength(1);
+    expect(doors[0].type).toBe('door');
+    expect(doors[0].toFloor).toBe(1);
+    expect(doors[0].x).toBe(PRACTICE_WEST_DOOR_EXIT.x);
+    expect(doors[0].y).toBe(PRACTICE_WEST_DOOR_EXIT.y);
+    expect(doors[0].w).toBe(PRACTICE_WEST_DOOR_EXIT.w);
+    expect(doors[0].h).toBe(PRACTICE_WEST_DOOR_EXIT.h);
+  });
+});

@@ -584,6 +584,9 @@ export default function VillageCanvas({ room, profile, onLeave, onReturnHome, lo
     // Barnes & Noble Cafe v1 (`sq-barnes-noble-cafe-v1`): the cafe
     // counter in Barnes & Noble.
     'bn-cafe': ['☕', 'Café — coffee & cocoa'],
+    // Milo Sit v1 (`sq-milo-sit-v1`): sit down / stand up.
+    sit: ['🪑', 'Sit down'],
+    stand: ['🧍', 'Stand up'],
   };
   const interactMeta = INTERACT_META[interactKind] || ['✦', 'Interact'];
   const [eventClock, setEventClock] = useState(() => Date.now());

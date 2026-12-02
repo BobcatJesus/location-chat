@@ -46,16 +46,20 @@
 // room it sits 188px above her feet, clear of her beanie.
 
 import SpriteAvatarBase from './SpriteAvatarBase';
-import { AVATAR_FRAME_KEYS } from './avatarTextures';
+import { AVATAR_FRAME_KEYS, MILO_SIT_TEXTURE_KEY } from './avatarTextures';
 import {
   MILO_PLAYER_AVATAR_TARGET_HEIGHT,
   PRACTICE_MILO_PLAYER_TARGET_HEIGHT,
+  MILO_SIT_SPRITE_H,
+  miloSitDisplayHeight,
 } from '../../village/miloState.js';
 
 export const MILO_AVATAR_MARKER = 'sq-human-avatar-milo-v1';
 export const MILO_AVATAR_V11_MARKER = 'sq-human-avatar-milo-v1.1';
 export const MILO_AVATAR_V12_MARKER = 'sq-human-avatar-milo-v1.2';
 export const MILO_AVATAR_V13_MARKER = 'sq-human-avatar-milo-v1.3';
+// Milo Sit v1 (`sq-milo-sit-v1`): the seated pose.
+export const MILO_AVATAR_SIT_MARKER = 'sq-milo-sit-v1';
 
 // The practice-room height for a Milo player: the ground floor
 // of the practice room is the reference illustration scaled by
@@ -83,6 +87,57 @@ export default class MiloAvatar extends SpriteAvatarBase {
       targetHeight: resolveTargetHeight(scene, options),
       shadowColor: 0x000000,
     });
+    // Milo Sit v1 (`sq-milo-sit-v1`): not seated until the scene
+    // sits her. The sit scale is the head-matched sit display
+    // height over the sit frame height — same bodyScale as the
+    // standing sprite, so the two poses agree at every size.
+    this._sitting = false;
+    this._sitScale = this._computeSitScale();
+  }
+
+  // Scale for the sit texture at the current targetHeight.
+  _computeSitScale() {
+    const sitHeight = miloSitDisplayHeight(this._targetHeight);
+    return (sitHeight / MILO_SIT_SPRITE_H) * (this._bodyScale || 1);
+  }
+
+  // Milo Sit v1: swap between the standing frames and the single
+  // front-facing sit pose. The base class's tick() re-applies the
+  // texture every frame, so the override below — not a one-time
+  // setTexture here — is what keeps the pose stuck while seated.
+  // Standing up re-applies the standing frame at once, at the same
+  // spot, so there is no pop to a wrong frame.
+  setSitting(sitting) {
+    this._sitting = Boolean(sitting);
+    if (this._sitting) {
+      this._applyTexture('front', 0);
+    } else {
+      this._applyTexture(this._dir, this._moving ? this._stepFrame : 0);
+    }
+    this.syncLabel();
+    return this;
+  }
+
+  // While seated the sprite is the sit texture at the sit scale —
+  // one front-facing pose for every direction (there are no
+  // back/side sit poses in v1). Standing falls through to the base
+  // class's standing frames. If the sit texture never loaded
+  // (offline / old bundle), fall back to standing rather than a
+  // missing-texture frame.
+  _applyTexture(direction, frameIdx) {
+    if (this._sitting && this.scene?.textures?.exists?.(MILO_SIT_TEXTURE_KEY)) {
+      this._sprite.setTexture(MILO_SIT_TEXTURE_KEY);
+      this._sprite.setScale(this._sitScale);
+      return;
+    }
+    super._applyTexture(direction, frameIdx);
+  }
+
+  // The face sits lower while seated — the drink mug, the water
+  // glass and the drunk stars hang off this, so they meet the
+  // seated face instead of floating at standing height.
+  _faceHeight() {
+    return this._sitting ? miloSitDisplayHeight(this._targetHeight) : this._targetHeight;
   }
 
   // Change the display height live (practice room ground floor
@@ -100,7 +155,15 @@ export default class MiloAvatar extends SpriteAvatarBase {
     this._targetHeight = next;
     const factor = next / prev;
     this._baseScale = (Number(this._baseScale) || 0) * factor;
-    if (this._sprite) this._sprite.setScale(this._baseScale);
+    // Milo Sit v1 (`sq-milo-sit-v1`): the sit scale follows the
+    // height too (practice room 244 <-> live 120) — recompute it
+    // from the new height, and re-apply the sit texture at once
+    // if she is seated, so the pose does not keep the old size.
+    this._sitScale = this._computeSitScale();
+    if (this._sprite) {
+      if (this._sitting) this._applyTexture('front', 0);
+      else this._sprite.setScale(this._baseScale);
+    }
     this.syncLabel();
     return this;
   }
@@ -112,9 +175,13 @@ export default class MiloAvatar extends SpriteAvatarBase {
   // (so it still clears her head at ultra-close / overview zoom).
   // In the practice room the visual scale is 1 for Milo (v1.3),
   // so at 244px it sits 252px above her feet, clear of her beanie.
+  // Milo Sit v1 (`sq-milo-sit-v1`): while seated the label parks
+  // above the SEATED head instead — the sit display height + 8 —
+  // or it would float a standing head-height above a seated Milo.
   // The photo offset in the base class derives from this, so a
   // profile photo still stacks clear above the label too.
   _getLabelYOffset() {
-    return Math.round(this._targetHeight * this._getVisualScale() + 8);
+    const height = this._sitting ? miloSitDisplayHeight(this._targetHeight) : this._targetHeight;
+    return Math.round(height * this._getVisualScale() + 8);
   }
 }

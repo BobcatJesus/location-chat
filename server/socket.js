@@ -2803,6 +2803,9 @@ io.on('connection', (socket) => {
       // bag the server already recorded.
       hasBag: Boolean(user?.hasBag),
       isModerator: moderatorEmails.has(normalizeActorId(user?.email || userId)),
+      // Milo Sit v1 (`sq-milo-sit-v1`): nobody joins seated — the
+      // flag flips on send_move once they sit down.
+      sitting: false,
       x: 640 + spawnOffsetX,
       y: 400 + spawnOffsetY,
     };
@@ -2936,10 +2939,17 @@ io.on('connection', (socket) => {
   });
 
   // PLAYER MOVEMENT
-  socket.on('send_move', ({ roomId, x, y, direction }) => {
+  // Milo Sit v1 (`sq-milo-sit-v1`): the client sends `sitting`
+  // with its moves (true while seated on a couch/table, false
+  // otherwise) — stored on the room record so room_state and
+  // player_joined carry it to late joiners, and relayed in
+  // player_moved so the room sees the pose change live. Old
+  // clients send no `sitting` and read as standing (false).
+  socket.on('send_move', ({ roomId, x, y, direction, sitting }) => {
     if (rooms[roomId] && rooms[roomId][socket.id]) {
       rooms[roomId][socket.id].x = x;
       rooms[roomId][socket.id].y = y;
+      rooms[roomId][socket.id].sitting = sitting === true;
 
       // Broadcast position update to all other room members
       socket.to(roomId).emit('player_moved', {
@@ -2947,6 +2957,7 @@ io.on('connection', (socket) => {
         x,
         y,
         direction,
+        sitting: sitting === true,
       });
       touchPresencePosition({ socketId: socket.id, x, y }).catch(() => {});
     }

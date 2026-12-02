@@ -201,6 +201,59 @@ export function miloGreeting(index) {
   return MILO_LINES[i % MILO_LINES.length];
 }
 
+// Milo Sit v1 (`sq-milo-sit-v1`): Milo SITTING — cross-legged on
+// the floor, chin on her hand, same outfit (teal beanie, red hair,
+// glasses, yellow hoodie, brown MILO apron, green pants, brown/white
+// sneakers). One front-facing SIT pose only — no back/side sit poses
+// exist, so every seat shows this front pose (a stated v1 limit).
+//
+// The sprite: the sitting illustration with its dark background
+// removed (transparent PNG, 690x1131), cut out the same way as the
+// standing sprite — a region-growing flood fill from the borders,
+// stopped at her black outline, plus a keep-largest-component pass
+// — but with a TIGHT tolerance (4, not 24): the background here is
+// near-black with a brown glow, and tolerance 24 walked straight
+// through the soft anti-aliased edges into the flat-shaded green
+// pants and ate half of them. Tolerance 4 still follows the smooth
+// glow gradient (max step 4) and stops at the outline. A 1-2px warm
+// fringe survives on the hair edge — sub-pixel at game scale.
+//
+// Sizing is head-matched to the standing sprite, the v1.3 rule:
+// standing head display is 183/768 of the 120px targetHeight
+// (28.6px); the sit head is MILO_SIT_HEAD_PX of the
+// MILO_SIT_FIGURE_PX figure, so miloSitDisplayHeight returns the
+// sit display height with the same head (104px live, 212px in the
+// practice room). The seated figure is SHORTER than the standing
+// one, as a seated person is — the head is the same size, the
+// legs are folded away.
+export const MILO_SIT_MARKER = 'sq-milo-sit-v1';
+export const MILO_SIT_SPRITE_KEY = 'milo-sit';
+export const MILO_SIT_SPRITE_PATH = '/assets/sprites/milo-sit.png';
+export const MILO_SIT_SPRITE_W = 690;
+export const MILO_SIT_SPRITE_H = 1131;
+// Sit head, frame px (beanie top ~y10 -> chin ~y320, measured from
+// the cut-out — the face close-up, not the skin scan: her hand
+// under the chin makes the skin run continue past the chin).
+export const MILO_SIT_HEAD_PX = 310;
+// Opaque figure height of the sit sprite, frame px (bbox y4..1126).
+export const MILO_SIT_FIGURE_PX = 1123;
+
+/** Display height for the seated pose at a standing targetHeight —
+// the head matches the standing sprite's head at that height.
+// Frame-based, like the renderer (SpriteAvatarBase scales by the
+// source image height): standing head display is
+// targetHeight * 183/768; the sit head is MILO_SIT_HEAD_PX of the
+// MILO_SIT_SPRITE_H frame, so the sit display height is the one
+// that makes those two equal — 104px live, 212px in the practice
+// room. (MILO_SIT_FIGURE_PX is the opaque figure, for tests.) */
+export function miloSitDisplayHeight(targetHeight) {
+  const standing = Number(targetHeight) || MILO_DISPLAY_HEIGHT;
+  return Math.round(
+    (standing * (MILO_SPRITE_HEAD_PX / MILO_SPRITE_H))
+    / (MILO_SIT_HEAD_PX / MILO_SIT_SPRITE_H),
+  );
+}
+
 /** True when this static-NPC entry is Milo (by name). */
 export function isMiloNpc(npc) {
   return Boolean(npc && npc.name === 'Milo');

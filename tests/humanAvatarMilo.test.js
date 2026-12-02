@@ -316,8 +316,13 @@ describe('MiloAvatar class + factory wiring', () => {
     const src = SRC('game', 'entities', 'MiloAvatar.js');
     // Base class uses a chibi-tuned 42px; a 120px person needs
     // targetHeight + 8 (the NPC's own label rule).
+    // Milo Sit v1 (`sq-milo-sit-v1`): while seated the label parks
+    // over the SEATED head instead (sit display height + 8), so
+    // the standing rule now reads through a `height` local — the
+    // standing value is unchanged.
     expect(src).toContain('_getLabelYOffset()');
-    expect(src).toContain('this._targetHeight * this._getVisualScale() + 8');
+    expect(src).toContain('const height = this._sitting ? miloSitDisplayHeight(this._targetHeight) : this._targetHeight;');
+    expect(src).toContain('Math.round(height * this._getVisualScale() + 8)');
   });
 
   it('avatarFactory routes milo to MiloAvatar', () => {
