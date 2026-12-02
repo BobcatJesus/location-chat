@@ -51,6 +51,7 @@ import { playYouTube, stopYouTube, setYouTubeVolume, getYouTubeVideoId, jukeboxE
 import { HalloweenMode } from './HalloweenMode.js';
 import { DayNightMode } from './DayNightMode.js';
 import { SnowfallMode } from './snowfall.js'; // Snowfall v1 (`sq-snowfall-v1`)
+import { SnowPatches } from './snowPatches.js'; // Snow Patches v1 (`sq-snow-patches-v1`)
 import { normalizeAvatarModel } from '../game/entities/avatarModels';
 import { isOutdoorLocation } from './outdoorRoomDetection.js';
 
@@ -803,6 +804,13 @@ export class VillageScene extends Phaser.Scene {
     // for testing.
     this.snowfall = new SnowfallMode(this);
     this.snowfall.start();
+    // Snow Patches v1 (`sq-snow-patches-v1`): little snow patches
+    // on the ground in park rooms through December; the module
+    // itself no-ops indoors, in non-park rooms, or outside
+    // Nov/Dec (see snowPatches.js). `?snow=1` forces them on
+    // for testing.
+    this.snowPatches = new SnowPatches(this);
+    this.snowPatches.start();
     this._feedCooldownMs = 0;
     this.feedPrompt = this.add.text(0, 0, '🦆 Feed the ducks [E]', {
       fontSize: '15px',
@@ -4380,6 +4388,8 @@ export class VillageScene extends Phaser.Scene {
     this.dayNight = null;
     this.snowfall?.destroy(); // Snowfall v1 (`sq-snowfall-v1`)
     this.snowfall = null;
+    this.snowPatches?.destroy(); // Snow Patches v1 (`sq-snow-patches-v1`)
+    this.snowPatches = null;
     this.feedPrompt?.destroy();
     this.duckPrompt?.destroy();
     this.shelfPrompt?.destroy();
