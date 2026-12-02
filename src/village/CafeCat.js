@@ -21,6 +21,12 @@
 import { DEPTH } from './depth.js';
 import { HUNGRY_CAT_BUBBLE_TEXT } from './catHunger.js';
 import { comicCatKey } from './comicStyle.js';
+// Agora Cat Ground Floor v1 (`sq-agora-cat-ground-floor-v1`): the
+// cat stays on the Agora ground floor — see the `enabled` gate
+// below (same ground-floor rule as the other Agora systems).
+import { isSceneOnGroundFloor } from './areaFloors.js';
+
+export const CAFE_CAT_GROUND_FLOOR_MARKER = 'sq-agora-cat-ground-floor-v1';
 
 const AGORA_ROOM_ID = 'agora-houston';
 const WANDER_SPEED = 26;   // px/sec
@@ -199,8 +205,16 @@ export class CafeCat {
     this.onCatPet = null; // quest hook (Cat Cuddles): set by VillageScene
   }
 
+  // Agora Cat Ground Floor v1 (`sq-agora-cat-ground-floor-v1`):
+  // the cat stays on the Agora ground floor (floor 0) and never
+  // appears on the patio (floor 2) or upstairs (floor 1). Same
+  // ground-floor rule as the other Agora systems (puzzle, tree,
+  // lights, hat, present, hidden key): `refresh()` funnels through
+  // `enabled`, so one gate covers spawn, floor-switch respawn and
+  // the 1s update — off the ground floor she is cleared, back on
+  // it she respawns with her pets/asleep state intact. Agora only.
   get enabled() {
-    return this.scene?.roomId === AGORA_ROOM_ID;
+    return this.scene?.roomId === AGORA_ROOM_ID && isSceneOnGroundFloor(this.scene);
   }
 
   _wanderBounds() {
