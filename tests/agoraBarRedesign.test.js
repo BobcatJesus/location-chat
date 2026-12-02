@@ -9,13 +9,14 @@
 // sits at the WEST end of the bar (by the door), not the east end
 // where the close-up has it.
 //
-// This is a LOOK change only. The bar zone is untouched — same
-// rect (280, 210, 600x64), same label, same solid, same interact —
-// so the drink purchase, the 110px buy range in
-// VillageScene._nearestBar and the Say Hello to the Bartender
-// quest all keep working, and Milo stays behind the bar at
-// (580, 300) with the coffee cup right in front of her. Lola's
-// bar, the patio and the upstairs are unchanged.
+// Agora 3/4 Perspective v1 (`sq-agora-perspective-34-v1`): the
+// countertop band deepened from 22px to 30px so the white tile
+// surface reads as a surface in the dollhouse view, and the items
+// sit on it visibly from the front (BAR_ITEM_BASE_DY is 34 now,
+// was 26). The front panel moved down with it (y + 40) and the
+// nameplate to y + 51. The bar zone is still untouched — same
+// rect, label, solid, interact — and Lola's bar, the patio and
+// the upstairs are unchanged.
 //
 // The module reads globalThis.localStorage (guarded) — tests install
 // the same Map-backed stub the bread-shop tests use.
@@ -237,31 +238,31 @@ describe('drawn look — recording graphics on the Agora ground floor', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     const tile = fillRects(gfx, BAR_TILE).find(
       (c) => c.args[0] === BAR.x + 4 && c.args[1] === BAR.y + 4
-        && c.args[2] === BAR.w - 8 && c.args[3] === 22,
+        && c.args[2] === BAR.w - 8 && c.args[3] === 30,
     );
-    expect(tile, 'white tile band (284, 214, 592, 22)').toBeDefined();
+    expect(tile, 'white tile band (284, 214, 592, 30)').toBeDefined();
   });
 
   it('draws the grout grid on the tile band', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     const grout = lineBetweens(gfx, 1, BAR_TILE_GROUT).filter((c) => {
       const [x1, y1, x2, y2] = c.args;
-      return y1 >= BAR.y + 4 && y2 <= BAR.y + 26 && x1 >= BAR.x && x2 <= BAR.x + BAR.w;
+      return y1 >= BAR.y + 4 && y2 <= BAR.y + 34 && x1 >= BAR.x && x2 <= BAR.x + BAR.w;
     });
     // Verticals every 30px across the band + one horizontal line.
     expect(grout.length).toBeGreaterThanOrEqual(10);
     const horizontal = grout.filter((c) => c.args[1] === c.args[3]);
     expect(horizontal.length).toBe(1);
-    expect(horizontal[0].args[1]).toBe(BAR.y + 15);
+    expect(horizontal[0].args[1]).toBe(BAR.y + 19);
   });
 
   it('paints the yellow front panel, inset on the orange base', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     const panel = fillRects(gfx, BAR_PANEL).find(
-      (c) => c.args[0] === BAR.x + 70 && c.args[1] === BAR.y + 34
+      (c) => c.args[0] === BAR.x + 70 && c.args[1] === BAR.y + 40
         && c.args[2] === BAR.w - 140 && c.args[3] === 22,
     );
-    expect(panel, 'yellow panel (350, 244, 460, 22)').toBeDefined();
+    expect(panel, 'yellow panel (350, 250, 460, 22)').toBeDefined();
   });
 
   it('paints the darker orange trim along the bottom edge', () => {
@@ -281,21 +282,23 @@ describe('drawn look — recording graphics on the Agora ground floor', () => {
 
   it('the espresso machine body is the westernmost dark item on the bar', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    // Dark bodies in the counter's item band (y 204..236): the
+    // Dark bodies in the counter's item band (y 212..244): the
     // espresso machine (body 46x22 at cx 310) and the grinder
-    // (body 30x20 at cx 805).
+    // (body 30x20 at cx 805). The band moved down with the deeper
+    // tile band (BAR_ITEM_BASE_DY 34): machine body y 222..244,
+    // grinder body y 224..244.
     const dark = fillRects(gfx, 0x2b2b33).filter((c) => {
       const [x, y, w, h] = c.args;
-      return x >= BAR.x && x + w <= BAR.x + BAR.w && y >= 200 && y + h <= BAR.y + 26;
+      return x >= BAR.x && x + w <= BAR.x + BAR.w && y >= 200 && y + h <= BAR.y + 34;
     });
     expect(dark.length).toBeGreaterThanOrEqual(2);
     const centres = dark.map((c) => c.args[0] + c.args[2] / 2).sort((a, b) => a - b);
     expect(centres[0]).toBe(310);
     expect(centres[centres.length - 1]).toBe(805);
-    const machine = dark.find((c) => c.args[0] === 287 && c.args[1] === 214 && c.args[2] === 46 && c.args[3] === 22);
-    expect(machine, 'espresso machine body (287, 214, 46, 22)').toBeDefined();
-    const grinder = dark.find((c) => c.args[0] === 790 && c.args[1] === 216 && c.args[2] === 30 && c.args[3] === 20);
-    expect(grinder, 'grinder body (790, 216, 30, 20)').toBeDefined();
+    const machine = dark.find((c) => c.args[0] === 287 && c.args[1] === 222 && c.args[2] === 46 && c.args[3] === 22);
+    expect(machine, 'espresso machine body (287, 222, 46, 22)').toBeDefined();
+    const grinder = dark.find((c) => c.args[0] === 790 && c.args[1] === 224 && c.args[2] === 30 && c.args[3] === 20);
+    expect(grinder, 'grinder body (790, 224, 30, 20)').toBeDefined();
   });
 
   it('the counter still joins the interact zones (buying still works)', () => {

@@ -28,6 +28,18 @@
 
 export const BAR_REDESIGN_MARKER = 'sq-agora-bar-redesign-v1';
 
+// Agora 3/4 Perspective v1 (`sq-agora-perspective-34-v1`): the
+// dollhouse view — the Agora ground floor renders in 3/4
+// perspective like the user's reference image (floor + north and
+// west wall faces, furniture with fronts), not flat top-down.
+// This kit deepens the bar's countertop so the white tile surface
+// reads as a surface you look down on slightly, and the counter
+// items sit on it visibly from the front. The bar zone itself is
+// untouched — same rect, label, solid, interact — so the drink
+// purchase, the 110px buy range and the bartender quest all keep
+// working exactly as before.
+export const AGORA_PERSPECTIVE_34_MARKER = 'sq-agora-perspective-34-v1';
+
 // The bar counter, from layouts/agora.js — the items below are
 // positioned against this rect (absolute x, same coordinate space).
 export const BAR_COUNTER_RECT = { x: 280, y: 210, w: 600, h: 64 };
@@ -64,10 +76,16 @@ export const BAR_ITEMS = [
 ];
 
 // The countertop surface line the items sit on, as an offset from
-// the counter zone's top edge (the tile band runs y + 4 .. y + 26).
-export const BAR_ITEM_BASE_DY = 26;
+// the counter zone's top edge (the tile band runs y + 4 .. y + 34).
+// Agora 3/4 Perspective v1 (`sq-agora-perspective-34-v1`): the tile
+// band deepened from 22px to 30px so the countertop reads as a
+// surface in the dollhouse view, and the surface line moved with
+// it (was 26). The front panel moved down with it (y + 40 in
+// RoomLayout) and the nameplate to y + 51, so the panel stays
+// centred on the orange base below the deeper tile band.
+export const BAR_ITEM_BASE_DY = 34;
 
 // The tallest item (the espresso machine) rises 32px above the
 // countertop surface line — its top stays below the wall/floor
-// ink line at y 200 (counter y 210 + 26 - 32 = 204).
+// ink line at y 200 (counter y 210 + 34 - 32 = 212).
 export const BAR_ITEM_MAX_HEIGHT = 32;

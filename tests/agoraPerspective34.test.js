@@ -1,0 +1,537 @@
+// agoraPerspective34.test.js — Agora 3/4 Perspective v1 (`sq-agora-perspective-34-v1`).
+//
+// The game was top-down, so the 3D-ish items (Milo's full-body
+// sprite, the bar counter items, the door and window) looked pasted
+// on — the west-wall rotations (v1, v1.1, v1.2) were workarounds
+// for a perspective problem. This kit makes the Agora GROUND FLOOR
+// a dollhouse, like the reference image: diagonal floor planks,
+// north and west walls as vertical faces with light from above and
+// a shadow where they meet the floor, the bar with a deeper
+// countertop surface, and couches / cafe tables / the rug with
+// fronts and height. The door and window stand upright ON the west
+// wall face again (superseding the v1.2 rotation). The patio, the
+// upstairs and every other room stay exactly as they are — still
+// top-down. Rendering only: no zone, solid, quest spot, spawn,
+// boundary or coordinate moves anywhere, and this file pins that
+// with a full geometry regression guard.
+//
+// The module reads globalThis.localStorage (guarded) — tests install
+// the same Map-backed stub the bread-shop tests use.
+
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import {
+  AGORA_PERSPECTIVE_34_MARKER,
+  AGORA_WALL_LIGHT,
+  AGORA_WALL_DARK,
+  AGORA_COUCH_TEAL_DARK,
+  AGORA_COUCH_MUSTARD_DARK,
+  RoomLayout,
+} from '../src/village/RoomLayout.js';
+import { agora } from '../src/village/layouts/agora.js';
+import { bar } from '../src/village/layouts/bar.js';
+import { BAR_ITEM_BASE_DY } from '../src/village/barCounter.js';
+import { MILO_POSITION } from '../src/village/miloState.js';
+import { TREE_SPOTS, TREE_BOX_POS } from '../src/village/TrimTreeQuest.js';
+import {
+  LIGHTS_BOX_POS,
+  LIGHTS_HANG_SPOT,
+  LIGHTS_HANG_SPOTS,
+} from '../src/village/ChristmasLightsQuest.js';
+import { HAT_HIDE_SPOT } from '../src/village/hatState.js';
+import { PRESENT_HIDE_SPOT } from '../src/village/presentState.js';
+
+// The shrunk Agora ground-floor boundary (AGORA_BOUNDARY in
+// layouts/agora.js): the room interior is x 200..1100, y 200..650.
+// The north wall band is the strip above it (y 0..200) and the west
+// wall band is the strip left of it (x 0..200).
+const BOUNDARY = { minX: 200, maxX: 1100, minY: 200, maxY: 650 };
+const WALL_YELLOW = 0xfcc960;
+const PLANK_SEAM = 0xb57e3e;
+const BAR = { x: 280, y: 210, w: 600, h: 64 };
+const DOOR = { x: 10, y: 30, w: 75, h: 300 };
+const WINDOW = { x: 95, y: 30, w: 75, h: 160 };
+const V12_DOOR = { x: 8, y: 45, w: 166, h: 80 };
+const V12_WINDOW = { x: 8, y: 155, w: 166, h: 90 };
+const GROUND_TABLES = [
+  { x: 480, y: 345 },
+  { x: 850, y: 345 },
+  { x: 850, y: 580 },
+  { x: 500, y: 575 },
+];
+
+// Recording stand-in for a Phaser Graphics object: records every
+// draw call together with the active fill / line style at the time,
+// so tests can assert exactly which rectangles were painted with
+// which color. Chainable like the real object.
+function recordingGraphics() {
+  const calls = [];
+  let fill = null;
+  let line = null;
+  const o = { calls };
+  const record = (method, args) => calls.push({ method, args, fill, line });
+  o.fillStyle = (color, alpha) => { fill = color; record('fillStyle', [color, alpha]); return o; };
+  o.lineStyle = (width, color, alpha) => { line = { width, color }; record('lineStyle', [width, color, alpha]); return o; };
+  for (const m of [
+    'fillRect', 'fillCircle', 'fillPath', 'strokePath', 'lineBetween',
+    'beginPath', 'moveTo', 'lineTo', 'closePath', 'strokeRect', 'strokeCircle',
+    'fillEllipse', 'strokeEllipse', 'fillRoundedRect', 'strokeRoundedRect',
+    'fillTriangle', 'arc', 'setDepth', 'setScrollFactor', 'setOrigin',
+    'setPosition', 'setAlpha', 'setSize', 'setVisible', 'setDisplaySize',
+    'setScale', 'clear', 'destroy',
+  ]) {
+    o[m] = (...args) => { record(m, args); return o; };
+  }
+  return o;
+}
+
+function chainableText() {
+  const o = {};
+  for (const m of ['setOrigin', 'setPosition', 'setAlpha', 'setDepth', 'setSize', 'setVisible', 'setScrollFactor', 'destroy']) o[m] = () => o;
+  return o;
+}
+
+function drawLayoutWithRecorder(roomId, roomName, layoutObj, floorIndex) {
+  const gfx = recordingGraphics();
+  const scene = {
+    roomId,
+    roomName,
+    sys: {},
+    add: { graphics: () => gfx, text: () => chainableText() },
+  };
+  const layout = new RoomLayout(scene, layoutObj);
+  layout.drawFloor(floorIndex);
+  return { layout, gfx };
+}
+
+// localStorage does not exist in the node test env; install a tiny
+// stub so no module in the import chain can see a missing one.
+let prevLocalStorage;
+let prevWindow;
+beforeEach(() => {
+  const store = {};
+  prevLocalStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (k in store ? store[k] : null),
+    setItem: (k, v) => { store[k] = String(v); },
+    removeItem: (k) => { delete store[k]; },
+  };
+  prevWindow = globalThis.window;
+});
+afterEach(() => {
+  if (prevLocalStorage === undefined) delete globalThis.localStorage;
+  else globalThis.localStorage = prevLocalStorage;
+  if (prevWindow === undefined) delete globalThis.window;
+  else globalThis.window = prevWindow;
+});
+
+function fillRects(gfx, color) {
+  return gfx.calls.filter((c) => c.method === 'fillRect' && c.fill === color);
+}
+
+function plankLines(gfx) {
+  return gfx.calls.filter(
+    (c) => c.method === 'lineBetween' && c.line && c.line.width === 2 && c.line.color === PLANK_SEAM,
+  );
+}
+
+function rectsIntersect(a, b) {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+describe('marker + gate', () => {
+  it('carries the 3/4 perspective kit marker', () => {
+    expect(AGORA_PERSPECTIVE_34_MARKER).toBe('sq-agora-perspective-34-v1');
+  });
+
+  it('the 3/4 gate is true on the Agora ground floor only', () => {
+    const ground = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    expect(ground.layout._isAgora34()).toBe(true);
+    const upstairs = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 1);
+    expect(upstairs.layout._isAgora34()).toBe(false);
+    const patio = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 2);
+    expect(patio.layout._isAgora34()).toBe(false);
+    const lolas = drawLayoutWithRecorder('lolas-depot', "Lola's Depot", bar, 0);
+    expect(lolas.layout._isAgora34()).toBe(false);
+  });
+
+  it('_diagonalSegments clips a diagonal line to a polygon', () => {
+    const { layout } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    const square = [
+      { x: 200, y: 200 }, { x: 1100, y: 200 },
+      { x: 1100, y: 650 }, { x: 200, y: 650 },
+    ];
+    // The line x - y = 0 (y = x) enters at the north-west corner
+    // and leaves at the south edge, x = 650.
+    expect(layout._diagonalSegments(0, square)).toEqual([
+      [{ x: 200, y: 200 }, { x: 650, y: 650 }],
+    ]);
+    // A line that misses the room entirely has no segments.
+    expect(layout._diagonalSegments(2000, square)).toEqual([]);
+  });
+});
+
+describe('the floor planks run diagonally on the ground floor', () => {
+  it('the ground floor has diagonal plank seams and no horizontal ones', () => {
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    const lines = plankLines(gfx);
+    // Diagonal seams: slope +1 (down-right), x and y grow together.
+    const diagonal = lines.filter((c) => (c.args[2] - c.args[0]) === (c.args[3] - c.args[1]) && c.args[2] > c.args[0]);
+    expect(diagonal.length, 'diagonal plank seams').toBeGreaterThan(0);
+    // No horizontal plank lines at all — the old scanline floor is gone.
+    const horizontal = lines.filter((c) => c.args[1] === c.args[3]);
+    expect(horizontal, 'horizontal plank lines must not be painted').toHaveLength(0);
+  });
+
+  it('the upstairs keeps its horizontal planks — it is not in 3/4', () => {
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 1);
+    const lines = plankLines(gfx);
+    const horizontal = lines.filter((c) => c.args[1] === c.args[3]);
+    expect(horizontal.length, 'horizontal plank lines upstairs').toBeGreaterThan(0);
+    const diagonal = lines.filter((c) => (c.args[2] - c.args[0]) === (c.args[3] - c.args[1]) && c.args[2] > c.args[0]);
+    expect(diagonal, 'no diagonal plank seams upstairs').toHaveLength(0);
+  });
+
+  it('the patio has no wood floor at all', () => {
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 2);
+    expect(plankLines(gfx), 'no plank seams on the patio').toHaveLength(0);
+  });
+});
+
+describe('the walls are vertical faces', () => {
+  it('light falls at the top of both walls', () => {
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    expect(AGORA_WALL_LIGHT).toBe(0xfcd379);
+    const north = fillRects(gfx, AGORA_WALL_LIGHT).find(
+      (c) => c.args[0] === BOUNDARY.minX && c.args[1] === 0
+        && c.args[2] === BOUNDARY.maxX - BOUNDARY.minX && c.args[3] === 64,
+    );
+    expect(north, 'north wall light band (200, 0, 900, 64)').toBeDefined();
+    const west = fillRects(gfx, AGORA_WALL_LIGHT).find(
+      (c) => c.args[0] === 0 && c.args[1] === 0
+        && c.args[2] === BOUNDARY.minX && c.args[3] === 64,
+    );
+    expect(west, 'west wall light band (0, 0, 200, 64)').toBeDefined();
+  });
+
+  it('the north wall deepens low down, above the wainscot', () => {
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    expect(AGORA_WALL_DARK).toBe(0xf0b13e);
+    const dark = fillRects(gfx, AGORA_WALL_DARK).find(
+      (c) => c.args[0] === BOUNDARY.minX && c.args[1] === 140
+        && c.args[2] === BOUNDARY.maxX - BOUNDARY.minX && c.args[3] === 38,
+    );
+    expect(dark, 'north wall dark band (200, 140, 900, 38)').toBeDefined();
+  });
+
+  it('the walls cast a soft shadow onto the floor where they meet it', () => {
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    const north = fillRects(gfx, 0x2b2118).find(
+      (c) => c.args[0] === BOUNDARY.minX && c.args[1] === BOUNDARY.minY
+        && c.args[2] === BOUNDARY.maxX - BOUNDARY.minX && c.args[3] === 14,
+    );
+    expect(north, 'north floor shadow (200, 200, 900, 14)').toBeDefined();
+    const west = fillRects(gfx, 0x2b2118).find(
+      (c) => c.args[0] === BOUNDARY.minX && c.args[1] === BOUNDARY.minY
+        && c.args[2] === 14 && c.args[3] === BOUNDARY.maxY - BOUNDARY.minY,
+    );
+    expect(west, 'west floor shadow (200, 200, 14, 450)').toBeDefined();
+    // Soft: painted at alpha 0.10, not a hard black strip.
+    const soft = gfx.calls.find(
+      (c) => c.method === 'fillStyle' && c.args[0] === 0x2b2118 && c.args[1] === 0.10,
+    );
+    expect(soft, 'shadow fillStyle at alpha 0.10').toBeDefined();
+  });
+
+  it('the south and east sides stay open — no wall there', () => {
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    for (const color of [WALL_YELLOW, AGORA_WALL_LIGHT]) {
+      const south = fillRects(gfx, color).filter((c) => c.args[1] >= BOUNDARY.maxY);
+      expect(south, `no wall fill south of y=650 in ${color.toString(16)}`).toHaveLength(0);
+      const east = fillRects(gfx, color).filter((c) => c.args[0] >= BOUNDARY.maxX);
+      expect(east, `no wall fill east of x=1100 in ${color.toString(16)}`).toHaveLength(0);
+    }
+  });
+
+  it('the upstairs has no walls at all', () => {
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 1);
+    expect(fillRects(gfx, WALL_YELLOW), 'no yellow wall fill upstairs').toHaveLength(0);
+    expect(fillRects(gfx, AGORA_WALL_LIGHT), 'no wall light band upstairs').toHaveLength(0);
+  });
+});
+
+describe('the bar has a deeper countertop front', () => {
+  it('the tile band is 30px deep now', () => {
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    const tile = fillRects(gfx, 0xfdfdf6).find(
+      (c) => c.args[0] === BAR.x + 4 && c.args[1] === BAR.y + 4
+        && c.args[2] === BAR.w - 8 && c.args[3] === 30,
+    );
+    expect(tile, 'white tile band (284, 214, 592, 30)').toBeDefined();
+  });
+
+  it('the front panel moved down with the deeper tile band', () => {
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    const panel = fillRects(gfx, 0xf6b649).find(
+      (c) => c.args[0] === BAR.x + 70 && c.args[1] === BAR.y + 40
+        && c.args[2] === BAR.w - 140 && c.args[3] === 22,
+    );
+    expect(panel, 'yellow panel (350, 250, 460, 22)').toBeDefined();
+  });
+
+  it('the counter items sit on the new surface line, still below the wall line', () => {
+    expect(BAR_ITEM_BASE_DY).toBe(34);
+    expect(BAR.y + BAR_ITEM_BASE_DY - 32).toBe(212);
+    expect(BAR.y + BAR_ITEM_BASE_DY - 32).toBeGreaterThanOrEqual(201);
+  });
+
+  it('the bar zone itself is untouched', () => {
+    const barZone = (agora.floors[0]?.zones || []).find((z) => z.type === 'counter');
+    expect(barZone).toMatchObject({ x: 280, y: 210, w: 600, h: 64, label: '☕ Coffee Bar', solid: true, interact: true });
+  });
+});
+
+describe('couches have fronts on the ground floor, flat upstairs', () => {
+  it('each ground-floor couch has a seat top and a darker front face', () => {
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    expect(AGORA_COUCH_TEAL_DARK).toBe(0x35636b);
+    expect(AGORA_COUCH_MUSTARD_DARK).toBe(0xd99a2e);
+    const seatTeal = fillRects(gfx, 0x457e86).find(
+      (c) => c.args[0] === 240 && c.args[1] === 340 && c.args[2] === 200 && c.args[3] === 40,
+    );
+    expect(seatTeal, 'teal seat top (240, 340, 200, 40)').toBeDefined();
+    const frontTeal = fillRects(gfx, AGORA_COUCH_TEAL_DARK).find(
+      (c) => c.args[0] === 240 && c.args[1] === 380 && c.args[2] === 200 && c.args[3] === 20,
+    );
+    expect(frontTeal, 'teal front face (240, 380, 200, 20)').toBeDefined();
+    const seatMustard = fillRects(gfx, 0xf6b649).find(
+      (c) => c.args[0] === 240 && c.args[1] === 430 && c.args[2] === 200 && c.args[3] === 40,
+    );
+    expect(seatMustard, 'mustard seat top (240, 430, 200, 40)').toBeDefined();
+    const frontMustard = fillRects(gfx, AGORA_COUCH_MUSTARD_DARK).find(
+      (c) => c.args[0] === 240 && c.args[1] === 470 && c.args[2] === 200 && c.args[3] === 20,
+    );
+    expect(frontMustard, 'mustard front face (240, 470, 200, 20)').toBeDefined();
+    // No flat full-height slab on the ground floor.
+    const flatTeal = fillRects(gfx, 0x457e86).find(
+      (c) => c.args[0] === 240 && c.args[1] === 340 && c.args[2] === 200 && c.args[3] === 60,
+    );
+    expect(flatTeal, 'flat teal slab (240, 340, 200, 60) must not be painted').toBeUndefined();
+  });
+
+  it('the upstairs couches are still flat slabs', () => {
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 1);
+    const flatTeal = fillRects(gfx, 0x457e86).find(
+      (c) => c.args[0] === 960 && c.args[1] === 360 && c.args[2] === 200 && c.args[3] === 60,
+    );
+    expect(flatTeal, 'flat teal couch upstairs (960, 360, 200, 60)').toBeDefined();
+    const flatMustard = fillRects(gfx, 0xf6b649).find(
+      (c) => c.args[0] === 960 && c.args[1] === 600 && c.args[2] === 200 && c.args[3] === 60,
+    );
+    expect(flatMustard, 'flat mustard couch upstairs (960, 600, 200, 60)').toBeDefined();
+    expect(fillRects(gfx, AGORA_COUCH_TEAL_DARK), 'no teal front upstairs').toHaveLength(0);
+    expect(fillRects(gfx, AGORA_COUCH_MUSTARD_DARK), 'no mustard front upstairs').toHaveLength(0);
+  });
+});
+
+describe('cafe tables are pedestal tables on the ground floor, flat upstairs', () => {
+  it('each ground-floor table has an elliptical top, a stem and a base', () => {
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    for (const t of GROUND_TABLES) {
+      const top = gfx.calls.find(
+        (c) => c.method === 'fillEllipse' && c.fill === 0xd9a05b
+          && c.args[0] === t.x && c.args[1] === t.y - 8 && c.args[2] === 60 && c.args[3] === 38,
+      );
+      expect(top, `table top ellipse at (${t.x}, ${t.y - 8}, 60, 38)`).toBeDefined();
+      const stem = fillRects(gfx, 0x6b4423).find(
+        (c) => c.args[0] === t.x - 3 && c.args[1] === t.y + 8 && c.args[2] === 6 && c.args[3] === 16,
+      );
+      expect(stem, `table stem at (${t.x - 3}, ${t.y + 8}, 6, 16)`).toBeDefined();
+      const base = gfx.calls.find(
+        (c) => c.method === 'fillEllipse' && c.fill === 0x6b4423
+          && c.args[0] === t.x && c.args[1] === t.y + 26 && c.args[2] === 32 && c.args[3] === 12,
+      );
+      expect(base, `table base ellipse at (${t.x}, ${t.y + 26}, 32, 12)`).toBeDefined();
+    }
+    // No flat circle on the ground floor.
+    const flat = gfx.calls.filter(
+      (c) => c.method === 'fillCircle' && c.fill === 0xd9a05b && c.args[2] === 30,
+    );
+    expect(flat, 'flat table circles must not be painted on the ground floor').toHaveLength(0);
+  });
+
+  it('the upstairs tables are still flat circles', () => {
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 1);
+    for (const t of [{ x: 300, y: 300 }, { x: 420, y: 620 }]) {
+      const flat = gfx.calls.find(
+        (c) => c.method === 'fillCircle' && c.fill === 0xd9a05b
+          && c.args[0] === t.x && c.args[1] === t.y && c.args[2] === 30,
+      );
+      expect(flat, `flat table circle at (${t.x}, ${t.y}, r 30)`).toBeDefined();
+    }
+    const tops = gfx.calls.filter(
+      (c) => c.method === 'fillEllipse' && c.fill === 0xd9a05b && c.args[2] === 60,
+    );
+    expect(tops, 'no pedestal table tops upstairs').toHaveLength(0);
+  });
+});
+
+describe('the rug carries the reference pattern on the ground floor', () => {
+  it('a cream diamond medallion sits in the middle of the rug', () => {
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    // The filled diamond at the rug's centre (650, 425).
+    const filled = gfx.calls.find((c) => c.method === 'fillPath' && c.fill === 0xfdf3d8);
+    expect(filled, 'filled centre diamond on the rug').toBeDefined();
+    // The diamond outlines: the centre medallion starts at its
+    // top point (650, 385) and a corner diamond at (520, 365).
+    const centre = gfx.calls.find((c) => c.method === 'moveTo' && c.args[0] === 650 && c.args[1] === 385);
+    expect(centre, 'centre diamond top point (650, 385)').toBeDefined();
+    const corner = gfx.calls.find((c) => c.method === 'moveTo' && c.args[0] === 520 && c.args[1] === 365);
+    expect(corner, 'corner diamond top point (520, 365)').toBeDefined();
+  });
+
+  it('the upstairs rug is still plain', () => {
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 1);
+    const filled = gfx.calls.filter((c) => c.method === 'fillPath' && c.fill === 0xfdf3d8);
+    expect(filled, 'no diamond medallion on the upstairs rug').toHaveLength(0);
+  });
+});
+
+describe('the door and window stand upright on the wall face', () => {
+  it('the door is tall and narrow again — the v1.2 flat door is gone', () => {
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    const door = fillRects(gfx, 0x7a4a28).find(
+      (c) => c.args[0] === DOOR.x && c.args[1] === DOOR.y && c.args[2] === DOOR.w && c.args[3] === DOOR.h,
+    );
+    expect(door, 'door body (10, 30, 75, 300)').toBeDefined();
+    const old = fillRects(gfx, 0x7a4a28).find(
+      (c) => c.args[0] === V12_DOOR.x && c.args[1] === V12_DOOR.y
+        && c.args[2] === V12_DOOR.w && c.args[3] === V12_DOOR.h,
+    );
+    expect(old, 'v1.2 door (8, 45, 166, 80) must not be painted').toBeUndefined();
+  });
+
+  it('the window is tall and narrow again, east of the door', () => {
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    const win = fillRects(gfx, 0xfdf3d8).find(
+      (c) => c.args[0] === WINDOW.x && c.args[1] === WINDOW.y && c.args[2] === WINDOW.w && c.args[3] === WINDOW.h,
+    );
+    expect(win, 'window frame (95, 30, 75, 160)').toBeDefined();
+    const old = fillRects(gfx, 0xfdf3d8).find(
+      (c) => c.args[0] === V12_WINDOW.x && c.args[1] === V12_WINDOW.y
+        && c.args[2] === V12_WINDOW.w && c.args[3] === V12_WINDOW.h,
+    );
+    expect(old, 'v1.2 window (8, 155, 166, 90) must not be painted').toBeUndefined();
+  });
+});
+
+describe('nothing moved — the geometry regression guard', () => {
+  it('the walkable boundary is still (200,200)-(1100,650)', () => {
+    const { layout } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    expect(layout.roomBoundary).toEqual({
+      type: 'polygon',
+      points: [
+        { x: 200, y: 200 }, { x: 1100, y: 200 },
+        { x: 1100, y: 650 }, { x: 200, y: 650 },
+      ],
+    });
+  });
+
+  it('the ground-floor spawn is still just inside the entrance', () => {
+    expect(agora.spawnF1).toEqual({ x: 600, y: 560 });
+  });
+
+  it('every ground-floor zone is exactly where it was', () => {
+    const zones = agora.floors[0]?.zones || [];
+    const key = (z) => [z.type, z.x ?? null, z.y ?? null, z.w ?? null, z.h ?? null].join('|');
+    const actual = zones
+      .filter((z) => z.type !== 'wall_polygon')
+      .map(key)
+      .sort();
+    const expected = [
+      ['wall', 0, 0, 1200, 700],
+      ['entry', 520, 615, 160, 30],
+      ['notice_board', 250, 610, 150, 35],
+      ['counter', 280, 210, 600, 64],
+      ['sign', 410, 282, 340, 20],
+      ['employee', 580, 300, 40, 56],
+      ['portrait', 980, 60, 100, 60],
+      ['trash_can', 890, 222, 36, 36],
+      ['plant', 940, 215, 48, 48],
+      ['plant', 300, 500, 48, 48],
+      ['plant', 730, 595, 48, 48],
+      ['rug', 490, 345, 320, 160],
+      ['couch', 240, 340, 200, 60],
+      ['couch', 240, 430, 200, 60],
+      ['cafe_table', 480, 345, null, null],
+      ['cafe_table', 850, 345, null, null],
+      ['cafe_table', 850, 580, null, null],
+      ['cafe_table', 500, 575, null, null],
+      ['stairs', 215, 500, 70, 110],
+      ['door', 800, 615, 90, 35],
+      ['poster', 400, 70, 400, 30],
+      ['poster', 240, 85, 150, 40],
+      ['poster', 810, 85, 110, 30],
+      ['poster', 700, 130, 170, 40],
+    ].map(([type, x, y, w, h]) => [type, x, y, w, h].join('|')).sort();
+    expect(actual).toEqual(expected);
+  });
+
+  it('the bar, the notice board and the trash can still join the interact zones', () => {
+    const { layout } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    const barZone = layout.interactZones.find((z) => z.type === 'counter');
+    expect(barZone).toMatchObject({ x: 280, y: 210, w: 600, h: 64 });
+    const board = layout.interactZones.find((z) => z.type === 'notice_board');
+    expect(board).toMatchObject({ x: 250, y: 610, w: 150, h: 35 });
+    const trash = layout.interactZones.find((z) => z.type === 'trash_can');
+    expect(trash).toMatchObject({ x: 890, y: 222, w: 36, h: 36 });
+  });
+
+  it('the bar is still solid, and no solid touches the west-wall door', () => {
+    const { layout } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    const barSolid = layout.staticSolidZones.find(
+      (s) => s.left === 280 && s.top === 210 && s.right === 880 && s.bottom === 274,
+    );
+    expect(barSolid, 'bar solid box (280, 210)-(880, 274)').toBeDefined();
+    for (const s of layout.staticSolidZones) {
+      const r = { x: s.left, y: s.top, w: s.right - s.left, h: s.bottom - s.top };
+      expect(rectsIntersect(DOOR, r), `solid zone ${JSON.stringify(s)} touches the door`).toBe(false);
+    }
+  });
+
+  it('every quest spot is exactly where it was', () => {
+    expect(TREE_SPOTS).toEqual([{ x: 990, y: 430 }, { x: 980, y: 580 }]);
+    expect(TREE_BOX_POS).toEqual({ x: 720, y: 610 });
+    expect(LIGHTS_BOX_POS).toEqual({ x: 1010, y: 610 });
+    expect(LIGHTS_HANG_SPOT).toEqual({ x: 600, y: 290 });
+    expect(LIGHTS_HANG_SPOTS).toEqual([
+      { x: 600, y: 290 },
+      { x: 250, y: 230 },
+      { x: 1070, y: 280 },
+      { x: 1060, y: 480 },
+      { x: 240, y: 625 },
+    ]);
+    expect(HAT_HIDE_SPOT).toEqual({ x: 990, y: 380 });
+    expect(PRESENT_HIDE_SPOT).toEqual({ x: 500, y: 575 });
+  });
+
+  it('Milo is still behind the bar at (580, 300)', () => {
+    expect(MILO_POSITION).toEqual({ x: 580, y: 300 });
+  });
+
+  it('the four north-wall posters are untouched', () => {
+    const posters = (agora.floors[0]?.zones || []).filter((z) => z.type === 'poster');
+    expect(posters.map((p) => p.label)).toEqual([
+      'AGORA',
+      'LIVE MUSIC FRIDAY — 6PM!',
+      'OPEN 8AM–8PM',
+      "TODAY'S SPECIAL: GINGERBREAD LATTE!",
+    ]);
+  });
+
+  it("Lola's is untouched — no Agora perspective there", () => {
+    const { gfx } = drawLayoutWithRecorder('lolas-depot', "Lola's Depot", bar, 0);
+    expect(fillRects(gfx, WALL_YELLOW), "no Agora yellow wall at Lola's").toHaveLength(0);
+    expect(fillRects(gfx, AGORA_WALL_LIGHT), "no wall light band at Lola's").toHaveLength(0);
+    expect(plankLines(gfx), "no diagonal planks at Lola's").toHaveLength(0);
+  });
+});

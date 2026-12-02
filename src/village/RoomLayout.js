@@ -151,6 +151,39 @@ export const AGORA_WEST_WALL_V11_MARKER = 'sq-agora-west-wall-v1.1';
 export const AGORA_WEST_WALL_V12_MARKER = 'sq-agora-west-wall-v1.2';
 export const ROOM_VOID_COLOR = 0x241a12; // dark warm brown "table" under a small room
 
+// Agora 3/4 Perspective v1 (`sq-agora-perspective-34-v1`): the
+// dollhouse view. The game was top-down, so the 3D-ish items
+// (Milo's full-body sprite, the bar counter items, the door and
+// window) looked pasted on — the west-wall rotations (v1, v1.1,
+// v1.2) were workarounds for a perspective problem, and v1.2 is
+// SUPERSEDED by this kit: the door and window go back to standing
+// upright ON the west wall face, like the reference image, instead
+// of lying flat and rotated. The Agora GROUND FLOOR ONLY renders
+// in 3/4: diagonal floor planks (the reference's boards run
+// diagonally, not in horizontal scanlines), north and west walls
+// as vertical faces with light from above and a shadow where they
+// meet the floor, the bar with a deeper countertop surface, and
+// couches / cafe tables / the rug with fronts and height. The
+// patio, the upstairs and every other room stay exactly as they
+// are (still top-down). Rendering only: no zone, solid, quest
+// spot, spawn, boundary or coordinate moves anywhere — the
+// interaction geometry is identical, only how it is drawn changes.
+// The Christmas tree (TrimTreeQuest) and the jukebox (placed
+// decor, _drawJukebox) already stand tall with fronts, and Milo
+// is already a full y-sorted figure, so they need no change here.
+export const AGORA_PERSPECTIVE_34_MARKER = 'sq-agora-perspective-34-v1';
+// Wall-face shading for the 3/4 view: a lighter yellow where the
+// light falls at the top of the wall, a deeper yellow low on the
+// north wall above the wainscot. Both from the reference image's
+// warm yellow family (#fcc960 is the wall base).
+export const AGORA_WALL_LIGHT = 0xfcd379;
+export const AGORA_WALL_DARK = 0xf0b13e;
+// Couch fronts in the dollhouse view: a darker shade of each
+// couch colour, so the front face reads as a face, not as more
+// seat. Teal #457e86 -> #35636b, mustard #f6b649 -> #d99a2e.
+export const AGORA_COUCH_TEAL_DARK = 0x35636b;
+export const AGORA_COUCH_MUSTARD_DARK = 0xd99a2e;
+
 function isAgoraLayout(layout = {}) {
   const id = String(layout?.id || '').toLowerCase();
   const name = String(layout?.name || '').toLowerCase();
@@ -445,6 +478,16 @@ export class RoomLayout {
     return this._isAgora();
   }
 
+  // Agora 3/4 Perspective v1 (`sq-agora-perspective-34-v1`): the
+  // dollhouse view is for the Agora GROUND FLOOR ONLY. The patio
+  // (floor 2, outdoor) and the upstairs (floor 1) keep their
+  // current top-down look, and every other room never reaches this
+  // gate at all — the comic gate is Agora-only and the ground
+  // floor is floor 0.
+  _isAgora34() {
+    return this._isComicAgora() && this.currentFloor === 0;
+  }
+
   // Agora reskin: warm wood-plank floor with halftone dots and a thick
   // ink frame, painted inside the room polygon. Drawn once per floor
   // draw into the room graphics object (gfx.clear() removes it on the
@@ -474,18 +517,51 @@ export class RoomLayout {
     g.closePath();
     g.fillPath();
 
-    // Plank seams: horizontal scanline segments clipped to the polygon.
-    g.lineStyle(2, AGORA_PLANK_SEAM, 0.55);
-    let row = 0;
-    for (let y = minY + 44; y < maxY; y += 44, row++) {
-      for (const [x1, x2] of this._scanlineSegments(y, points)) {
-        g.lineBetween(x1, y, x2, y);
+    // Agora 3/4 Perspective v1 (`sq-agora-perspective-34-v1`): on
+    // the ground floor the planks run DIAGONALLY, like the
+    // reference image — the boards travel from the north-west
+    // toward the south-east, which is what makes the floor read
+    // as a dollhouse floor instead of a flat top-down plan. The
+    // upstairs keeps the old horizontal planks (it is not in 3/4).
+    // Diagonal seams: lines x - y = d, stepped so the
+    // perpendicular spacing stays ~44px (44 * sqrt(2) ≈ 62).
+    // Staggered joints run perpendicular to the planks (slope -1),
+    // one short seam per plank row, both endpoints checked inside
+    // the room so no joint ever crosses the boundary.
+    if (this._isAgora34()) {
+      g.lineStyle(2, AGORA_PLANK_SEAM, 0.55);
+      const dMin = minX - maxY;
+      const dMax = maxX - minY;
+      let lineIndex = 0;
+      for (let d = dMin; d <= dMax; d += 62, lineIndex++) {
+        const segs = this._diagonalSegments(d, points);
+        for (const [p, q] of segs) g.lineBetween(p.x, p.y, q.x, q.y);
+        const offset = lineIndex % 2 === 0 ? 90 : 0;
+        for (const [p, q] of segs) {
+          for (let jx = p.x + offset; jx < q.x - 20; jx += 180) {
+            const jy = jx - d;
+            const ex = jx + 28;
+            const ey = jy - 28;
+            if (this._pointInPolygon(jx, jy, points) && this._pointInPolygon(ex, ey, points)) {
+              g.lineBetween(jx, jy, ex, ey);
+            }
+          }
+        }
       }
-      // Staggered vertical joints, one short seam per plank row.
-      const offset = row % 2 === 0 ? 90 : 0;
-      for (let x = minX + offset; x < maxX; x += 180) {
-        if (this._pointInPolygon(x, y + 2, points) && this._pointInPolygon(x, y + 42, points)) {
-          g.lineBetween(x, y + 2, x, y + 42);
+    } else {
+      // Plank seams: horizontal scanline segments clipped to the polygon.
+      g.lineStyle(2, AGORA_PLANK_SEAM, 0.55);
+      let row = 0;
+      for (let y = minY + 44; y < maxY; y += 44, row++) {
+        for (const [x1, x2] of this._scanlineSegments(y, points)) {
+          g.lineBetween(x1, y, x2, y);
+        }
+        // Staggered vertical joints, one short seam per plank row.
+        const offset = row % 2 === 0 ? 90 : 0;
+        for (let x = minX + offset; x < maxX; x += 180) {
+          if (this._pointInPolygon(x, y + 2, points) && this._pointInPolygon(x, y + 42, points)) {
+            g.lineBetween(x, y + 2, x, y + 42);
+          }
         }
       }
     }
@@ -570,6 +646,17 @@ export class RoomLayout {
     if (minY > 0 && maxX > minX) {
       g.fillStyle(wallColor, 1);
       g.fillRect(minX, 0, maxX - minX, minY);
+      // Agora 3/4 Perspective v1 (`sq-agora-perspective-34-v1`):
+      // the wall is a VERTICAL face now, not a flat strip — light
+      // falls at the top (a lighter band, y 0..64) and the face
+      // deepens low down, above the wainscot (a deeper band,
+      // y 140..178). The posters and the portrait hang over these
+      // bands (zones draw after the walls), and the halftone dots
+      // below texture them.
+      g.fillStyle(AGORA_WALL_LIGHT, 1);
+      g.fillRect(minX, 0, maxX - minX, 64);
+      g.fillStyle(AGORA_WALL_DARK, 1);
+      g.fillRect(minX, minY - band - 38, maxX - minX, 38);
       // Faint halftone dots on the yellow, above the wainscot.
       g.fillStyle(AGORA_INK, 0.06);
       for (let y = 18; y < minY - band - 3; y += 36) {
@@ -598,6 +685,12 @@ export class RoomLayout {
     if (minX > 0 && maxY > 0) {
       g.fillStyle(wallColor, 1);
       g.fillRect(0, 0, minX, maxY);
+      // Agora 3/4 Perspective v1 (`sq-agora-perspective-34-v1`):
+      // the same light from above on the west face — a lighter
+      // band across the top (y 0..64). The door, window and
+      // monstera below are painted over it by _drawAgoraWallItems.
+      g.fillStyle(AGORA_WALL_LIGHT, 1);
+      g.fillRect(0, 0, minX, 64);
       // Faint halftone dots on the yellow, left of the wainscot.
       g.fillStyle(AGORA_INK, 0.06);
       for (let y = 18; y < maxY; y += 36) {
@@ -621,6 +714,20 @@ export class RoomLayout {
       g.lineBetween(0, 0, 0, maxY);
     }
 
+    // Agora 3/4 Perspective v1 (`sq-agora-perspective-34-v1`): the
+    // walls cast a soft shadow onto the floor where they meet it —
+    // a dark translucent strip just inside the north and west
+    // edges of the room. That shadow is what sells the walls as
+    // vertical faces standing on the floor, instead of flat strips
+    // in the same plane as the boards. The strips sit under the
+    // furniture (zones draw after the walls), so the bar paints
+    // over the north strip's bottom few px and nothing else
+    // touches either strip — the trash can starts at y 222, the
+    // north-east plant at y 215, the stairs at x 215.
+    g.fillStyle(AGORA_INK, 0.10);
+    g.fillRect(minX, minY, maxX - minX, 14);
+    g.fillRect(minX, minY, 14, maxY - minY);
+
     // Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): the
     // picture's wall content, painted ON the walls — the door with
     // its Christmas wreath and the window with plants on the sill
@@ -637,116 +744,114 @@ export class RoomLayout {
   // west wall clear of the wainscot (x 178..200), the hanging
   // plant on the north wall clear of the posters. All inside their
   // wall band, so they never touch the floor or any furniture.
-  // Agora West Wall v1.2 (`sq-agora-west-wall-v1.2`): the door
-  // and the window are rotated 90 degrees clockwise to face the
-  // viewer — HORIZONTAL, long axis left-to-right like the
-  // north-wall posters, with a drop shadow toward the room so
-  // they read as standing proud of the wall. The v1.1 tall
-  // vertical pair lay flat on the wall band and the user saw no
-  // observable change. The monstera moved down so its leaves
-  // clear the wider window. All inside the west wall band
-  // (x < 200), clear of the wainscot (x 178..200), the stairs
-  // (x 215..285) and the floor. The door stays decorative.
+  // Agora 3/4 Perspective v1 (`sq-agora-perspective-34-v1`): the
+  // door and window stand UPRIGHT on the west wall face again,
+  // like the reference image — tall and narrow, side by side
+  // (door west, window east at the same height), the wreath with
+  // its red bow on the door, a plant on the window sill, the
+  // monstera on the floor below the window. This SUPERSEDES the
+  // v1.2 rotation (the horizontal door/window lying flat and
+  // facing the viewer): that rotation was a workaround for the
+  // top-down rendering, and now that the walls are real 3/4 faces
+  // the door and window belong upright ON the face, exactly as
+  // the picture has them. The geometry is the v1.1 side-by-side
+  // layout the user approved from the close-up — door
+  // (10, 30, 75, 300) with vertical planks and a brass knob on
+  // its right side, window (95, 30, 75, 160) east of it — with a
+  // soft shadow offset toward the room so each reads as standing
+  // proud of the wall face. The door stays decorative.
   _drawAgoraWallItems(g) {
-  // Agora West Wall v1.2 (`sq-agora-west-wall-v1.2`): the door
-    // and the window are rotated 90 degrees clockwise to face the
-    // viewer — HORIZONTAL, long axis left-to-right like the
-    // north-wall posters, instead of tall and flat on the wall
-    // band. A soft drop shadow offset toward the room makes them
-    // read as standing proud of the wall.
-    //
-    // Door, horizontal (x 8..174, y 45..125): wide and short,
-    // brown wood with HORIZONTAL planks now, a vertical mid rail,
-    // the wreath on its right end with the red bow below it, and
-    // the brass knob on its bottom edge at the centre — every
-    // element rotated with the door.
-    g.fillStyle(AGORA_INK, 0.25);
-    g.fillRect(12, 50, 162, 80);
+    // Door, upright on the west wall face (x 10..85, y 30..330):
+    // tall and narrow, brown wood with VERTICAL planks, a mid
+    // rail, the wreath on its upper part with the red bow below
+    // it, and the brass knob on its right side at middle height.
+    g.fillStyle(AGORA_INK, 0.18);
+    g.fillRect(14, 34, 71, 296);
     g.fillStyle(0x7a4a28, 1);
-    g.fillRect(8, 45, 166, 80);
+    g.fillRect(10, 30, 75, 300);
     g.lineStyle(3, AGORA_INK, 1);
-    g.strokeRect(8, 45, 166, 80);
+    g.strokeRect(10, 30, 75, 300);
     g.fillStyle(0x8b5a2b, 1);
-    g.fillRect(15, 52, 152, 66);
-    // Horizontal planks + a vertical mid rail, so the door still
-    // reads as wood planks after the rotation.
+    g.fillRect(17, 37, 61, 286);
+    // Vertical planks + a horizontal mid rail, so the door reads
+    // as wood planks on the wall face.
     g.lineStyle(1.5, AGORA_INK, 0.6);
-    g.lineBetween(18, 65, 164, 65);
-    g.lineBetween(18, 78, 164, 78);
-    g.lineBetween(18, 91, 164, 91);
-    g.lineBetween(18, 104, 164, 104);
-    g.lineBetween(91, 52, 91, 118);
-    // Wreath: green ring with red berries, on the door's right
-    // end (the rotation moves it there from the top).
+    g.lineBetween(29, 40, 29, 320);
+    g.lineBetween(44, 40, 44, 320);
+    g.lineBetween(59, 40, 59, 320);
+    g.lineBetween(74, 40, 74, 320);
+    g.lineBetween(17, 185, 78, 185);
+    // Wreath: green ring with red berries, on the door's upper
+    // part (the rotation moves it there from the right end).
     g.fillStyle(0x166534, 1);
-    g.fillCircle(124, 85, 16);
+    g.fillCircle(47, 120, 19);
     g.fillStyle(0xfcc960, 1);
-    g.fillCircle(124, 85, 8);
+    g.fillCircle(47, 120, 9);
     g.fillStyle(0xdc2626, 1);
-    g.fillCircle(113, 77, 2.5);
-    g.fillCircle(135, 77, 2.5);
-    g.fillCircle(124, 70, 2.5);
+    g.fillCircle(36, 112, 2.5);
+    g.fillCircle(58, 112, 2.5);
+    g.fillCircle(47, 105, 2.5);
     // Red bow below the wreath: two loops, a knot, two tails.
-    g.fillTriangle(124, 101, 109, 94, 109, 108);
-    g.fillTriangle(124, 101, 139, 94, 139, 108);
-    g.fillTriangle(121, 105, 114, 116, 121, 116);
-    g.fillTriangle(127, 105, 134, 116, 127, 116);
-    g.fillCircle(124, 101, 4);
-    // Brass knob on the door's bottom edge at its centre (the
-    // rotation moves it there from the right side).
+    g.fillTriangle(47, 142, 32, 135, 32, 149);
+    g.fillTriangle(47, 142, 62, 135, 62, 149);
+    g.fillTriangle(44, 146, 37, 157, 44, 157);
+    g.fillTriangle(50, 146, 57, 157, 50, 157);
+    g.fillCircle(47, 142, 4);
+    // Brass knob on the door's right side at middle height.
     g.fillStyle(0xfbbf24, 1);
-    g.fillCircle(91, 118, 4);
+    g.fillCircle(78, 180, 4);
 
-    // Window, horizontal (x 8..174, y 155..245) — rotated 90
-    // degrees towards the room, long axis left-to-right, with the
-    // long mullion arm horizontal now and the sill plant on its
-    // bottom edge.
-    g.fillStyle(AGORA_INK, 0.25);
-    g.fillRect(12, 160, 162, 85);
+    // Window, upright east of the door (x 95..170, y 30..190) —
+    // side by side with the door, not above it, at the same
+    // height as the door's upper part, with sky glass, cross
+    // mullions and one small potted plant on the sill.
+    g.fillStyle(AGORA_INK, 0.18);
+    g.fillRect(99, 34, 71, 156);
     g.fillStyle(0xfdf3d8, 1);
-    g.fillRect(8, 155, 166, 90);
+    g.fillRect(95, 30, 75, 160);
     g.lineStyle(3, AGORA_INK, 1);
-    g.strokeRect(8, 155, 166, 90);
+    g.strokeRect(95, 30, 75, 160);
     g.fillStyle(0xbae6fd, 1);
-    g.fillRect(14, 161, 154, 78);
+    g.fillRect(101, 36, 63, 148);
     // Two little clouds in the sky.
     g.fillStyle(0xffffff, 1);
-    g.fillCircle(50, 180, 8);
-    g.fillCircle(62, 184, 6);
-    g.fillCircle(130, 210, 7);
-    // Cross mullions — the long arm is horizontal now.
+    g.fillCircle(120, 70, 7);
+    g.fillCircle(130, 74, 5);
+    g.fillCircle(145, 120, 6);
+    // Cross mullions — the long arm is vertical now, like the
+    // close-up (the window is tall again).
     g.lineStyle(2, AGORA_INK, 0.9);
-    g.lineBetween(91, 161, 91, 239);
-    g.lineBetween(14, 200, 168, 200);
+    g.lineBetween(132, 36, 132, 184);
+    g.lineBetween(101, 110, 164, 110);
     // Sill + one small potted plant on it, like the close-up.
     g.fillStyle(0x7a4a28, 1);
-    g.fillRect(4, 245, 170, 10);
+    g.fillRect(90, 190, 85, 10);
     g.fillStyle(0xd96c3f, 1);
-    g.fillRect(130, 237, 12, 8);
+    g.fillRect(144, 182, 12, 8);
     g.fillStyle(0x15803d, 1);
-    g.fillCircle(136, 229, 7);
+    g.fillCircle(150, 176, 7);
 
     // Monstera on the floor below the window (pot x 125..165,
-    // y 525..557; leaves rising to y ~295, just below the window
-    // sill). Moved down from v1.1 so its leaves clear the wider,
-    // lower window. All x < 200, clear of the stairs (x 215..)
-    // and the floor interior.
+    // y 470..502; leaves rising to y ~240, just below the window
+    // sill). Back at the v1.1 spot — the v1.2 move down is gone
+    // with the rotation. All x < 200, clear of the stairs
+    // (x 215..) and the floor interior.
     g.lineStyle(2, 0x15803d, 1);
-    g.lineBetween(145, 525, 140, 455);
-    g.lineBetween(145, 525, 160, 415);
-    g.lineBetween(145, 525, 130, 385);
-    g.lineBetween(145, 525, 155, 355);
-    g.lineBetween(145, 525, 164, 475);
+    g.lineBetween(145, 470, 140, 400);
+    g.lineBetween(145, 470, 160, 360);
+    g.lineBetween(145, 470, 130, 330);
+    g.lineBetween(145, 470, 155, 300);
+    g.lineBetween(145, 470, 164, 420);
     g.fillStyle(0x15803d, 1);
-    g.fillEllipse(140, 455, 30, 120);
-    g.fillEllipse(160, 415, 28, 130);
-    g.fillEllipse(130, 385, 26, 110);
-    g.fillEllipse(155, 355, 28, 120);
-    g.fillEllipse(164, 475, 22, 100);
+    g.fillEllipse(140, 400, 30, 120);
+    g.fillEllipse(160, 360, 28, 130);
+    g.fillEllipse(130, 330, 26, 110);
+    g.fillEllipse(155, 300, 28, 120);
+    g.fillEllipse(164, 420, 22, 100);
     g.fillStyle(0xd96c3f, 1);
-    g.fillRect(125, 525, 40, 32);
+    g.fillRect(125, 470, 40, 32);
     g.lineStyle(2, AGORA_INK, 1);
-    g.strokeRect(125, 525, 40, 32);
+    g.strokeRect(125, 470, 40, 32);
 
     // Hanging plant, north wall (pot x 905..955, y 12..34, vines to y 80).
     g.fillStyle(0xd96c3f, 1);
@@ -764,6 +869,45 @@ export class RoomLayout {
     g.lineBetween(915, 34, 915, 40);
     g.lineBetween(930, 34, 930, 52);
     g.lineBetween(945, 34, 945, 44);
+  }
+
+  // Agora 3/4 Perspective v1 (`sq-agora-perspective-34-v1`): the
+  // floor planks run DIAGONALLY in the dollhouse view, like the
+  // reference image — the boards travel from the north-west toward
+  // the south-east, not in horizontal scanlines. A diagonal line
+  // is x - y = d (slope +1 in screen space, down-right). This is
+  // the same edge-crossing algorithm as _scanlineSegments, but
+  // against the diagonal line instead of a horizontal one: for
+  // each polygon edge whose endpoints sit on opposite sides of
+  // the line, the crossing point is recorded; sorted by x and
+  // paired, they are the segments of the line inside the room.
+  // Pure geometry — no Phaser, no scene — so the tests drive it
+  // through the recorded floor draw.
+  _diagonalSegments(d, points) {
+    const pts = [];
+    for (let i = 0; i < points.length; i++) {
+      const a = points[i];
+      const b = points[(i + 1) % points.length];
+      const fa = a.x - a.y - d;
+      const fb = b.x - b.y - d;
+      if ((fa <= 0 && fb > 0) || (fb <= 0 && fa > 0)) {
+        const t = fa / (fa - fb);
+        pts.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+      }
+    }
+    pts.sort((p, q) => p.x - q.x);
+    // A line through a polygon corner touches two edges at the
+    // same point, so the corner is recorded twice — dedupe it, or
+    // the pair becomes a zero-length segment (a point, painted as
+    // a horizontal lineBetween of length 0).
+    const deduped = [];
+    for (const p of pts) {
+      const prev = deduped[deduped.length - 1];
+      if (!prev || Math.abs(prev.x - p.x) > 1e-6 || Math.abs(prev.y - p.y) > 1e-6) deduped.push(p);
+    }
+    const segs = [];
+    for (let i = 0; i + 1 < deduped.length; i += 2) segs.push([deduped[i], deduped[i + 1]]);
+    return segs;
   }
 
   // Horizontal scanline of y across a polygon → [[x1, x2], ...] segments.
@@ -1622,30 +1766,38 @@ export class RoomLayout {
           // (same rect, label, solid, interact), so the drink
           // purchase, the 110px buy range and the bartender quest
           // all keep working; this is a look change only.
+          // Agora 3/4 Perspective v1 (`sq-agora-perspective-34-v1`):
+          // the countertop band deepened from 22px to 30px so the
+          // white tile surface reads as a surface in the dollhouse
+          // view, and the items sit on it visibly from the front
+          // (their base is BAR_ITEM_BASE_DY = 34 now). The front
+          // panel moved down with it (y + 40) and the nameplate to
+          // y + 51, so the panel stays centred on the orange base
+          // below the deeper tile band.
           g.fillStyle(BAR_BASE, 1);
           g.fillRect(x, y, w, h);
           // White tile countertop band across the top, with a
           // grout grid (verticals + one horizontal).
           g.fillStyle(BAR_TILE, 1);
-          g.fillRect(x + 4, y + 4, w - 8, 22);
+          g.fillRect(x + 4, y + 4, w - 8, 30);
           g.lineStyle(1, BAR_TILE_GROUT, 0.9);
-          for (let tx = x + 34; tx < x + w - 8; tx += 30) g.lineBetween(tx, y + 4, tx, y + 26);
-          g.lineBetween(x + 4, y + 15, x + w - 4, y + 15);
+          for (let tx = x + 34; tx < x + w - 8; tx += 30) g.lineBetween(tx, y + 4, tx, y + 34);
+          g.lineBetween(x + 4, y + 19, x + w - 4, y + 19);
           // Yellow front panel, inset on the orange base, with a
           // darker orange trim along the bottom edge.
           g.fillStyle(BAR_PANEL, 1);
-          g.fillRect(x + 70, y + 34, w - 140, 22);
+          g.fillRect(x + 70, y + 40, w - 140, 22);
           g.lineStyle(2, AGORA_INK, 1);
-          g.strokeRect(x + 70, y + 34, w - 140, 22);
+          g.strokeRect(x + 70, y + 40, w - 140, 22);
           g.fillStyle(BAR_TRIM, 1);
           g.fillRect(x, y + h - 6, w, 6);
           // The counter items, west to east, sitting on the tile
-          // top (base on the countertop surface line, y + 26).
+          // top (base on the countertop surface line, y + 34).
           for (const item of BAR_ITEMS) this._drawBarCounterItem(g, item, y + BAR_ITEM_BASE_DY);
           g.lineStyle(3, AGORA_INK, 1);
           g.strokeRect(x, y, w, h);
           // Nameplate on the yellow panel.
-          this._lbl(x + w / 2, y + 45, z.label, LABEL_STYLE, 0.5, 0.5);
+          this._lbl(x + w / 2, y + 51, z.label, LABEL_STYLE, 0.5, 0.5);
           if (z.interact) this.interactZones.push(z);
           break;
         }
@@ -1734,6 +1886,32 @@ export class RoomLayout {
         const r = 30;
         // Agora reskin (`sq-agora-reskin-v1`): warm wood top, ink ring.
         const agora = this._isComicAgora();
+        // Agora 3/4 Perspective v1 (`sq-agora-perspective-34-v1`):
+        // on the ground floor the table is a pedestal table in
+        // the dollhouse view, not a flat circle seen from above:
+        // an elliptical top (seen at an angle), a stem and a round
+        // base below it, all inside the old r=30 footprint so the
+        // zone point, the interact area and the under-table puzzle
+        // spots do not move. The upstairs and patio tables keep
+        // the flat circle.
+        if (agora && this._isAgora34()) {
+          g.fillStyle(0x6b4423, 1);
+          g.fillRect(x - 3, y + 8, 6, 16);
+          g.lineStyle(1, AGORA_INK, 1);
+          g.strokeRect(x - 3, y + 8, 6, 16);
+          g.fillStyle(0x6b4423, 1);
+          g.fillEllipse(x, y + 26, 32, 12);
+          g.lineStyle(1.5, AGORA_INK, 1);
+          g.strokeEllipse(x, y + 26, 32, 12);
+          g.fillStyle(0xd9a05b, 1);
+          g.fillEllipse(x, y - 8, 60, 38);
+          g.lineStyle(3, AGORA_INK, 1);
+          g.strokeEllipse(x, y - 8, 60, 38);
+          g.lineStyle(1.5, AGORA_INK, 0.5);
+          g.strokeEllipse(x, y - 8, 42, 26);
+          if (z.interact) this.interactZones.push(z);
+          break;
+        }
         g.fillStyle(agora ? 0xd9a05b : 0x4a3728, 1);
         g.fillCircle(x, y, r);
         g.lineStyle(agora ? 3 : 1.5, agora ? AGORA_INK : C.WALL, 1);
@@ -1784,6 +1962,40 @@ export class RoomLayout {
         g.strokeRoundedRect(x, y, w, h, 10);
         g.lineStyle(agora ? 1.5 : 1, agora ? 0xfdf3d8 : 0xd9a441, agora ? 0.9 : 0.7);
         g.strokeRoundedRect(x + 10, y + 10, w - 20, h - 20, 6);
+        // Agora 3/4 Perspective v1 (`sq-agora-perspective-34-v1`):
+        // on the ground floor the rug carries the reference
+        // image's patterned centre — a cream diamond medallion
+        // with a filled diamond at its heart and small diamonds
+        // at the four corners. A rug is flat on the floor in any
+        // view, so this is a pattern change only, inside the rug
+        // rect; the upstairs rug keeps the plain border.
+        if (agora && this._isAgora34()) {
+          const cx = x + w / 2;
+          const cy = y + h / 2;
+          const diamond = (dx, dy, s) => {
+            g.lineStyle(1.5, 0xfdf3d8, 0.9);
+            g.beginPath();
+            g.moveTo(dx, dy - s);
+            g.lineTo(dx + s, dy);
+            g.lineTo(dx, dy + s);
+            g.lineTo(dx - s, dy);
+            g.closePath();
+            g.strokePath();
+          };
+          diamond(cx, cy, 40);
+          g.fillStyle(0xfdf3d8, 0.9);
+          g.beginPath();
+          g.moveTo(cx, cy - 8);
+          g.lineTo(cx + 8, cy);
+          g.lineTo(cx, cy + 8);
+          g.lineTo(cx - 8, cy);
+          g.closePath();
+          g.fillPath();
+          diamond(x + 30, y + 30, 10);
+          diamond(x + w - 30, y + 30, 10);
+          diamond(x + 30, y + h - 30, 10);
+          diamond(x + w - 30, y + h - 30, 10);
+        }
         if (z.interact) this.interactZones.push(z);
         break;
       }
@@ -2036,10 +2248,37 @@ export class RoomLayout {
         // sofas read as a pair (sampled from the reference image).
         // `_agoraCouchIndex` is reset each comic floor draw.
         const agora = this._isComicAgora();
+        const couchIndex = this._agoraCouchIndex % 2;
         const couchFill = agora
-          ? [AGORA_COUCH_TEAL, AGORA_COUCH_MUSTARD][this._agoraCouchIndex % 2]
+          ? [AGORA_COUCH_TEAL, AGORA_COUCH_MUSTARD][couchIndex]
           : C.COUCH;
         if (agora) this._agoraCouchIndex += 1;
+        // Agora 3/4 Perspective v1 (`sq-agora-perspective-34-v1`):
+        // on the ground floor the couch is a dollhouse couch, not
+        // a flat slab: the seat top (the upper 40px) and a front
+        // face below it (the lower 20px, a darker shade of the
+        // couch colour, with a baseboard line), all inside the
+        // zone rect so the solid footprint and the walkways do not
+        // move. The cushion division runs down the seat only. The
+        // upstairs couches keep the flat slab.
+        if (agora && this._isAgora34()) {
+          const couchFront = [AGORA_COUCH_TEAL_DARK, AGORA_COUCH_MUSTARD_DARK][couchIndex];
+          const frontH = 20;
+          g.fillStyle(couchFill, 1);
+          g.fillRect(x, y, cw, ch - frontH);
+          g.fillStyle(couchFront, 1);
+          g.fillRect(x, y + ch - frontH, cw, frontH);
+          g.lineStyle(3, AGORA_INK, 1);
+          g.strokeRect(x, y, cw, ch);
+          // Seam between seat and front, cushion division on the
+          // seat only, baseboard near the bottom edge.
+          g.lineStyle(1.5, AGORA_INK, 0.7);
+          g.lineBetween(x, y + ch - frontH, x + cw, y + ch - frontH);
+          g.lineBetween(x + cw / 2, y, x + cw / 2, y + ch - frontH);
+          g.lineStyle(1.5, AGORA_INK, 0.5);
+          g.lineBetween(x, y + ch - 5, x + cw, y + ch - 5);
+          break;
+        }
         g.fillStyle(couchFill, 1);
         g.fillRect(x, y, cw, ch);
         g.lineStyle(agora ? 3 : 1.5, agora ? AGORA_INK : C.WALL, 1);

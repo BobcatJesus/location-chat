@@ -1,30 +1,21 @@
-// agoraWestWall.test.js — Agora West Wall v1.2 (`sq-agora-west-wall-v1.2`).
+// agoraWestWall.test.js — Agora West Wall, 3/4 Perspective v1 (`sq-agora-perspective-34-v1`).
 //
-// The v1.1 kit landed (marker True) but the user reports NO
-// observable change — the tall vertical door and window lie flat
-// on the left wall band where they read as thin stripes. His
-// direction, confirmed: face them TOWARDS THE VIEWER. The door
-// goes HORIZONTAL instead of vertical and the window rotates 90
-// degrees towards the room, so both read left-to-right like the
-// north-wall posters instead of lying flat on the west wall. A
-// literal full-size rotation (a 300x75 door) cannot fit the
-// 200px-wide west band without crossing the wainscot, the floor
-// and the coffee bar, so the assemblies are rotated 90 degrees
-// clockwise and scaled to fit the band (door 166x80, window
-// 166x90), every element rotating with them: the planks go
-// horizontal, the mid rail goes vertical, the wreath moves to the
-// door's right end with its bow below it, the knob lands on the
-// door's bottom edge at its centre, the window's mullions swap so
-// the long arm is horizontal, and the sill plant sits on the
-// window's bottom edge. A soft drop shadow offset toward the room
-// (southeast) makes both read as standing proud of the wall,
-// facing you. The monstera moves down so its leaves clear the
-// wider window. The teal couch with the orange plaid blanket sits
-// below (south of) the door, like the close-up. All inside the
-// west wall band (x < 200), clear of the wainscot, the stairs and
-// the floor. The door stays decorative: visual only, no zone, no
-// solid, no interact, exactly as before. The north wall, the bar
-// and Milo are unchanged.
+// The west-wall rotations (v1, v1.1, v1.2) are SUPERSEDED. v1.2
+// rotated the door and window 90 degrees to lie flat and face the
+// viewer — a workaround for the top-down rendering. The perspective
+// kit makes the walls real 3/4 faces, so the door and window stand
+// UPRIGHT on the west wall face again, exactly like the reference
+// image: tall and narrow, side by side (door west, window east at
+// the same height as the door's upper part), the wreath with its
+// red bow on the door, one plant on the window sill, the monstera
+// on the floor below the window, the teal couch below the door.
+// The geometry is the v1.1 side-by-side layout the user approved
+// from the close-up — door (10, 30, 75, 300) with vertical planks
+// and a brass knob on its right side, window (95, 30, 75, 160)
+// east of it — with a soft shadow offset toward the room so each
+// reads as standing proud of the wall face. The door stays
+// decorative: visual only, no zone, no solid, no interact. The
+// north wall, the bar and Milo are unchanged.
 //
 // The module reads globalThis.localStorage (guarded) — tests install
 // the same Map-backed stub the bread-shop tests use.
@@ -34,6 +25,7 @@ import {
   AGORA_WEST_WALL_MARKER,
   AGORA_WEST_WALL_V11_MARKER,
   AGORA_WEST_WALL_V12_MARKER,
+  AGORA_PERSPECTIVE_34_MARKER,
   AGORA_WALL_WAINSCOT,
   RoomLayout,
 } from '../src/village/RoomLayout.js';
@@ -53,15 +45,15 @@ const WEST_WALL_WIDTH = 200;
 const WAINSCOT_X = 178;
 const STAIRS = { x: 215, y: 500, w: 70, h: 110 };
 const COUCH = { x: 240, y: 340, w: 200, h: 60 };
-// The v1.1 layout, for "rotated away" assertions.
-const V11_DOOR = { x: 10, y: 30, w: 75, h: 300 };
-const V11_WINDOW = { x: 95, y: 30, w: 75, h: 160 };
-// The v1.2 layout: rotated 90 degrees clockwise, scaled to fit.
-const DOOR = { x: 8, y: 45, w: 166, h: 80 };
-const WINDOW = { x: 8, y: 155, w: 166, h: 90 };
-const SILL = { x: 4, y: 245, w: 170, h: 10 };
-const MONSTERA_POT = { x: 125, y: 525, w: 40, h: 32 };
-const OLD_MONSTERA_POT = { x: 125, y: 470, w: 40, h: 32 };
+// The perspective layout: upright on the wall face.
+const DOOR = { x: 10, y: 30, w: 75, h: 300 };
+const WINDOW = { x: 95, y: 30, w: 75, h: 160 };
+const SILL = { x: 90, y: 190, w: 85, h: 10 };
+const MONSTERA_POT = { x: 125, y: 470, w: 40, h: 32 };
+// The superseded v1.2 layout, for "rotated away" assertions.
+const V12_DOOR = { x: 8, y: 45, w: 166, h: 80 };
+const V12_WINDOW = { x: 8, y: 155, w: 166, h: 90 };
+const V12_MONSTERA_POT = { x: 125, y: 525, w: 40, h: 32 };
 
 // Recording stand-in for a Phaser Graphics object: records every
 // draw call together with the active fill / line style at the time,
@@ -137,122 +129,128 @@ function rectsIntersect(a, b) {
 }
 
 describe('marker', () => {
-  it('carries the v1.2 kit marker', () => {
-    expect(AGORA_WEST_WALL_V12_MARKER).toBe('sq-agora-west-wall-v1.2');
+  it('carries the 3/4 perspective kit marker', () => {
+    expect(AGORA_PERSPECTIVE_34_MARKER).toBe('sq-agora-perspective-34-v1');
   });
 
-  it('keeps the v1 and v1.1 markers so older greps still match', () => {
+  it('keeps the west-wall markers so older greps still match', () => {
     expect(AGORA_WEST_WALL_MARKER).toBe('sq-agora-west-wall-v1');
     expect(AGORA_WEST_WALL_V11_MARKER).toBe('sq-agora-west-wall-v1.1');
+    expect(AGORA_WEST_WALL_V12_MARKER).toBe('sq-agora-west-wall-v1.2');
   });
 });
 
-describe('the door is HORIZONTAL now — rotated 90 degrees to face the viewer', () => {
-  it('the door body is 166x80 — wider than it is tall', () => {
+describe('the door stands upright on the west wall face again', () => {
+  it('the door body is 75x300 — tall and narrow, like the reference', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     const door = fillRects(gfx, 0x7a4a28).find(
       (c) => c.args[0] === DOOR.x && c.args[1] === DOOR.y && c.args[2] === DOOR.w && c.args[3] === DOOR.h,
     );
-    expect(door, 'door body (8, 45, 166, 80) in #7a4a28').toBeDefined();
-    // Horizontal: more than twice as wide as it is tall — the
-    // opposite of the v1.1 door (75x300, four times taller than
-    // wide). It reads left-to-right, facing the viewer.
-    expect(DOOR.w).toBeGreaterThan(DOOR.h);
-    expect(DOOR.w / DOOR.h).toBeGreaterThan(2);
-    expect(DOOR.w).toBeGreaterThan(V11_DOOR.w);
-    expect(DOOR.h).toBeLessThan(V11_DOOR.h);
+    expect(door, 'door body (10, 30, 75, 300) in #7a4a28').toBeDefined();
+    // Upright: four times taller than it is wide — the opposite
+    // of the v1.2 door (166x80, more than twice as wide as tall).
+    expect(DOOR.h).toBeGreaterThan(DOOR.w);
+    expect(DOOR.h / DOOR.w).toBe(4);
+    expect(DOOR.w).toBeLessThan(V12_DOOR.w);
+    expect(DOOR.h).toBeGreaterThan(V12_DOOR.h);
   });
 
-  it('the old tall vertical door is gone', () => {
+  it('the v1.2 horizontal door is gone', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     const old = fillRects(gfx, 0x7a4a28).find(
-      (c) => c.args[0] === V11_DOOR.x && c.args[1] === V11_DOOR.y
-        && c.args[2] === V11_DOOR.w && c.args[3] === V11_DOOR.h,
+      (c) => c.args[0] === V12_DOOR.x && c.args[1] === V12_DOOR.y
+        && c.args[2] === V12_DOOR.w && c.args[3] === V12_DOOR.h,
     );
-    expect(old, 'old door (10, 30, 75, 300) must not be painted').toBeUndefined();
+    expect(old, 'v1.2 door (8, 45, 166, 80) must not be painted').toBeUndefined();
   });
 
-  it('the planks run horizontally now, and the mid rail is vertical', () => {
+  it('the planks run vertically now, and the mid rail is horizontal', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    // Four horizontal plank lines across the door.
+    // Four vertical plank lines down the door.
     const planks = gfx.calls.filter(
-      (c) => c.method === 'lineBetween' && c.args[1] === c.args[3]
-        && c.args[0] === 18 && c.args[2] === 164
-        && [65, 78, 91, 104].includes(c.args[1]),
-    );
-    expect(planks.length, 'four horizontal plank lines').toBe(4);
-    // The mid rail: a vertical line down the door at x=91.
-    const rail = gfx.calls.find(
-      (c) => c.method === 'lineBetween' && c.args[0] === 91 && c.args[1] === 52
-        && c.args[2] === 91 && c.args[3] === 118,
-    );
-    expect(rail, 'mid rail down the door at x=91').toBeDefined();
-  });
-
-  it('the old vertical plank lines are gone', () => {
-    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    const old = gfx.calls.filter(
       (c) => c.method === 'lineBetween' && c.args[0] === c.args[2]
         && [29, 44, 59, 74].includes(c.args[0])
         && c.args[1] === 40 && c.args[3] === 320,
     );
-    expect(old, 'old vertical plank lines must not be painted').toHaveLength(0);
+    expect(planks.length, 'four vertical plank lines').toBe(4);
+    // The mid rail: a horizontal line across the door at y=185.
+    const rail = gfx.calls.find(
+      (c) => c.method === 'lineBetween' && c.args[0] === 17 && c.args[1] === 185
+        && c.args[2] === 78 && c.args[3] === 185,
+    );
+    expect(rail, 'mid rail across the door at y=185').toBeDefined();
   });
 
-  it('the brass knob rotated with the door — bottom edge, centre', () => {
+  it('the old horizontal plank lines are gone', () => {
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    const old = gfx.calls.filter(
+      (c) => c.method === 'lineBetween' && c.args[1] === c.args[3]
+        && [65, 78, 91, 104].includes(c.args[1])
+        && c.args[0] === 18 && c.args[2] === 164,
+    );
+    expect(old, 'old horizontal plank lines must not be painted').toHaveLength(0);
+  });
+
+  it('the brass knob is back on the door’s right side at middle height', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     const knob = gfx.calls.find(
-      (c) => c.method === 'fillCircle' && c.fill === 0xfbbf24 && c.args[0] === 91 && c.args[1] === 118,
-    );
-    expect(knob, 'brass knob at (91, 118)').toBeDefined();
-    // The 90-degree clockwise rotation moves the knob from the
-    // door's right side at middle height to its bottom edge at
-    // middle width (door centre x=91, bottom edge y=125).
-    expect(91).toBe(DOOR.x + DOOR.w / 2);
-    expect(118).toBeGreaterThan(DOOR.y + DOOR.h / 2);
-    expect(118).toBeLessThanOrEqual(DOOR.y + DOOR.h);
-    // The old knob on the right side is gone.
-    const oldKnob = gfx.calls.find(
       (c) => c.method === 'fillCircle' && c.fill === 0xfbbf24 && c.args[0] === 78 && c.args[1] === 180,
     );
-    expect(oldKnob, 'old knob at (78, 180) must not be painted').toBeUndefined();
+    expect(knob, 'brass knob at (78, 180)').toBeDefined();
+    // On the door's right side (door centre x=47, right edge x=85).
+    expect(78).toBeGreaterThan(DOOR.x + DOOR.w / 2);
+    expect(78).toBeLessThanOrEqual(DOOR.x + DOOR.w);
+    // The v1.2 knob on the bottom edge is gone.
+    const oldKnob = gfx.calls.find(
+      (c) => c.method === 'fillCircle' && c.fill === 0xfbbf24 && c.args[0] === 91 && c.args[1] === 118,
+    );
+    expect(oldKnob, 'old knob at (91, 118) must not be painted').toBeUndefined();
   });
 
-  it('the door has a drop shadow offset toward the room', () => {
+  it('the door has a soft shadow offset toward the room', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     const shadow = fillRects(gfx, 0x2b2118).find(
-      (c) => c.args[0] === 12 && c.args[1] === 50 && c.args[2] === 162 && c.args[3] === 80,
+      (c) => c.args[0] === 14 && c.args[1] === 34 && c.args[2] === 71 && c.args[3] === 296,
     );
-    expect(shadow, 'door drop shadow (12, 50, 162, 80) in ink').toBeDefined();
-    // Offset southeast of the door frame (8, 45) — toward the
-    // room, so the door reads as standing proud of the wall.
-    expect(12).toBeGreaterThan(DOOR.x);
-    expect(50).toBeGreaterThan(DOOR.y);
+    expect(shadow, 'door drop shadow (14, 34, 71, 296) in ink').toBeDefined();
+    // Offset southeast of the door frame (10, 30) — toward the
+    // room, so the door reads as standing proud of the wall face.
+    expect(14).toBeGreaterThan(DOOR.x);
+    expect(34).toBeGreaterThan(DOOR.y);
   });
 });
 
-describe('the window is rotated 90 degrees towards the room', () => {
-  it('the window frame is 166x90 — wider than it is tall', () => {
+describe('the window stands upright east of the door, side by side', () => {
+  it('the window frame is 75x160 — taller than it is wide', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     const win = fillRects(gfx, 0xfdf3d8).find(
       (c) => c.args[0] === WINDOW.x && c.args[1] === WINDOW.y && c.args[2] === WINDOW.w && c.args[3] === WINDOW.h,
     );
-    expect(win, 'window frame (8, 155, 166, 90) in #fdf3d8').toBeDefined();
-    expect(WINDOW.w).toBeGreaterThan(WINDOW.h);
-    expect(WINDOW.w).toBeGreaterThan(V11_WINDOW.w);
-    expect(WINDOW.h).toBeLessThan(V11_WINDOW.h);
+    expect(win, 'window frame (95, 30, 75, 160) in #fdf3d8').toBeDefined();
+    expect(WINDOW.h).toBeGreaterThan(WINDOW.w);
+    expect(WINDOW.w).toBeLessThan(V12_WINDOW.w);
+    expect(WINDOW.h).toBeGreaterThan(V12_WINDOW.h);
   });
 
-  it('the old tall vertical window is gone', () => {
+  it('the window sits east of the door at the same height — side by side', () => {
+    // Same top edge (y=30) and the window's vertical centre
+    // (y=110) inside the door's range — the close-up's layout.
+    expect(WINDOW.y).toBe(DOOR.y);
+    expect(WINDOW.x).toBeGreaterThanOrEqual(DOOR.x + DOOR.w);
+    expect(WINDOW.y + WINDOW.h / 2).toBeGreaterThan(DOOR.y);
+    expect(WINDOW.y + WINDOW.h / 2).toBeLessThan(DOOR.y + DOOR.h);
+  });
+
+  it('the v1.2 horizontal window is gone', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     const old = fillRects(gfx, 0xfdf3d8).find(
-      (c) => c.args[0] === V11_WINDOW.x && c.args[1] === V11_WINDOW.y
-        && c.args[2] === V11_WINDOW.w && c.args[3] === V11_WINDOW.h,
+      (c) => c.args[0] === V12_WINDOW.x && c.args[1] === V12_WINDOW.y
+        && c.args[2] === V12_WINDOW.w && c.args[3] === V12_WINDOW.h,
     );
-    expect(old, 'old window (95, 30, 75, 160) must not be painted').toBeUndefined();
+    expect(old, 'v1.2 window (8, 155, 166, 90) must not be painted').toBeUndefined();
   });
 
-  it('the window is framed with sky glass and its mullions swapped', () => {
+  it('the window is framed with sky glass and its mullions upright', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     const frame = gfx.calls.find(
       (c) => c.method === 'strokeRect' && c.args[0] === WINDOW.x && c.args[1] === WINDOW.y
@@ -260,76 +258,77 @@ describe('the window is rotated 90 degrees towards the room', () => {
     );
     expect(frame, 'ink frame around the window').toBeDefined();
     const glass = fillRects(gfx, 0xbae6fd).find(
-      (c) => c.args[0] === 14 && c.args[1] === 161 && c.args[2] === 154 && c.args[3] === 78,
+      (c) => c.args[0] === 101 && c.args[1] === 36 && c.args[2] === 63 && c.args[3] === 148,
     );
-    expect(glass, 'sky glass (14, 161, 154, 78) in #bae6fd').toBeDefined();
-    // The mullion cross rotated with the window: the LONG arm is
-    // horizontal now (154px), the short arm vertical (78px). In
-    // v1.1 it was the reverse (vertical 148, horizontal 63).
+    expect(glass, 'sky glass (101, 36, 63, 148) in #bae6fd').toBeDefined();
+    // The mullion cross is upright again: the LONG arm is
+    // vertical now (148px), the short arm horizontal (63px). In
+    // v1.2 it was the reverse (horizontal 154, vertical 78).
     const vertical = gfx.calls.find(
-      (c) => c.method === 'lineBetween' && c.args[0] === 91 && c.args[1] === 161
-        && c.args[2] === 91 && c.args[3] === 239,
+      (c) => c.method === 'lineBetween' && c.args[0] === 132 && c.args[1] === 36
+        && c.args[2] === 132 && c.args[3] === 184,
     );
     const horizontal = gfx.calls.find(
-      (c) => c.method === 'lineBetween' && c.args[0] === 14 && c.args[1] === 200
-        && c.args[2] === 168 && c.args[3] === 200,
+      (c) => c.method === 'lineBetween' && c.args[0] === 101 && c.args[1] === 110
+        && c.args[2] === 164 && c.args[3] === 110,
     );
-    expect(vertical, 'vertical mullion (91, 161)-(91, 239)').toBeDefined();
-    expect(horizontal, 'horizontal mullion (14, 200)-(168, 200)').toBeDefined();
-    expect(168 - 14).toBeGreaterThan(239 - 161);
+    expect(vertical, 'vertical mullion (132, 36)-(132, 184)').toBeDefined();
+    expect(horizontal, 'horizontal mullion (101, 110)-(164, 110)').toBeDefined();
+    expect(184 - 36).toBeGreaterThan(164 - 101);
   });
 
-  it('one small plant sits on the window sill, on its bottom edge', () => {
+  it('one small plant sits on the window sill', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     const sill = fillRects(gfx, 0x7a4a28).find(
       (c) => c.args[0] === SILL.x && c.args[1] === SILL.y && c.args[2] === SILL.w && c.args[3] === SILL.h,
     );
-    expect(sill, 'sill (4, 245, 170, 10) in #7a4a28').toBeDefined();
+    expect(sill, 'sill (90, 190, 85, 10) in #7a4a28').toBeDefined();
     const plant = gfx.calls.find(
-      (c) => c.method === 'fillCircle' && c.fill === 0x15803d && c.args[0] === 136 && c.args[1] === 229,
-    );
-    expect(plant, 'sill plant leaves at (136, 229)').toBeDefined();
-    const pot = fillRects(gfx, 0xd96c3f).find(
-      (c) => c.args[0] === 130 && c.args[1] === 237 && c.args[2] === 12 && c.args[3] === 8,
-    );
-    expect(pot, 'sill plant pot (130, 237, 12, 8)').toBeDefined();
-    // The old sill and plant are gone.
-    const oldSill = fillRects(gfx, 0x7a4a28).find(
-      (c) => c.args[0] === 90 && c.args[1] === 190 && c.args[2] === 85 && c.args[3] === 10,
-    );
-    expect(oldSill, 'old sill (90, 190, 85, 10) must not be painted').toBeUndefined();
-    const oldPlant = gfx.calls.find(
       (c) => c.method === 'fillCircle' && c.fill === 0x15803d && c.args[0] === 150 && c.args[1] === 176,
     );
-    expect(oldPlant, 'old sill plant at (150, 176) must not be painted').toBeUndefined();
+    expect(plant, 'sill plant leaves at (150, 176)').toBeDefined();
+    const pot = fillRects(gfx, 0xd96c3f).find(
+      (c) => c.args[0] === 144 && c.args[1] === 182 && c.args[2] === 12 && c.args[3] === 8,
+    );
+    expect(pot, 'sill plant pot (144, 182, 12, 8)').toBeDefined();
+    // The v1.2 sill and plant are gone.
+    const oldSill = fillRects(gfx, 0x7a4a28).find(
+      (c) => c.args[0] === 4 && c.args[1] === 245 && c.args[2] === 170 && c.args[3] === 10,
+    );
+    expect(oldSill, 'old sill (4, 245, 170, 10) must not be painted').toBeUndefined();
+    const oldPlant = gfx.calls.find(
+      (c) => c.method === 'fillCircle' && c.fill === 0x15803d && c.args[0] === 136 && c.args[1] === 229,
+    );
+    expect(oldPlant, 'old sill plant at (136, 229) must not be painted').toBeUndefined();
   });
 
-  it('the window has a drop shadow offset toward the room', () => {
+  it('the window has a soft shadow offset toward the room', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     const shadow = fillRects(gfx, 0x2b2118).find(
-      (c) => c.args[0] === 12 && c.args[1] === 160 && c.args[2] === 162 && c.args[3] === 85,
+      (c) => c.args[0] === 99 && c.args[1] === 34 && c.args[2] === 71 && c.args[3] === 156,
     );
-    expect(shadow, 'window drop shadow (12, 160, 162, 85) in ink').toBeDefined();
-    expect(12).toBeGreaterThan(WINDOW.x);
-    expect(160).toBeGreaterThan(WINDOW.y);
+    expect(shadow, 'window drop shadow (99, 34, 71, 156) in ink').toBeDefined();
+    expect(99).toBeGreaterThan(WINDOW.x);
+    expect(34).toBeGreaterThan(WINDOW.y);
   });
 });
 
-describe('the wreath rotated with the door — right end, bow below it', () => {
-  it('the wreath ring is on the door’s right end', () => {
+describe('the wreath is back on the door’s upper part — bow below it', () => {
+  it('the wreath ring is on the door’s upper part', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     const wreath = gfx.calls.find(
-      (c) => c.method === 'fillCircle' && c.fill === 0x166534 && c.args[0] === 124 && c.args[1] === 85,
-    );
-    expect(wreath, 'wreath green circle at (124, 85)').toBeDefined();
-    // Right of the door's centre (x=91): the clockwise rotation
-    // moves the wreath from the door's top to its right end.
-    expect(124).toBeGreaterThan(DOOR.x + DOOR.w / 2);
-    // The old wreath on the door's upper part is gone.
-    const oldWreath = gfx.calls.find(
       (c) => c.method === 'fillCircle' && c.fill === 0x166534 && c.args[0] === 47 && c.args[1] === 120,
     );
-    expect(oldWreath, 'old wreath at (47, 120) must not be painted').toBeUndefined();
+    expect(wreath, 'wreath green circle at (47, 120)').toBeDefined();
+    // Left of the door's centre line is the middle (x=47); the
+    // wreath sits on the door's upper part (y=120, well above the
+    // door's middle at y=180).
+    expect(120).toBeLessThan(DOOR.y + DOOR.h / 2);
+    // The v1.2 wreath on the door's right end is gone.
+    const oldWreath = gfx.calls.find(
+      (c) => c.method === 'fillCircle' && c.fill === 0x166534 && c.args[0] === 124 && c.args[1] === 85,
+    );
+    expect(oldWreath, 'old wreath at (124, 85) must not be painted').toBeUndefined();
   });
 
   it('the bow is drawn as red triangles — two loops and two tails — with a knot', () => {
@@ -339,41 +338,41 @@ describe('the wreath rotated with the door — right end, bow below it', () => {
     );
     // Two loops + two tails.
     expect(redTris.length).toBeGreaterThanOrEqual(4);
-    // Loops flank the knot at (124, 101): one triangle reaches
+    // Loops flank the knot at (47, 142): one triangle reaches
     // left of it, one reaches right of it.
     const xs = redTris.flatMap((c) => [c.args[0], c.args[2], c.args[4]]);
-    expect(Math.min(...xs)).toBeLessThan(124);
-    expect(Math.max(...xs)).toBeGreaterThan(124);
-    // The knot: a red circle at (124, 101), below the wreath
-    // ring (centre 124, 85, r 16).
+    expect(Math.min(...xs)).toBeLessThan(47);
+    expect(Math.max(...xs)).toBeGreaterThan(47);
+    // The knot: a red circle at (47, 142), below the wreath
+    // ring (centre 47, 120, r 19).
     const knot = gfx.calls.find(
-      (c) => c.method === 'fillCircle' && c.fill === 0xdc2626 && c.args[0] === 124 && c.args[1] === 101,
-    );
-    expect(knot, 'bow knot circle at (124, 101)').toBeDefined();
-    // The old knot is gone.
-    const oldKnot = gfx.calls.find(
       (c) => c.method === 'fillCircle' && c.fill === 0xdc2626 && c.args[0] === 47 && c.args[1] === 142,
     );
-    expect(oldKnot, 'old bow knot at (47, 142) must not be painted').toBeUndefined();
+    expect(knot, 'bow knot circle at (47, 142)').toBeDefined();
+    // The v1.2 knot is gone.
+    const oldKnot = gfx.calls.find(
+      (c) => c.method === 'fillCircle' && c.fill === 0xdc2626 && c.args[0] === 124 && c.args[1] === 101,
+    );
+    expect(oldKnot, 'old bow knot at (124, 101) must not be painted').toBeUndefined();
   });
 });
 
-describe('the monstera moved down, clear of the wider window', () => {
+describe('the monstera is back below the window, on the floor', () => {
   it('a terracotta pot sits below the window, clear of the wainscot', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     const pot = fillRects(gfx, 0xd96c3f).find(
       (c) => c.args[0] === MONSTERA_POT.x && c.args[1] === MONSTERA_POT.y
         && c.args[2] === MONSTERA_POT.w && c.args[3] === MONSTERA_POT.h,
     );
-    expect(pot, 'monstera pot (125, 525, 40, 32) in #d96c3f').toBeDefined();
-    // Below the window sill (sill bottom y=255).
-    expect(525).toBeGreaterThan(SILL.y + SILL.h);
-    // The old pot is gone.
+    expect(pot, 'monstera pot (125, 470, 40, 32) in #d96c3f').toBeDefined();
+    // Below the window sill (sill bottom y=200).
+    expect(470).toBeGreaterThan(SILL.y + SILL.h);
+    // The v1.2 pot is gone.
     const old = fillRects(gfx, 0xd96c3f).find(
-      (c) => c.args[0] === OLD_MONSTERA_POT.x && c.args[1] === OLD_MONSTERA_POT.y
-        && c.args[2] === OLD_MONSTERA_POT.w && c.args[3] === OLD_MONSTERA_POT.h,
+      (c) => c.args[0] === V12_MONSTERA_POT.x && c.args[1] === V12_MONSTERA_POT.y
+        && c.args[2] === V12_MONSTERA_POT.w && c.args[3] === V12_MONSTERA_POT.h,
     );
-    expect(old, 'old monstera pot (125, 470, 40, 32) must not be painted').toBeUndefined();
+    expect(old, 'old monstera pot (125, 525, 40, 32) must not be painted').toBeUndefined();
   });
 
   it('big green leaves rise below the window sill, inside the wall band', () => {
@@ -392,7 +391,7 @@ describe('the monstera moved down, clear of the wider window', () => {
       expect(cy, 'leaf is below the window sill').toBeGreaterThanOrEqual(SILL.y + SILL.h);
     }
     // The tallest leaf reaches just below the window sill area
-    // (y=255) — the plant reads as big, like the close-up.
+    // (y=200) — the plant reads as big, like the close-up.
     const top = Math.min(...leaves.map((c) => c.args[1] - c.args[3] / 2));
     expect(top).toBeLessThanOrEqual(300);
     expect(top).toBeGreaterThanOrEqual(SILL.y + SILL.h);
@@ -405,7 +404,7 @@ describe('the couch sits below the door, like the close-up', () => {
       (z) => z.type === 'couch' && z.x === COUCH.x && z.y === COUCH.y,
     );
     expect(couch, 'southwest couch (240, 340, 200, 60) exists').toBeDefined();
-    // The door's bottom edge (y=125) is north of the couch's top
+    // The door's bottom edge (y=330) is north of the couch's top
     // edge (y=340): the couch reads as below the door.
     expect(DOOR.y + DOOR.h).toBeLessThanOrEqual(COUCH.y);
   });
@@ -441,7 +440,7 @@ describe('everything stays on the wall — clear of the stairs and the floor', (
 
   it('no wall decor touches the stairs or the floor interior', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    // The wall items all end at x <= 174; the stairs start at
+    // The wall items all end at x <= 175; the stairs start at
     // x=215 and the floor interior starts at x=200, so nothing
     // drawn for the wall can reach either.
     const wallRects = [
@@ -449,7 +448,7 @@ describe('everything stays on the wall — clear of the stairs and the floor', (
       { x: WINDOW.x, y: WINDOW.y, w: WINDOW.w, h: WINDOW.h }, // window
       { x: SILL.x, y: SILL.y, w: SILL.w, h: SILL.h }, // sill
       { x: MONSTERA_POT.x, y: MONSTERA_POT.y, w: MONSTERA_POT.w, h: MONSTERA_POT.h }, // monstera pot
-      { x: 117, y: 295, w: 58, h: 230 }, // monstera leaves (bounding box)
+      { x: 117, y: 240, w: 58, h: 230 }, // monstera leaves (bounding box)
     ];
     const floorInterior = { x: BOUNDARY.minX, y: BOUNDARY.minY, w: BOUNDARY.maxX - BOUNDARY.minX, h: BOUNDARY.maxY - BOUNDARY.minY };
     for (const r of wallRects) {
