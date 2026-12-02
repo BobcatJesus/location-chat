@@ -6,6 +6,19 @@ import { resolveNoticeBoardSpot } from './noticeBoardPlacement.js';
 // treatment unconditionally now (see `_isComicAgora`); the toggle
 // flag lives on in comicStyle.js for the menu button only.
 import { getBnExtendedBoundary } from './bnBarrier.js';
+// Agora Bar Redesign v1 (`sq-agora-bar-redesign-v1`): the bar's
+// look — white tile countertop, orange base, yellow front panel,
+// and the counter items in the picture's order (espresso machine
+// at the west end) — lives in barCounter.js; this file only draws it.
+import {
+  BAR_ITEMS,
+  BAR_TILE,
+  BAR_TILE_GROUT,
+  BAR_BASE,
+  BAR_PANEL,
+  BAR_TRIM,
+  BAR_ITEM_BASE_DY,
+} from './barCounter.js';
 
 const LABEL_STYLE = {
   fontSize: '8px', fontFamily: 'Courier New, monospace',
@@ -1489,17 +1502,38 @@ export class RoomLayout {
 
       case 'counter':
         if (this._isComicAgora()) {
-          // Agora reskin (`sq-agora-reskin-v1`): warm orange coffee bar
-          // with a cream tile band and an ink outline.
-          g.fillStyle(0xe07840, 1);
+          // Agora Bar Redesign v1 (`sq-agora-bar-redesign-v1`): the
+          // bar from the user's close-up — white tile countertop,
+          // orange base with a yellow front panel, and the counter
+          // items in the picture's left-to-right order (espresso
+          // machine at the west end). The zone itself is untouched
+          // (same rect, label, solid, interact), so the drink
+          // purchase, the 110px buy range and the bartender quest
+          // all keep working; this is a look change only.
+          g.fillStyle(BAR_BASE, 1);
           g.fillRect(x, y, w, h);
-          g.fillStyle(0xfdf3d8, 1);
-          g.fillRect(x + 6, y + 6, w - 12, 14);
-          g.lineStyle(1.5, AGORA_INK, 0.5);
-          for (let tx = x + 30; tx < x + w - 10; tx += 34) g.lineBetween(tx, y + 6, tx, y + 20);
+          // White tile countertop band across the top, with a
+          // grout grid (verticals + one horizontal).
+          g.fillStyle(BAR_TILE, 1);
+          g.fillRect(x + 4, y + 4, w - 8, 22);
+          g.lineStyle(1, BAR_TILE_GROUT, 0.9);
+          for (let tx = x + 34; tx < x + w - 8; tx += 30) g.lineBetween(tx, y + 4, tx, y + 26);
+          g.lineBetween(x + 4, y + 15, x + w - 4, y + 15);
+          // Yellow front panel, inset on the orange base, with a
+          // darker orange trim along the bottom edge.
+          g.fillStyle(BAR_PANEL, 1);
+          g.fillRect(x + 70, y + 34, w - 140, 22);
+          g.lineStyle(2, AGORA_INK, 1);
+          g.strokeRect(x + 70, y + 34, w - 140, 22);
+          g.fillStyle(BAR_TRIM, 1);
+          g.fillRect(x, y + h - 6, w, 6);
+          // The counter items, west to east, sitting on the tile
+          // top (base on the countertop surface line, y + 26).
+          for (const item of BAR_ITEMS) this._drawBarCounterItem(g, item, y + BAR_ITEM_BASE_DY);
           g.lineStyle(3, AGORA_INK, 1);
           g.strokeRect(x, y, w, h);
-          this._lbl(x + w / 2, y + h / 2, z.label, LABEL_STYLE, 0.5, 0.5);
+          // Nameplate on the yellow panel.
+          this._lbl(x + w / 2, y + 45, z.label, LABEL_STYLE, 0.5, 0.5);
           if (z.interact) this.interactZones.push(z);
           break;
         }
@@ -2061,6 +2095,146 @@ export class RoomLayout {
         if (z.label) this._lbl(x + w / 2, y + h / 2, z.label, { ...SIGN_STYLE, backgroundColor: undefined, color: '#2b2b33' }, 0.5, 0.5);
         break;
       }
+    }
+  }
+
+  // Agora Bar Redesign v1 (`sq-agora-bar-redesign-v1`): one counter
+  // item from the user's close-up, drawn comic-style (flat colours
+  // + ink outlines) sitting on the tile countertop. `baseY` is the
+  // countertop surface line (the bottom of the tile band); the item
+  // rises above it, at most 32px, so no item crosses the wall/floor
+  // ink line at y 200. `g` is the room graphics object.
+  _drawBarCounterItem(g, item, baseY) {
+    if (!g || !this._canDraw()) return;
+    const cx = item.cx;
+    const ink = AGORA_INK;
+    const outline = (width) => g.lineStyle(width, ink, 1);
+    switch (item.id) {
+      case 'espresso-machine': {
+        // Dark machine at the west end: bean hopper on top, silver
+        // strip, dark body, white cup under the spout.
+        g.fillStyle(0x6b4423, 1);
+        g.fillRect(cx - 10, baseY - 32, 20, 6);
+        outline(1.5); g.strokeRect(cx - 10, baseY - 32, 20, 6);
+        g.fillStyle(0x9aa0a6, 1);
+        g.fillRect(cx - 16, baseY - 26, 32, 4);
+        g.fillStyle(0x2b2b33, 1);
+        g.fillRect(cx - 23, baseY - 22, 46, 22);
+        outline(1.5); g.strokeRect(cx - 23, baseY - 22, 46, 22);
+        g.fillStyle(0xfdfdf6, 1);
+        g.fillRect(cx - 6, baseY - 10, 12, 10);
+        outline(1); g.strokeRect(cx - 6, baseY - 10, 12, 10);
+        break;
+      }
+      case 'jars': {
+        // Two glass jars of cookies/biscuits, dark lids, tan
+        // cookie dots showing through the glass.
+        for (const jx of [cx - 12, cx + 12]) {
+          g.fillStyle(0xe8e0c8, 1);
+          g.fillRoundedRect(jx - 10, baseY - 20, 20, 20, 4);
+          g.fillStyle(0xb98a4a, 1);
+          g.fillCircle(jx - 4, baseY - 12, 3);
+          g.fillCircle(jx + 4, baseY - 8, 3);
+          g.fillCircle(jx, baseY - 5, 2.5);
+          g.fillStyle(0x6b4423, 1);
+          g.fillRect(jx - 10, baseY - 24, 20, 5);
+          outline(1.5); g.strokeRoundedRect(jx - 10, baseY - 20, 20, 20, 4);
+          outline(1); g.strokeRect(jx - 10, baseY - 24, 20, 5);
+        }
+        break;
+      }
+      case 'cake-stand': {
+        // Stem + wide plate, pastries under a glass cloche.
+        g.fillStyle(0x9aa0a6, 1);
+        g.fillRect(cx - 2, baseY - 8, 4, 8);
+        g.fillStyle(0xfdfdf6, 1);
+        g.fillEllipse(cx, baseY - 8, 48, 8);
+        outline(1.5); g.strokeEllipse(cx, baseY - 8, 48, 8);
+        g.fillStyle(0xd9a05b, 1);
+        g.fillCircle(cx - 10, baseY - 13, 5);
+        g.fillCircle(cx + 2, baseY - 14, 5);
+        g.fillCircle(cx + 12, baseY - 12, 4);
+        g.fillStyle(0xb98a4a, 1);
+        g.fillCircle(cx - 4, baseY - 12, 4);
+        outline(1); g.strokeEllipse(cx, baseY - 16, 44, 18);
+        break;
+      }
+      case 'croissant-plate': {
+        // White plate with golden croissant crescents.
+        g.fillStyle(0xfdfdf6, 1);
+        g.fillEllipse(cx, baseY - 4, 44, 8);
+        outline(1.5); g.strokeEllipse(cx, baseY - 4, 44, 8);
+        g.fillStyle(0xe0a83c, 1);
+        g.fillEllipse(cx - 9, baseY - 9, 16, 7);
+        g.fillEllipse(cx + 8, baseY - 10, 16, 7);
+        outline(1); g.strokeEllipse(cx - 9, baseY - 9, 16, 7);
+        g.strokeEllipse(cx + 8, baseY - 10, 16, 7);
+        break;
+      }
+      case 'coffee-cup': {
+        // White cup of coffee on a saucer — the cup in front of
+        // Milo, like the picture (her sprite is drawn over it,
+        // hands around it).
+        g.fillStyle(0xfdfdf6, 1);
+        g.fillEllipse(cx, baseY - 3, 30, 6);
+        outline(1.5); g.strokeEllipse(cx, baseY - 3, 30, 6);
+        g.fillRect(cx - 8, baseY - 17, 16, 14);
+        outline(1.5); g.strokeRect(cx - 8, baseY - 17, 16, 14);
+        g.fillStyle(0x6b4423, 1);
+        g.fillRect(cx - 6, baseY - 17, 12, 3);
+        outline(1); g.strokeCircle(cx + 10, baseY - 10, 4);
+        break;
+      }
+      case 'lemon-bowl': {
+        // Teal bowl with three yellow lemons.
+        g.fillStyle(0xf2c94c, 1);
+        g.fillCircle(cx - 9, baseY - 12, 6);
+        g.fillCircle(cx + 1, baseY - 14, 6);
+        g.fillCircle(cx + 10, baseY - 11, 5);
+        outline(1); g.strokeCircle(cx - 9, baseY - 12, 6);
+        g.strokeCircle(cx + 1, baseY - 14, 6);
+        g.strokeCircle(cx + 10, baseY - 11, 5);
+        g.fillStyle(0x2f7f7a, 1);
+        g.fillRoundedRect(cx - 20, baseY - 12, 40, 12, 5);
+        outline(1.5); g.strokeRoundedRect(cx - 20, baseY - 12, 40, 12, 5);
+        break;
+      }
+      case 'potted-plant': {
+        // Terracotta pot with spiky green leaves.
+        g.fillStyle(0x3fae5a, 1);
+        g.fillTriangle(cx, baseY - 26, cx - 9, baseY - 10, cx - 2, baseY - 10);
+        g.fillTriangle(cx, baseY - 24, cx - 1, baseY - 10, cx + 9, baseY - 10);
+        g.fillStyle(0x2f9e4f, 1);
+        g.fillTriangle(cx - 3, baseY - 22, cx - 11, baseY - 10, cx - 4, baseY - 10);
+        // Ink the leaf edges with a path (not strokeTriangle —
+        // the older recording stubs do not define it).
+        outline(1);
+        g.beginPath();
+        g.moveTo(cx, baseY - 26); g.lineTo(cx - 9, baseY - 10); g.lineTo(cx - 2, baseY - 10); g.closePath();
+        g.moveTo(cx, baseY - 24); g.lineTo(cx - 1, baseY - 10); g.lineTo(cx + 9, baseY - 10); g.closePath();
+        g.strokePath();
+        g.fillStyle(0xc65d3a, 1);
+        g.fillRect(cx - 12, baseY - 12, 24, 12);
+        outline(1.5); g.strokeRect(cx - 12, baseY - 12, 24, 12);
+        break;
+      }
+      case 'grinder': {
+        // Dark grinder at the east end: clear hopper with beans
+        // on top, dark body, red base accent.
+        g.fillStyle(0xd8d2c4, 1);
+        g.fillRect(cx - 9, baseY - 28, 18, 8);
+        g.fillStyle(0x6b4423, 1);
+        g.fillRect(cx - 7, baseY - 28, 14, 5);
+        outline(1.5); g.strokeRect(cx - 9, baseY - 28, 18, 8);
+        g.fillStyle(0x2b2b33, 1);
+        g.fillRect(cx - 15, baseY - 20, 30, 20);
+        outline(1.5); g.strokeRect(cx - 15, baseY - 20, 30, 20);
+        g.fillStyle(0xdb5533, 1);
+        g.fillRect(cx - 15, baseY - 5, 30, 5);
+        break;
+      }
+      default:
+        break;
     }
   }
 
