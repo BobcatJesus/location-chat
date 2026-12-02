@@ -10,6 +10,18 @@
 // SIT pose only — that is enough for v1, and the front pose shows
 // at every seat (a stated limit, not a bug).
 //
+// Milo Sit v1.2 (`sq-milo-sit-v1.2`): TWO sit poses now. Couches
+// keep the cross-legged pose (it works great — screenshot
+// `image-4282bae3.png`). Chairs/tables get a NEW upright pose —
+// Milo sitting in a chair, legs down, feet on the floor (new art
+// `image-c959c9e6.png`, cut out as `milo-sit-chair.png`) —
+// because the cross-legged pose at a table read as sitting on
+// the floor NEXT to the chair (screenshot `image-4bc0a451.png`).
+// The practice table seats moved onto the painted chairs to go
+// with it. Same sizes (80 live / 110 practice), same 15% foot
+// drop, same sit/stand flow; only the texture and the seat kind
+// differ.
+//
 // What is covered, and how:
 // * The sitting image, cut out transparent (the same flood-fill
 //   approach as the standing Milo sprite, but tolerance 4 —
@@ -53,18 +65,34 @@ import {
   MILO_SIT_DISPLAY_HEIGHT_LIVE,
   MILO_SIT_DISPLAY_HEIGHT_PRACTICE,
   MILO_SIT_FOOT_DROP_FRACTION,
+  MILO_SIT_CHAIR_MARKER,
+  MILO_SIT_CHAIR_SPRITE_KEY,
+  MILO_SIT_CHAIR_SPRITE_PATH,
+  MILO_SIT_CHAIR_SPRITE_W,
+  MILO_SIT_CHAIR_SPRITE_H,
+  MILO_SIT_CHAIR_HEAD_PX,
+  MILO_SIT_CHAIR_FIGURE_PX,
+  MILO_SIT_CHAIR_DISPLAY_HEIGHT_LIVE,
+  MILO_SIT_CHAIR_DISPLAY_HEIGHT_PRACTICE,
+  MILO_SIT_CHAIR_FOOT_DROP_FRACTION,
   MILO_DISPLAY_HEIGHT,
   MILO_PLAYER_AVATAR_TARGET_HEIGHT,
   MILO_TALK_RADIUS,
   PRACTICE_MILO_PLAYER_TARGET_HEIGHT,
   miloSitDisplayHeight,
   miloSitFootDrop,
+  miloSitChairDisplayHeight,
+  miloSitChairFootDrop,
+  miloSitPoseDisplayHeight,
+  miloSitPoseFootDrop,
 } from '../src/village/miloState.js';
 import {
   MILO_SIT_TEXTURE_KEY,
+  MILO_SIT_CHAIR_TEXTURE_KEY,
 } from '../src/game/entities/avatarTextures.js';
 import {
   MILO_SIT_MARKER as SEATS_MARKER,
+  MILO_SIT_V12_MARKER,
   SIT_CLICK_RADIUS,
   seatsForRoom,
   nearestSeat,
@@ -279,11 +307,13 @@ describe('sitting asset: the cut-out', () => {
     expect(miloSitFootDrop(80)).toBe(12);
     expect(miloSitFootDrop(110)).toBe(17);
     expect(miloSitFootDrop(0)).toBe(0);
-    // The scene actually uses the drop when sitting down.
+    // The scene actually uses the drop when sitting down — via
+    // the pose helpers now (v1.2: chair and couch share the 15%
+    // rule, so miloSitPoseFootDrop picks the pose's drop).
     const scene = SRC('village', 'VillageScene.js');
     expect(scene).toContain('sq-milo-sit-v1.1');
-    expect(scene).toContain('miloSitFootDrop(sitHeight)');
-    expect(scene).toContain('this.player.gy = seat.y + miloSitFootDrop(sitHeight);');
+    expect(scene).toContain('miloSitPoseFootDrop(sitHeight, sitKind)');
+    expect(scene).toContain('this.player.gy = seat.y + miloSitPoseFootDrop(sitHeight, sitKind);');
   });
 
   it('is one texture key, preloaded with the avatar frames', () => {
@@ -413,25 +443,53 @@ describe('seat map: practice room ground floor', () => {
     }
   });
 
-  it('table seats sit on open floor — not inside a table, the bar, the jukebox or the tree', () => {
+  it('table seats sit ON the painted chairs — v1.2 (not on open floor east of the tables)', () => {
+    // v1.2 (`sq-milo-sit-v1.2`): the v1 seats sat on open floor
+    // EAST of the tables — Table 2's (520,415) put her on the
+    // sleeping cat (screenshot `image-4bc0a451.png`). The seats
+    // moved onto the painted wooden chairs on the NORTH side of
+    // each table, facing the viewer: Table 1's north-west chair
+    // (374,382), Table 2's north chair (470,424). Both were
+    // verified by compositing the chair pose onto the practice
+    // image at those points — she sits IN the chair, head above
+    // the chair back, feet on the floor.
+    // NOTE: the seat points sit INSIDE the tables' zone rects,
+    // and that is expected — the rects are bounding boxes that
+    // over-approximate the painted tabletops, and a chair behind
+    // a table is inside its rect by definition. The renders are
+    // the proof, not the rect check (which is why this test no
+    // longer asserts "not inside a table" for practice seats).
+    // What IS still asserted: the seats are on the chairs, not
+    // on the cat (the cat sleeps around (520,415) — the old
+    // Table 2 seat — and no seat is near it now), and no seat
+    // is in the bar, the jukebox or the tree.
+    expect(MILO_SIT_V12_MARKER).toBe('sq-milo-sit-v1.2');
+    expect(nearestSeat('agora-practice', 0, 374, 382).id).toBe('practice-table-1');
+    expect(nearestSeat('agora-practice', 0, 470, 424).id).toBe('practice-table-2');
+    expect(nearestSeat('agora-practice', 0, 150, 298).id).toBe('practice-couch-teal');
+    expect(nearestSeat('agora-practice', 0, 150, 399).id).toBe('practice-couch-mustard');
+    expect(nearestSeat('agora-practice', 0, 600, 100)).toBeNull();
+    // The seats MOVED off the old points: Table 2's seat is 51px
+    // west of the old (520,415) — off the sleeping cat, on the
+    // north chair. (The old point is still inside the new seat's
+    // 60px radius, so nearestSeat there finds the chair — the
+    // coordinates below are the proof of the move, not the radius.)
+    const t1 = seatsForRoom('agora-practice', 0).find((s) => s.id === 'practice-table-1');
+    const t2 = seatsForRoom('agora-practice', 0).find((s) => s.id === 'practice-table-2');
+    expect([t1.x, t1.y]).toEqual([374, 382]);
+    expect([t2.x, t2.y]).toEqual([470, 424]);
+    expect(Math.hypot(t2.x - 520, t2.y - 415)).toBeGreaterThan(50);
+    // And the seats are clear of the bar / jukebox / tree zones.
     const ground = agoraPractice.floors[0];
-    const solids = ground.zones.filter((z) =>
-      z.type === 'cafe_table' || z.type === 'counter' || z.type === 'plant');
+    const furniture = ground.zones.filter((z) =>
+      z.type === 'counter' || z.type === 'plant');
     for (const seat of seatsForRoom('agora-practice', 0).filter((s) => s.kind === 'table')) {
-      for (const z of solids) {
+      for (const z of furniture) {
         const inside = seat.x >= z.x && seat.x <= z.x + (z.w || 0)
           && seat.y >= z.y && seat.y <= z.y + (z.h || 0);
         expect(inside).toBe(false);
       }
     }
-    // Table 1 sits WEST (its south side IS Table 2, its north
-    // side is the jukebox); Table 2 sits EAST (its south side is
-    // outside the boundary, its north side is Table 1).
-    expect(nearestSeat('agora-practice', 0, 360, 344).id).toBe('practice-table-1');
-    expect(nearestSeat('agora-practice', 0, 520, 415).id).toBe('practice-table-2');
-    expect(nearestSeat('agora-practice', 0, 150, 298).id).toBe('practice-couch-teal');
-    expect(nearestSeat('agora-practice', 0, 150, 399).id).toBe('practice-couch-mustard');
-    expect(nearestSeat('agora-practice', 0, 600, 100)).toBeNull();
   });
 });
 
@@ -458,7 +516,7 @@ describe('MiloAvatar: the sit pose swap', () => {
   it('swaps to the sit texture while seated, back on standing', () => {
     const src = SRC('game', 'entities', 'MiloAvatar.js');
     expect(src).toContain('sq-milo-sit-v1');
-    expect(src).toContain('setSitting(sitting)');
+    expect(src).toContain('setSitting(sitting, kind)');
     expect(src).toContain('_applyTexture(direction, frameIdx)');
     expect(src).toContain('MILO_SIT_TEXTURE_KEY');
     expect(src).toContain('this._sitScale');
@@ -471,9 +529,11 @@ describe('MiloAvatar: the sit pose swap', () => {
     const src = SRC('game', 'entities', 'MiloAvatar.js');
     expect(src).toContain('this._sitScale = this._computeSitScale()');
     expect(src).toContain('miloSitDisplayHeight(this._targetHeight)');
-    // Label: sit display height + 8 while seated, standing
-    // targetHeight + 8 otherwise.
-    expect(src).toContain('const height = this._sitting ? miloSitDisplayHeight(this._targetHeight) : this._targetHeight;');
+    // Label: the CURRENT pose's display height + 8 while seated
+    // (v1.2: the height comes from _sitDisplayHeight(), which
+    // picks the chair or couch pose), standing targetHeight + 8
+    // otherwise.
+    expect(src).toContain('const height = this._sitting ? this._sitDisplayHeight() : this._targetHeight;');
   });
 
   it('a seated Milo draws at visual scale 1 at every zoom (v1.1) — the Wide 1.3x was half the bug', () => {
@@ -500,7 +560,9 @@ describe('MiloAvatar: the sit pose swap', () => {
     expect(base).toContain('const faceY = -Math.round(this._faceHeight() * fill * 0.8);');
     const milo = SRC('game', 'entities', 'MiloAvatar.js');
     expect(milo).toContain('_faceHeight()');
-    expect(milo).toContain('return this._sitting ? miloSitDisplayHeight(this._targetHeight) : this._targetHeight;');
+    // v1.2: the face height is the current pose's display height
+    // (chair or couch), via _sitDisplayHeight().
+    expect(milo).toContain('return this._sitting ? this._sitDisplayHeight() : this._targetHeight;');
   });
 });
 
@@ -536,8 +598,12 @@ describe('VillageScene: how to sit and stand', () => {
     // point (butt on the seat), not at it — v1 put the sprite's
     // bottom at seat.y, so the whole figure perched on top of
     // the seat like standing on it.
-    expect(scene).toContain('this.player.gy = seat.y + miloSitFootDrop(sitHeight);');
-    expect(scene).toContain("this.player.avatar?.setSitting?.(true);");
+    // v1.2 (`sq-milo-sit-v1.2`): the height/drop come from the
+    // POSE helpers now (chair or couch), and the pose kind is
+    // passed to setSitting — 'chair' at a table seat.
+    expect(scene).toContain('this.player.gy = seat.y + miloSitPoseFootDrop(sitHeight, sitKind);');
+    expect(scene).toContain("this.player.avatar?.setSitting?.(true, sitKind);");
+    expect(scene).toContain("const sitKind = seat.kind === 'table' ? 'chair' : 'couch';");
     expect(scene).toContain('const { standX, standY } = this._seated;');
     expect(scene).toContain('this.player.gx = standX;');
     expect(scene).toContain('this.player.gy = standY;');
@@ -563,7 +629,9 @@ describe('VillageScene: how to sit and stand', () => {
     expect(scene).toContain('this.sitPrompt = this.add.text(0, 0,');
     expect(scene).toContain("if (interactKind === 'stand') {");
     expect(scene).toContain("} else if (interactKind === 'sit') {");
-    expect(scene).toContain('🪑 Sit on ${seat?.label');
+    // v1.2 (`sq-milo-sit-v1.2`): "Sit AT Table 1" for tables,
+    // "Sit ON the teal couch" for couches.
+    expect(scene).toContain("const sitVerb = seat?.kind === 'table' ? 'Sit at' : 'Sit on';");
     expect(scene).toContain('🪑 Stand up [E]');
     // The other prompts step aside when sitting is the E action.
     expect(scene).toContain("interactKind !== 'sit'");
@@ -582,9 +650,14 @@ describe('VillageScene: how to sit and stand', () => {
     expect(scene).toContain('sitting !== this._lastSentSitting');
     expect(scene).toContain("this.socket.emit('send_move', { roomId: this.roomId, x: gx, y: gy, direction: this.dir, sitting });");
     expect(scene).toContain("socket.on('player_moved', ({ socketId, x, y, sitting }) => {");
-    expect(scene).toContain('remotePlayer.avatar?.setSitting?.(Boolean(sitting))');
-    expect(scene).toContain('avatar.setSitting?.(Boolean(player?.sitting))');
-    expect(scene).toContain('remotePlayer.avatar?.setSitting?.(Boolean(player.sitting))');
+    // v1.2 (`sq-milo-sit-v1.2`): the server still relays only
+    // `sitting: true/false`, so a remote's pose kind is read off
+    // the seat nearest their position (_sitKindAt) at all three
+    // apply sites — room_state, player_moved, and spawn.
+    expect(scene).toContain('_sitKindAt(');
+    expect(scene).toContain("remotePlayer.avatar?.setSitting?.(Boolean(sitting), this._sitKindAt(nextPoint.x, nextPoint.y));");
+    expect(scene).toContain("avatar.setSitting?.(Boolean(player?.sitting), this._sitKindAt(spawnPoint.x, spawnPoint.y));");
+    expect(scene).toContain("remotePlayer.avatar?.setSitting?.(Boolean(player.sitting), this._sitKindAt(player.x, player.y));");
   });
 
   it('changing floors stands you up', () => {
@@ -596,7 +669,9 @@ describe('VillageScene: how to sit and stand', () => {
 
   it('a respawned avatar keeps the pose (recovery path)', () => {
     const scene = SRC('village', 'VillageScene.js');
-    expect(scene).toContain('if (this._seated) localAvatar.setSitting?.(true);');
+    // v1.2 (`sq-milo-sit-v1.2`): the respawn keeps the KIND too —
+    // chair at a table, couch on a couch.
+    expect(scene).toContain("if (this._seated) localAvatar.setSitting?.(true, this._seated.seat?.kind === 'table' ? 'chair' : 'couch');");
   });
 });
 
@@ -635,5 +710,136 @@ describe('west-door exit still works', () => {
     expect(doors[0].y).toBe(PRACTICE_WEST_DOOR_EXIT.y);
     expect(doors[0].w).toBe(PRACTICE_WEST_DOOR_EXIT.w);
     expect(doors[0].h).toBe(PRACTICE_WEST_DOOR_EXIT.h);
+  });
+});
+
+describe('Milo Sit v1.2: the chair pose at tables, couches unchanged', () => {
+  const CHAIR_PNG_ABS = join(HERE, '..', 'public', MILO_SIT_CHAIR_SPRITE_PATH.replace(/^\//, ''));
+
+  it('the chair asset exists: 520x1233, transparent background, whole figure', () => {
+    expect(MILO_SIT_CHAIR_MARKER).toBe('sq-milo-sit-v1.2');
+    expect(MILO_SIT_CHAIR_SPRITE_KEY).toBe('milo-sit-chair');
+    expect(MILO_SIT_CHAIR_SPRITE_PATH).toBe('/assets/sprites/milo-sit-chair.png');
+    expect(existsSync(CHAIR_PNG_ABS)).toBe(true);
+    const img = decodePngRgba8(readFileSync(CHAIR_PNG_ABS));
+    expect(img.width).toBe(MILO_SIT_CHAIR_SPRITE_W);
+    expect(img.height).toBe(MILO_SIT_CHAIR_SPRITE_H);
+    expect(img.width).toBe(520);
+    expect(img.height).toBe(1233);
+    // Transparent corners — the black background is gone.
+    for (const [cx, cy] of [[0, 0], [519, 0], [0, 1232], [519, 1232]]) {
+      for (let dx = 0; dx < 10; dx++) {
+        for (let dy = 0; dy < 10; dy++) {
+          const x = cx === 0 ? dx : cx - dx;
+          const y = cy === 0 ? dy : cy - dy;
+          expect(alphaAt(img, x, y)).toBe(0);
+        }
+      }
+    }
+    // Whole figure kept: beanie at the top, sneakers at the
+    // bottom, apron centre opaque, green pants kept (the
+    // tolerance-24 cut ate half the pants last time).
+    const figure = opaqueBBox(img);
+    expect(figure.y).toBeLessThanOrEqual(10);
+    expect(figure.y + figure.h).toBeGreaterThanOrEqual(1220);
+    expect(figure.h).toBe(MILO_SIT_CHAIR_FIGURE_PX);
+    expect(figure.h).toBe(1225);
+    expect(alphaAt(img, 260, 700)).toBe(255);
+    expect(alphaAt(img, 200, 850)).toBe(255);
+  });
+
+  it('the chair pose is the same seated scale as the couch pose: 80 live, 110 practice', () => {
+    // Same person sitting down, so the same seated scale — the
+    // head is 19px live / 26px practice (couch pose: 22/30),
+    // the same ballpark: the head is a slightly smaller fraction
+    // of the taller legs-down figure (296/1233 vs 310/1131).
+    expect(MILO_SIT_CHAIR_HEAD_PX).toBe(296);
+    expect(MILO_SIT_CHAIR_FIGURE_PX).toBe(1225);
+    expect(miloSitChairDisplayHeight(MILO_PLAYER_AVATAR_TARGET_HEIGHT)).toBe(80);
+    expect(miloSitChairDisplayHeight(PRACTICE_MILO_PLAYER_TARGET_HEIGHT)).toBe(110);
+    expect(MILO_SIT_CHAIR_DISPLAY_HEIGHT_LIVE).toBe(80);
+    expect(MILO_SIT_CHAIR_DISPLAY_HEIGHT_PRACTICE).toBe(110);
+    expect(miloSitChairDisplayHeight(120)).toBeLessThan(MILO_PLAYER_AVATAR_TARGET_HEIGHT);
+    expect(miloSitChairDisplayHeight(120)).toBeGreaterThan(64);
+    const liveHead = (MILO_SIT_CHAIR_HEAD_PX * 80) / MILO_SIT_CHAIR_SPRITE_H;
+    expect(liveHead).toBeGreaterThan(18);
+    const practiceHead = (MILO_SIT_CHAIR_HEAD_PX * 110) / MILO_SIT_CHAIR_SPRITE_H;
+    expect(practiceHead).toBeGreaterThan(25);
+    // Same 15% foot-drop rule as the couch pose.
+    expect(MILO_SIT_CHAIR_FOOT_DROP_FRACTION).toBe(0.15);
+    expect(miloSitChairFootDrop(80)).toBe(12);
+    expect(miloSitChairFootDrop(110)).toBe(17);
+    // And the pose helpers pick the right height/drop per kind.
+    expect(miloSitPoseDisplayHeight(120, 'chair')).toBe(80);
+    expect(miloSitPoseDisplayHeight(120, 'couch')).toBe(80);
+    expect(miloSitPoseDisplayHeight(244, 'chair')).toBe(110);
+    expect(miloSitPoseDisplayHeight(244, 'couch')).toBe(110);
+    expect(miloSitPoseFootDrop(80, 'chair')).toBe(12);
+    expect(miloSitPoseFootDrop(80, 'couch')).toBe(12);
+  });
+
+  it('the chair pose is preloaded with its own texture key', () => {
+    expect(MILO_SIT_CHAIR_TEXTURE_KEY).toBe('milo-sit-chair');
+    const textures = SRC('game', 'entities', 'avatarTextures.js');
+    expect(textures).toContain('sq-milo-sit-v1.2');
+    expect(textures).toContain('MILO_SIT_CHAIR_TEXTURE_KEY');
+    expect(textures).toContain('scene.load.image(MILO_SIT_CHAIR_TEXTURE_KEY, MILO_SIT_CHAIR_SPRITE_PATH)');
+  });
+
+  it('MiloAvatar swaps to the chair texture at table seats and the couch texture at couches', () => {
+    const src = SRC('game', 'entities', 'MiloAvatar.js');
+    expect(src).toContain('sq-milo-sit-v1.2');
+    expect(src).toContain('setSitting(sitting, kind)');
+    expect(src).toContain("this._sitKind = 'couch';");
+    expect(src).toContain('this._chairSitScale');
+    expect(src).toContain('_computeChairSitScale()');
+    expect(src).toContain('MILO_SIT_CHAIR_TEXTURE_KEY');
+    expect(src).toContain('this._sprite.setTexture(MILO_SIT_CHAIR_TEXTURE_KEY);');
+    // The kind sticks while seated, so a re-applied texture
+    // keeps the right pose; standing resets to the standing frames.
+    expect(src).toContain("if (this._sitting && (kind === 'chair' || kind === 'couch')) {");
+    // The label and the drink mug follow the CURRENT pose's height.
+    expect(src).toContain('_sitDisplayHeight()');
+    expect(src).toContain('miloSitPoseDisplayHeight(this._targetHeight, this._sitKind)');
+  });
+
+  it('the couch pose is untouched: same asset, same sizes, same seats', () => {
+    // The cross-legged pose still exists, still 80/110, still
+    // used at every couch seat — v1.2 adds a pose, it does not
+    // replace one. The couch screenshot (`image-4282bae3.png`)
+    // still shows the good sit.
+    expect(MILO_SIT_SPRITE_PATH).toBe('/assets/sprites/milo-sit.png');
+    expect(miloSitDisplayHeight(120)).toBe(80);
+    expect(miloSitDisplayHeight(244)).toBe(110);
+    for (const seat of [...seatsForRoom('agora-houston', 0), ...seatsForRoom('agora-practice', 0)].filter((s) => s.kind === 'couch')) {
+      expect(seat.kind).toBe('couch');
+    }
+    expect(nearestSeat('agora-houston', 0, 340, 370).id).toBe('agora-couch-teal');
+    expect(nearestSeat('agora-practice', 0, 99, 298).id).toBe('practice-couch-teal');
+  });
+
+  it('live Agora table seats are unchanged — only the pose changes there', () => {
+    // No chairs are drawn in the live Agora (pedestal tables),
+    // so the live table seats stay where v1 put them: 45-50px
+    // off the table centre, on open floor. The chair pose is
+    // what changes — upright, legs down, feet on the floor —
+    // not the seat points.
+    expect(nearestSeat('agora-houston', 0, 480, 395).id).toBe('agora-table-1');
+    expect(nearestSeat('agora-houston', 0, 850, 395).id).toBe('agora-table-2');
+    expect(nearestSeat('agora-houston', 0, 850, 535).id).toBe('agora-table-3');
+    expect(nearestSeat('agora-houston', 0, 500, 530).id).toBe('agora-table-4');
+  });
+
+  it('a seated Milo at a table gets the chair kind, at a couch the couch kind', () => {
+    // The scene derives the kind from the seat kind, and the
+    // remote kind from the seat nearest the remote's position —
+    // no server protocol change (the server still relays only
+    // `sitting: true/false`).
+    const scene = SRC('village', 'VillageScene.js');
+    expect(scene).toContain('sq-milo-sit-v1.2');
+    expect(scene).toContain("_sitKindAt(x, y) {");
+    expect(scene).toContain("return seat?.kind === 'table' ? 'chair' : 'couch';");
+    const socket = SERVER('socket.js');
+    expect(socket).not.toContain('sq-milo-sit-v1.2');
   });
 });

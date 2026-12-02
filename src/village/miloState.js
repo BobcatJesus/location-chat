@@ -302,6 +302,86 @@ export function miloSitFootDrop(sitHeight) {
   return Math.round(MILO_SIT_FOOT_DROP_FRACTION * (Number(sitHeight) || 0));
 }
 
+// Milo Sit v1.2 (`sq-milo-sit-v1.2`): Milo SITTING IN A CHAIR — a
+// DIFFERENT pose for chairs/tables. The cross-legged couch pose
+// is a floor sit: on a couch it reads as lounging (screenshot
+// `image-4282bae3.png` — it works great, DO NOT CHANGE it), but
+// at a table it reads as sitting on the floor NEXT to the chair
+// (screenshot `image-4bc0a451.png` — legs crossed in front of
+// her, the painted chair behind her, the table to her side).
+// The user supplied new art for this: Milo sitting upright in a
+// chair, front view, legs down in front of her, feet on the
+// floor, knees bent, hands resting on her lap
+// (`image-c959c9e6.png`, 1024x1536, plain black background).
+// It is cut out the same way as the couch pose (flood fill,
+// tolerance 4 — tolerance 24 ate the green pants last time)
+// and saved as a SEPARATE asset: the couch pose stays the
+// cross-legged one at every couch, the chair pose is used ONLY
+// at table seats.
+//
+// SIZING — same couch-fit logic as v1.1 (fit the furniture, not
+// the head): the chair pose is the SAME seated scale as the
+// couch pose, 80 live / 110 practice — she is the same person
+// sitting down. Head at those heights: 19px live / 26px
+// practice (couch pose: 22/30 — same ballpark, a 3px difference
+// at game scale, because the head is a slightly smaller fraction
+// of the taller legs-down figure). Verified by compositing the
+// cut-out onto the practice image at the real table seats (see
+// seats.js): at 110 she sits IN the painted chair, head above
+// the chair back, feet on the floor — not towering over the
+// table, not sunk into the chair.
+// PLACEMENT — same rule as the couch pose: the feet hang 15% of
+// the sit height below the seat point (12px live, 17px
+// practice), so her knees land just north of the seat point and
+// her feet just south of it, on the floor. The practice table
+// seats moved onto the painted chairs to go with it (seats.js):
+// the old east-side seat put her on the sleeping cat.
+export const MILO_SIT_CHAIR_MARKER = 'sq-milo-sit-v1.2';
+export const MILO_SIT_CHAIR_SPRITE_KEY = 'milo-sit-chair';
+export const MILO_SIT_CHAIR_SPRITE_PATH = '/assets/sprites/milo-sit-chair.png';
+export const MILO_SIT_CHAIR_SPRITE_W = 520;
+export const MILO_SIT_CHAIR_SPRITE_H = 1233;
+// Chair head, frame px (beanie top y4 -> chin ~y300; the
+// face-band skin scan runs to ~y410 because the neck/chest V
+// below the chin is skin too, so the chin is read off the
+// preview, not the scan).
+export const MILO_SIT_CHAIR_HEAD_PX = 296;
+// Opaque figure height of the chair sprite, frame px (bbox y4..1228).
+export const MILO_SIT_CHAIR_FIGURE_PX = 1225;
+// Seated display heights for the chair pose — same as the couch pose.
+export const MILO_SIT_CHAIR_DISPLAY_HEIGHT_LIVE = 80;
+export const MILO_SIT_CHAIR_DISPLAY_HEIGHT_PRACTICE = 110;
+// Same 15% foot-drop rule as the couch pose.
+export const MILO_SIT_CHAIR_FOOT_DROP_FRACTION = 0.15;
+
+/** Display height for the chair pose — same seated scale as the couch pose. */
+export function miloSitChairDisplayHeight(targetHeight) {
+  const standing = Number(targetHeight) || MILO_DISPLAY_HEIGHT;
+  return standing === PRACTICE_MILO_PLAYER_TARGET_HEIGHT
+    ? MILO_SIT_CHAIR_DISPLAY_HEIGHT_PRACTICE
+    : MILO_SIT_CHAIR_DISPLAY_HEIGHT_LIVE;
+}
+
+/** Foot drop for the chair pose — 15% of the chair display height. */
+export function miloSitChairFootDrop(sitHeight) {
+  return Math.round(MILO_SIT_CHAIR_FOOT_DROP_FRACTION * (Number(sitHeight) || 0));
+}
+
+/** Display height for whichever sit pose `kind` is — 'chair' for
+ *  table seats, anything else (couch seats) for the cross-legged pose. */
+export function miloSitPoseDisplayHeight(targetHeight, kind) {
+  return kind === 'chair'
+    ? miloSitChairDisplayHeight(targetHeight)
+    : miloSitDisplayHeight(targetHeight);
+}
+
+/** Foot drop for whichever sit pose `kind` is. */
+export function miloSitPoseFootDrop(sitHeight, kind) {
+  return kind === 'chair'
+    ? miloSitChairFootDrop(sitHeight)
+    : miloSitFootDrop(sitHeight);
+}
+
 /** True when this static-NPC entry is Milo (by name). */
 export function isMiloNpc(npc) {
   return Boolean(npc && npc.name === 'Milo');

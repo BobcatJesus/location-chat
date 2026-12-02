@@ -6,12 +6,17 @@
 // so SpriteAvatarBase's frame resolution works unchanged; the
 // paths all point at the same file, so preload loads it once per
 // key and the NPC key ('milo') never collides with these.
-import { MILO_SPRITE_PATH, MILO_SIT_SPRITE_KEY, MILO_SIT_SPRITE_PATH } from '../../village/miloState.js';
+import { MILO_SPRITE_PATH, MILO_SIT_SPRITE_KEY, MILO_SIT_SPRITE_PATH, MILO_SIT_CHAIR_SPRITE_KEY, MILO_SIT_CHAIR_SPRITE_PATH } from '../../village/miloState.js';
 
 // Milo Sit v1 (`sq-milo-sit-v1`): the seated pose — one texture
 // key for the whole sit pose (a single front-facing frame; the
 // avatar swaps to it while seated and back on standing up).
 export const MILO_SIT_TEXTURE_KEY = MILO_SIT_SPRITE_KEY;
+
+// Milo Sit v1.2 (`sq-milo-sit-v1.2`): the CHAIR pose — Milo
+// sitting upright in a chair, legs down. Used ONLY at table
+// seats; couches keep the cross-legged pose above.
+export const MILO_SIT_CHAIR_TEXTURE_KEY = MILO_SIT_CHAIR_SPRITE_KEY;
 
 export const AVATAR_FRAME_KEYS = {
   milo: {
@@ -144,6 +149,12 @@ export function preloadAvatarTextures(scene) {
   // key, loaded once, shared by every seated Milo (local + remote).
   if (!scene.textures.exists(MILO_SIT_TEXTURE_KEY)) {
     scene.load.image(MILO_SIT_TEXTURE_KEY, MILO_SIT_SPRITE_PATH);
+  }
+
+  // Milo Sit v1.2 (`sq-milo-sit-v1.2`): the chair pose texture —
+  // same pattern, used only at table seats.
+  if (!scene.textures.exists(MILO_SIT_CHAIR_TEXTURE_KEY)) {
+    scene.load.image(MILO_SIT_CHAIR_TEXTURE_KEY, MILO_SIT_CHAIR_SPRITE_PATH);
   }
 
   // Legacy fallback keys used if a target frame is missing.

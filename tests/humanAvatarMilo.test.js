@@ -320,8 +320,10 @@ describe('MiloAvatar class + factory wiring', () => {
     // over the SEATED head instead (sit display height + 8), so
     // the standing rule now reads through a `height` local — the
     // standing value is unchanged.
+    // Milo Sit v1.2 (`sq-milo-sit-v1.2`): the seated height is the
+    // CURRENT pose's (chair or couch), via _sitDisplayHeight().
     expect(src).toContain('_getLabelYOffset()');
-    expect(src).toContain('const height = this._sitting ? miloSitDisplayHeight(this._targetHeight) : this._targetHeight;');
+    expect(src).toContain('const height = this._sitting ? this._sitDisplayHeight() : this._targetHeight;');
     expect(src).toContain('Math.round(height * this._getVisualScale() + 8)');
   });
 

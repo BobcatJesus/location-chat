@@ -47,6 +47,8 @@ import {
   isMiloZone,
   miloSitDisplayHeight,
   miloSitFootDrop,
+  miloSitPoseDisplayHeight,
+  miloSitPoseFootDrop,
 } from './miloState.js';
 import { ItemsSystem } from './ItemsSystem.js';
 import { NoticeBoardSystem } from './NoticeBoardSystem.js';
@@ -1695,7 +1697,9 @@ export class VillageScene extends Phaser.Scene {
         // recovery path when the avatar went missing) keeps the
         // pose — otherwise a seated player would respawn standing
         // while _seated still blocks walking.
-        if (this._seated) localAvatar.setSitting?.(true);
+        // Milo Sit v1.2 (`sq-milo-sit-v1.2`): the pose follows the
+        // seat she sat on (chair at a table, couch on a couch).
+        if (this._seated) localAvatar.setSitting?.(true, this._seated.seat?.kind === 'table' ? 'chair' : 'couch');
         this.cameras.main.centerOn(spawn.x, spawn.y);
         if (this.cameraMode !== 'overview') {
           this.cameras.main.startFollow(localAvatar, true, 0.1, 0.1);
@@ -2143,6 +2147,18 @@ export class VillageScene extends Phaser.Scene {
     return seatAtPoint(this.roomId, this.currentFloor, wx, wy);
   }
 
+  /** The sit pose kind for a player seated at (x, y) — 'chair'
+   *  at a table seat, 'couch' at a couch seat (or anywhere else).
+   *  Milo Sit v1.2 (`sq-milo-sit-v1.2`): the server only relays
+   *  `sitting: true/false`, so a REMOTE player's pose is read
+   *  off the seat nearest their position — a seated remote
+   *  stands on their seat point, so nearestSeat finds it. No
+   *  protocol change; old clients still read them as seated. */
+  _sitKindAt(x, y) {
+    const seat = nearestSeat(this.roomId, this.currentFloor, x, y);
+    return seat?.kind === 'table' ? 'chair' : 'couch';
+  }
+
   /** Sit down on the nearest seat: teleport to the seat's spot,
    *  swap to the sit pose, and stop walking. Standing up returns
    *  you to the spot you sat down from — never inside the solid
@@ -2159,11 +2175,17 @@ export class VillageScene extends Phaser.Scene {
     // so the whole figure perched on top of the seat like she was
     // standing on it. The seat point itself (for prompts, clicks
     // and nearestSeat) is unchanged; only the placed feet move.
-    const sitHeight = miloSitDisplayHeight(Number(this.player.avatar?._targetHeight) || MILO_PLAYER_AVATAR_TARGET_HEIGHT);
+    // Milo Sit v1.2 (`sq-milo-sit-v1.2`): the pose follows the
+    // seat KIND — 'chair' (upright, legs down) at table seats,
+    // 'couch' (cross-legged) at couch seats. The height and the
+    // foot drop both come from the pose, so a table seat and a
+    // couch seat size her the same way.
+    const sitKind = seat.kind === 'table' ? 'chair' : 'couch';
+    const sitHeight = miloSitPoseDisplayHeight(Number(this.player.avatar?._targetHeight) || MILO_PLAYER_AVATAR_TARGET_HEIGHT, sitKind);
     this.player.gx = seat.x;
-    this.player.gy = seat.y + miloSitFootDrop(sitHeight);
+    this.player.gy = seat.y + miloSitPoseFootDrop(sitHeight, sitKind);
     this.target = null;
-    this.player.avatar?.setSitting?.(true);
+    this.player.avatar?.setSitting?.(true, sitKind);
     // Seated avatars draw at visual scale 1 (see
     // _avatarVisualScaleFor) — re-apply now that she is seated,
     // or the Wide/Ultra mode scale stays on her.
@@ -3222,8 +3244,10 @@ export class VillageScene extends Phaser.Scene {
           // Milo Sit v1 (`sq-milo-sit-v1`): room_state also carries
           // the pose, so a Milo who was already seated when you
           // joined still reads as seated.
+          // Milo Sit v1.2 (`sq-milo-sit-v1.2`): the pose kind comes
+          // from the seat they sit on (chair at a table).
           if (player.sitting !== undefined) {
-            remotePlayer.avatar?.setSitting?.(Boolean(player.sitting));
+            remotePlayer.avatar?.setSitting?.(Boolean(player.sitting), this._sitKindAt(player.x, player.y));
             // Milo Sit v1.1 (`sq-milo-sit-v1.1`): a seated remote
             // draws at visual scale 1, like the local player.
             remotePlayer.avatar?.setScale?.(this._avatarVisualScaleFor(remotePlayer.avatar));
@@ -3290,8 +3314,10 @@ export class VillageScene extends Phaser.Scene {
         // Milo Sit v1 (`sq-milo-sit-v1`): a seated remote Milo
         // shows the sit pose; a standing one shows the standing
         // sprite. Chibis ignore it (base setSitting is a no-op).
+        // Milo Sit v1.2 (`sq-milo-sit-v1.2`): the pose kind comes
+        // from the seat they sit on (chair at a table).
         if (sitting !== undefined) {
-          remotePlayer.avatar?.setSitting?.(Boolean(sitting));
+          remotePlayer.avatar?.setSitting?.(Boolean(sitting), this._sitKindAt(nextPoint.x, nextPoint.y));
           // Milo Sit v1.1 (`sq-milo-sit-v1.1`): see room_state above.
           remotePlayer.avatar?.setScale?.(this._avatarVisualScaleFor(remotePlayer.avatar));
         }
@@ -4086,7 +4112,9 @@ export class VillageScene extends Phaser.Scene {
       // Milo Sit v1 (`sq-milo-sit-v1`): a remote Milo who joins
       // already seated (room_state / player_joined carry it) shows
       // the sit pose from the first frame.
-      avatar.setSitting?.(Boolean(player?.sitting));
+      // Milo Sit v1.2 (`sq-milo-sit-v1.2`): the pose kind comes
+      // from the seat they sit on (chair at a table).
+      avatar.setSitting?.(Boolean(player?.sitting), this._sitKindAt(spawnPoint.x, spawnPoint.y));
       const remotePlayer = {
         userKey,
         gx: spawnPoint.x,
@@ -4781,7 +4809,11 @@ export class VillageScene extends Phaser.Scene {
       this.sitPrompt.setText(noE('🪑 Stand up [E]')).setPosition(this.player.gx, this.player.gy - 60).setAlpha(1);
     } else if (interactKind === 'sit') {
       const seat = this._nearestSeat();
-      this.sitPrompt.setText(noE(`🪑 Sit on ${seat?.label || 'the seat'} [E]`)).setPosition(this.player.gx, this.player.gy - 60).setAlpha(1);
+      // Milo Sit v1.2 (`sq-milo-sit-v1.2`): "Sit AT Table 1" for
+      // tables (you sit at a table), "Sit ON the teal couch" for
+      // couches (you sit on a couch).
+      const sitVerb = seat?.kind === 'table' ? 'Sit at' : 'Sit on';
+      this.sitPrompt.setText(noE(`🪑 ${sitVerb} ${seat?.label || 'the seat'} [E]`)).setPosition(this.player.gx, this.player.gy - 60).setAlpha(1);
     } else {
       this.sitPrompt.setAlpha(0);
     }

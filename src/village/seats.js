@@ -48,6 +48,10 @@
 // it directly.
 
 export const MILO_SIT_MARKER = 'sq-milo-sit-v1';
+// Milo Sit v1.2 (`sq-milo-sit-v1.2`): the practice table seats
+// moved ONTO the painted chairs (see below), and table seats
+// now use the upright chair pose instead of the cross-legged one.
+export const MILO_SIT_V12_MARKER = 'sq-milo-sit-v1.2';
 
 // Tap the seat itself to sit (click/tap within this many px of the
 // seat's sit point, while already standing next to it).
@@ -64,10 +68,29 @@ const SEATS = [
   { id: 'agora-table-3', roomId: 'agora-houston', floor: 0, kind: 'table', label: 'Table 3', x: 850, y: 535, radius: 70 },
   { id: 'agora-table-4', roomId: 'agora-houston', floor: 0, kind: 'table', label: 'Table 4', x: 500, y: 530, radius: 70 },
   // Practice room ground floor — room 'agora-practice', floor 0.
+  // v1.2 (`sq-milo-sit-v1.2`): the table seats moved ONTO the
+  // painted chairs. The v1 seats sat on open floor EAST of the
+  // tables — Table 2's (520,415) put her on the sleeping cat
+  // (screenshot `image-4bc0a451.png`), and the cross-legged pose
+  // there read as sitting on the floor beside the chair. The
+  // chairs are the painted wooden chairs on the NORTH side of
+  // each table, facing the viewer: Table 1's north-west chair
+  // seat is (374,382), Table 2's north chair seat is (470,424)
+  // — both verified by compositing the chair pose onto the
+  // practice image at those points: she sits IN the chair, head
+  // above the chair back, feet on the floor, table to her side.
+  // The seat points sit INSIDE the tables' zone rects (the rects
+  // are bounding boxes that over-approximate the painted
+  // tabletops, and a chair behind a table is inside its rect by
+  // definition) — the "not inside a table" check in the tests
+  // does not apply to practice table seats for that reason; the
+  // renders are the proof. Table 1's north chairs have no clear
+  // floor in front of them (the lower table is right there), so
+  // the north-west chair is the only seat for Table 1.
   { id: 'practice-couch-teal', roomId: 'agora-practice', floor: 0, kind: 'couch', label: 'the teal couch', x: 99, y: 298, radius: 120 },
   { id: 'practice-couch-mustard', roomId: 'agora-practice', floor: 0, kind: 'couch', label: 'the mustard chair', x: 104, y: 399, radius: 120 },
-  { id: 'practice-table-1', roomId: 'agora-practice', floor: 0, kind: 'table', label: 'Table 1', x: 360, y: 344, radius: 60 },
-  { id: 'practice-table-2', roomId: 'agora-practice', floor: 0, kind: 'table', label: 'Table 2', x: 520, y: 415, radius: 60 },
+  { id: 'practice-table-1', roomId: 'agora-practice', floor: 0, kind: 'table', label: 'Table 1', x: 374, y: 382, radius: 60 },
+  { id: 'practice-table-2', roomId: 'agora-practice', floor: 0, kind: 'table', label: 'Table 2', x: 470, y: 424, radius: 60 },
 ];
 
 /** All seats in this room on this floor — [] where sitting is not built yet. */
