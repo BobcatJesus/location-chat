@@ -1,9 +1,10 @@
 import { DEPTH } from './depth.js';
 import { C, SPINES } from './layouts/bookstore.js';
 import { resolveNoticeBoardSpot } from './noticeBoardPlacement.js';
-import { isComicStyleOn } from './comicStyle.js';
-// Barnes & Noble Barrier Extension v1 (`sq-barnes-noble-barrier-v1`):
-// the extended B&N boundary polygon (Barnes & Noble only).
+// Agora Graphic-Novel v1 (`sq-agora-graphic-novel-v1`): the
+// `isComicStyleOn` import is gone — the Agora renders the comic
+// treatment unconditionally now (see `_isComicAgora`); the toggle
+// flag lives on in comicStyle.js for the menu button only.
 import { getBnExtendedBoundary } from './bnBarrier.js';
 
 const LABEL_STYLE = {
@@ -27,20 +28,37 @@ const ROOM_EDGE_TRIM = 0x6a8f5d;
 const ROOM_EDGE_SHADOW = 0x000000;
 const ROOM_INNER_SHADOW = 0x1f2937;
 
-// Agora Graphic-Novel Reskin v1 (`sq-agora-reskin-v1`): warm comic
-// palette + ink, as a TOGGLEABLE TEST. Used ONLY for the Agora AND
-// only while the test flag is on (menu toggle, localStorage
-// `sidequest-comic-test`, see comicStyle.js). The gate is
+// Agora Graphic-Novel Reskin v1 (`sq-agora-reskin-v1`) + Agora
+// Graphic-Novel v1 (`sq-agora-graphic-novel-v1`): warm comic palette
+// + ink, sampled from the user's reference image (warm yellow walls
+// #fcc960, wood floor #d9a05b, teal couch #457e86, mustard chair
+// #f6b649, red jukebox #db5533, terracotta rug #d96c3f, orange
+// counter #e07840).
+//
+// GRADUATION (`sq-agora-graphic-novel-v1`): the comic look is now
+// the Agora's permanent look, NOT a toggleable test. The gate is
 // `_isComicAgora()` = `_isAgora()` (layout id/name contains 'agora',
 // e.g. the shipped layout's id 'agora-houston') or the scene's
-// roomId, AND the flag on. Flag off -> the Agora draws EXACTLY as
-// before; the off path never runs the new palette/outline code.
-// Every other room keeps its current look; no global palette or
-// style is changed. No collision, zone position, size or gameplay
-// geometry is changed anywhere.
+// roomId — the localStorage test flag no longer gates it, so the new
+// look shows even with the menu toggle off. The toggle itself is
+// intact in comicStyle.js / VillageCanvas.jsx (it still flips its
+// flag and updates its label); it just no longer changes the
+// Agora's appearance. Every other room keeps its current look; no
+// global palette or style is changed. No collision, zone position,
+// size or gameplay geometry is changed anywhere.
+// The outdoor Agora floor (the patio, `outdoor: true`) keeps its
+// grass — the comic wood floor is for the indoor cafe floors only.
 const AGORA_INK = 0x2b2118; // warm near-black comic ink
 const AGORA_FLOOR_WOOD = 0xd9a05b;
 const AGORA_PLANK_SEAM = 0xb57e3e;
+// Agora Graphic-Novel v1 (`sq-agora-graphic-novel-v1`): the comic
+// couch pair, sampled from the reference image — teal sofa and
+// mustard armchair (the old pair was terracotta / sage).
+const AGORA_COUCH_TEAL = 0x457e86;
+const AGORA_COUCH_MUSTARD = 0xf6b649;
+// Agora Graphic-Novel v1 (`sq-agora-graphic-novel-v1`): the red
+// jukebox cabinet, sampled from the reference image.
+const AGORA_JUKEBOX_RED = 0xdb5533;
 
 function isAgoraLayout(layout = {}) {
   const id = String(layout?.id || '').toLowerCase();
@@ -237,12 +255,14 @@ export class RoomLayout {
       this._drawMcDonaldsAmbient(W, H);
     }
     this._drawOutsideRoomMask(W, H, carpetColor);
-    // Agora reskin (`sq-agora-reskin-v1`): comic wood floor, plank
-    // seams, halftone dots and an ink frame — Agora only, drawn once
-    // with the room (no per-frame cost). Other rooms skip this.
+    // Agora reskin (`sq-agora-reskin-v1` + `sq-agora-graphic-novel-v1`):
+    // comic wood floor, plank seams, halftone dots and an ink frame —
+    // Agora only, drawn once with the room (no per-frame cost). The
+    // outdoor Agora floor (the patio) keeps its grass: the wood floor
+    // is for the indoor cafe floors only. Other rooms skip this.
     if (this._isComicAgora()) {
       this._agoraCouchIndex = 0;
-      this._drawAgoraFloor();
+      if (!floor.outdoor) this._drawAgoraFloor();
     }
 
     // Draw all zones
@@ -305,12 +325,15 @@ export class RoomLayout {
       || String(this.scene?.roomId || '').toLowerCase() === 'agora-houston';
   }
 
-  // Comic gate: the reskin draws only for the Agora AND the test
-  // flag on (menu toggle, localStorage `sidequest-comic-test`).
-  // Flag off -> the Agora draws exactly as before; the off path
-  // never runs the new palette/outline code.
+  // Comic gate (`sq-agora-graphic-novel-v1`): the reskin draws for
+  // the Agora, period. The localStorage test flag no longer gates
+  // it — the graphic-novel look graduated from a toggleable test to
+  // the Agora's permanent look, so the new look shows even with the
+  // menu toggle off. The toggle itself is intact (comicStyle.js /
+  // VillageCanvas.jsx); it just no longer changes the Agora's
+  // appearance.
   _isComicAgora() {
-    return this._isAgora() && isComicStyleOn();
+    return this._isAgora();
   }
 
   // Agora reskin: warm wood-plank floor with halftone dots and a thick
@@ -1621,12 +1644,13 @@ export class RoomLayout {
         // hardcoded 140x50 for every couch — which made the cafe "chairs"
         // (couch zones placed around tables) render as 140px sofa slabs.
         const cw = z.w || 140, ch = z.h || 50;
-        // Agora reskin (`sq-agora-reskin-v1`): warm comic couches,
-        // alternating terracotta / sage so the two sofas read as a
-        // pair. `_agoraCouchIndex` is reset each comic floor draw.
+        // Agora reskin (`sq-agora-reskin-v1` + `sq-agora-graphic-novel-v1`):
+        // warm comic couches, alternating teal / mustard so the two
+        // sofas read as a pair (sampled from the reference image).
+        // `_agoraCouchIndex` is reset each comic floor draw.
         const agora = this._isComicAgora();
         const couchFill = agora
-          ? [0xd96c3f, 0x7a9e6d][this._agoraCouchIndex % 2]
+          ? [AGORA_COUCH_TEAL, AGORA_COUCH_MUSTARD][this._agoraCouchIndex % 2]
           : C.COUCH;
         if (agora) this._agoraCouchIndex += 1;
         g.fillStyle(couchFill, 1);
@@ -1696,6 +1720,34 @@ export class RoomLayout {
         }
         this._lbl(x + (w || 0) / 2, y + (h || 0) / 2, z.label, SIGN_STYLE, 0.5, 0.5);
         break;
+
+      case 'poster': {
+        // Agora Graphic-Novel v1 (`sq-agora-graphic-novel-v1`): a
+        // wooden wall poster / sign board from the reference image
+        // (the AGORA sign, the live-music poster, the open sign, the
+        // gingerbread-latte special). A wooden board with a cream
+        // inner panel and big bold ink text, wrapped to the panel.
+        // Decor only: never solid, never an interact zone unless the
+        // layout explicitly asks for one.
+        const large = String(z.size || '') === 'large';
+        const fontSize = large ? '18px' : '13px';
+        g.fillStyle(0x7a4a28, 1);
+        g.fillRect(x, y, w, h);
+        g.lineStyle(3, AGORA_INK, 1);
+        g.strokeRect(x, y, w, h);
+        g.fillStyle(0xfdf3d8, 1);
+        g.fillRect(x + 5, y + 5, w - 10, h - 10);
+        g.lineStyle(1, AGORA_INK, 0.6);
+        g.strokeRect(x + 5, y + 5, w - 10, h - 10);
+        if (z.label) this._lbl(x + w / 2, y + h / 2, z.label, {
+          fontSize, fontFamily: 'Courier New, monospace', fontStyle: 'bold',
+          color: '#2b2118', backgroundColor: undefined,
+          wordWrap: { width: Math.max(40, w - 20), useAdvancedWrap: true },
+          align: 'center', padding: { x: 2, y: 1 },
+        }, 0.5, 0.5);
+        if (z.interact) this.interactZones.push(z);
+        break;
+      }
 
       case 'tree':
       case 'shrub':
@@ -1774,12 +1826,13 @@ export class RoomLayout {
   _drawJukebox(x, y, w, h, label) {
     const g = this.gfx;
     if (!g || !this._canDraw()) return;
-    // Agora reskin (`sq-agora-reskin-v1`): red/cream comic cabinet
-    // with an ink outline; every other room keeps the dark cabinet.
-    // The neon arch, strips and title window are unchanged.
+    // Agora reskin (`sq-agora-reskin-v1` + `sq-agora-graphic-novel-v1`):
+    // red/cream comic cabinet with an ink outline; every other room
+    // keeps the dark cabinet. The neon arch, strips and title window
+    // are unchanged. The red is sampled from the reference image.
     const agora = this._isComicAgora();
     // Cabinet body — dark with chrome trim
-    g.fillStyle(agora ? 0xc0392b : 0x1a1a24, 1);
+    g.fillStyle(agora ? AGORA_JUKEBOX_RED : 0x1a1a24, 1);
     g.fillRect(x, y, w, h);
     g.lineStyle(agora ? 4 : 3, agora ? AGORA_INK : 0xc0c8d0, 1);
     g.strokeRect(x, y, w, h);

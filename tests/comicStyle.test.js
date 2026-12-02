@@ -1,8 +1,11 @@
 // comicStyle.test.js — Agora Graphic-Novel Reskin v1
-// (`sq-agora-reskin-v1`): the test toggle. Default OFF (original look);
-// flipping the flag in the menu is instant and reversible — no
-// rebuild, no push. The room gate is pure: comic art only for the
-// Agora with the flag on.
+// (`sq-agora-reskin-v1`) + Agora Graphic-Novel v1
+// (`sq-agora-graphic-novel-v1`): the look GRADUATED from a
+// toggleable test to the Agora's permanent look. The flag mechanics
+// are unchanged (default OFF, round-trips, junk ignored, no-storage
+// safe) and the menu toggle still flips the flag — but the flag no
+// longer gates the Agora's appearance: the room gate is Agora-only
+// and flag-independent, and the cat frames are always the comic set.
 //
 // The module reads globalThis.localStorage (guarded) — tests install
 // the same Map-backed stub the bread-shop tests use. The no-storage
@@ -12,6 +15,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
   COMIC_STYLE_KEY,
   COMIC_STYLE_MARKER_V1,
+  AGORA_GRAPHIC_NOVEL_MARKER,
   isComicStyleOn,
   setComicStyleOn,
   comicCatKey,
@@ -43,6 +47,10 @@ describe('flag', () => {
     expect(COMIC_STYLE_MARKER_V1).toBe('sq-agora-reskin-v1');
   });
 
+  it('carries the graphic-novel marker', () => {
+    expect(AGORA_GRAPHIC_NOVEL_MARKER).toBe('sq-agora-graphic-novel-v1');
+  });
+
   it('defaults OFF — the original look is what players see', () => {
     expect(isComicStyleOn()).toBe(false);
   });
@@ -70,25 +78,24 @@ describe('flag', () => {
 });
 
 describe('cat keys', () => {
-  it('uses the original frames when off', () => {
-    expect(comicCatKey('cat-side')).toBe('cat-side');
-    expect(comicCatKey('cat-sleep')).toBe('cat-sleep');
-  });
-
-  it('uses the comic frames when on', () => {
-    setComicStyleOn(true);
+  it('always uses the comic frames now — the Agora cat is comic regardless of the flag', () => {
     expect(comicCatKey('cat-side')).toBe('cat-side-comic');
     expect(comicCatKey('cat-sleep')).toBe('cat-sleep-comic');
+  });
+
+  it('still comic with the flag explicitly off', () => {
+    setComicStyleOn(false);
+    expect(comicCatKey('cat-side')).toBe('cat-side-comic');
   });
 });
 
 describe('room gate', () => {
-  it('comic only for the Agora with the flag on', () => {
+  it('comic for the Agora with the flag on', () => {
     expect(isComicRoom(true, true)).toBe(true);
   });
 
-  it('Agora with the flag off draws the original', () => {
-    expect(isComicRoom(true, false)).toBe(false);
+  it('comic for the Agora with the flag OFF too — the look graduated to the default', () => {
+    expect(isComicRoom(true, false)).toBe(true);
   });
 
   it('any other room with the flag on draws the original', () => {

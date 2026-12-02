@@ -1,20 +1,28 @@
-// comicStyle.js — Agora Graphic-Novel Reskin v1 (`sq-agora-reskin-v1`):
-// test toggle for the comic-book look (warm, cutesy, Scott Pilgrim /
-// Spider-Verse — thick ink outlines, halftone dots, flat bright
-// colors). Default OFF: the original look is what players see unless
-// the tester flips "🎨 Comic style" in the menu. The flag lives in
-// localStorage (per browser, like the onboarding-seen flag), so
-// flipping it is instant and reversible — no rebuild, no push, and
-// turning it off restores the original exactly.
+// comicStyle.js — Agora Graphic-Novel Reskin v1 (`sq-agora-reskin-v1`)
+// + Agora Graphic-Novel v1 (`sq-agora-graphic-novel-v1`).
 //
-// The room gate lives here as a pure function so it is unit-testable:
-// the comic room draws only for the Agora AND the flag on. Every
-// other room, and the Agora with the flag off, draw exactly as before.
-// The cat frames are selected the same way: comic frames live under
-// '<base>-comic' (public/assets/sprites/comic/), originals untouched.
+// GRADUATION (sq-agora-graphic-novel-v1): the graphic-novel look is
+// now the Agora's permanent look, not a toggleable test. The user
+// chose this direction from the reference image and wants to SEE it
+// — so the Agora renders the comic treatment unconditionally, even
+// with the menu toggle off. The toggle itself is NOT removed or
+// broken: `isComicStyleOn` / `setComicStyleOn` still read and write
+// the localStorage flag, and the "🎨 Comic style" menu button still
+// flips it and updates its label — it just no longer gates the
+// Agora's appearance (the look is now the shipped default). The
+// room gate is Agora-only and flag-independent; the cat frames are
+// always the comic set (the only consumer is CafeCat, Agora-only,
+// and it falls back to vector art if a texture is missing).
+//
+// The flag lives in localStorage (per browser, like the
+// onboarding-seen flag). The room gate lives here as a pure function
+// so it is unit-testable. Every other room draws exactly as before.
 
 export const COMIC_STYLE_KEY = 'sidequest-comic-test';
 export const COMIC_STYLE_MARKER_V1 = 'sq-agora-reskin-v1';
+// Agora Graphic-Novel v1 (`sq-agora-graphic-novel-v1`): the look
+// graduated from a toggleable test to the Agora's default.
+export const AGORA_GRAPHIC_NOVEL_MARKER = 'sq-agora-graphic-novel-v1';
 
 function storage() {
   try {
@@ -43,12 +51,20 @@ export function setComicStyleOn(on) {
   return next;
 }
 
-/** Texture key for a cat frame: comic frames are '<base>-comic'. */
+/** Texture key for a cat frame: the Agora cat is always the comic
+ *  set now (`sq-agora-graphic-novel-v1`) — comic frames live under
+ *  '<base>-comic' (public/assets/sprites/comic/), originals
+ *  untouched. The only consumer is CafeCat (Agora-only), and it
+ *  falls back to vector art if a texture is missing, so always
+ *  returning the comic key is safe. The flag no longer picks the
+ *  key; it is retained for the menu toggle only. */
 export function comicCatKey(base) {
-  return isComicStyleOn() ? `${base}-comic` : base;
+  return `${base}-comic`;
 }
 
-/** Pure gate: comic room art only for the Agora with the flag on. */
+/** Pure gate: the comic room art is for the Agora, period
+ *  (`sq-agora-graphic-novel-v1`). The flag no longer gates it —
+ *  the graphic-novel look is the Agora's default look now. */
 export function isComicRoom(isAgora, comicOn) {
-  return Boolean(isAgora && comicOn);
+  return Boolean(isAgora);
 }

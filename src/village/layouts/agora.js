@@ -38,7 +38,10 @@ const AGORA_BOUNDARY = [
 
 const F1_ZONES = [
   // Big empty room shell (the default template's footprint).
-  { type: 'wall', x: 0, y: 0, w: FLOOR_W, h: FLOOR_H, solid: true, color: 0x2b2b33 },
+  // Agora Graphic-Novel v1 (`sq-agora-graphic-novel-v1`): the wall
+  // is the reference image's warm golden yellow (#fcc960), sampled
+  // from the image — the old charcoal is gone.
+  { type: 'wall', x: 0, y: 0, w: FLOOR_W, h: FLOOR_H, solid: true, color: 0xfcc960 },
   { type: 'wall_polygon', points: AGORA_BOUNDARY, solid: false },
 
   // Entrance (bottom centre) — spawn is just inside it.
@@ -58,7 +61,6 @@ const F1_ZONES = [
   // Barista serves coffee, so no beer drink card ever appears.
   { type: 'counter', x: 420, y: 110, w: 760, h: 64, label: '☕ Coffee Bar', interact: true, solid: true },
   { type: 'sign', x: 560, y: 186, w: 480, h: 20, label: '☕ AGORA COFFEE BAR' },
-  { type: 'sign', x: 180, y: 110, w: 220, h: 24, label: '☕ AGORA' },
 
   // The Barista, patrolling in front of the counter. She is the NPC
   // the puzzle's "ask the barista" piece comes from (any nearby NPC
@@ -104,6 +106,24 @@ const F1_ZONES = [
   // (y 610-670) and the notice board (x<=660). The patio floor
   // carries the return door at the same spot.
   { type: 'door', x: 1050, y: 770, w: 100, h: 50, label: '🌿 Patio', toFloor: 2, solid: false },
+
+  // Agora Graphic-Novel v1 (`sq-agora-graphic-novel-v1`): the wall
+  // signs and posters from the user's reference image, as 'poster'
+  // decor zones (wooden boards, drawn by RoomLayout). Decor only —
+  // solid: false, never an interact zone, so they block nothing and
+  // hide nothing. Placed on the walls, clear of every solid and
+  // every interact zone: the AGORA sign hangs on the north wall
+  // above the coffee bar (the old small '☕ AGORA' sign is gone —
+  // this replaces it); the live-music poster hangs on the west wall
+  // between the north plant and the stairs, clear of Table 1; the
+  // open sign hangs on the east wall below the portrait and above
+  // the east plant; the gingerbread-latte special hangs on the south
+  // wall west of the notice board, clear of the west plant and
+  // Table 4. Wording is exact from the image.
+  { type: 'poster', x: 600, y: 82, w: 400, h: 26, label: 'AGORA', size: 'large', solid: false },
+  { type: 'poster', x: 90, y: 232, w: 170, h: 44, label: 'LIVE MUSIC FRIDAY — 6PM!', solid: false },
+  { type: 'poster', x: 1330, y: 175, w: 170, h: 30, label: 'OPEN 8AM–8PM', solid: false },
+  { type: 'poster', x: 150, y: 750, w: 300, h: 44, label: "TODAY'S SPECIAL: GINGERBREAD LATTE!", solid: false },
 ];
 
 const UPSTAIRS_BOUNDARY = [
@@ -199,8 +219,14 @@ export const agora = {
       name: 'Ground Floor',
       width: FLOOR_W,
       height: FLOOR_H,
-      carpet: 0xfef3c7,
-      wallColor: 0x2b2b33,
+      // Agora Graphic-Novel v1 (`sq-agora-graphic-novel-v1`): warm
+      // honey-wood carpet (#c98f4e) and golden-yellow walls (#fcc960),
+      // both sampled from the user's reference image. The old pale
+      // butter carpet and charcoal walls are gone. The comic wood
+      // floor (RoomLayout._drawAgoraFloor) paints over the interior;
+      // the carpet is the base the mask repaints with.
+      carpet: 0xc98f4e,
+      wallColor: 0xfcc960,
       zones: F1_ZONES,
     },
     {
