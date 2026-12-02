@@ -16,19 +16,20 @@
 // get walls, other rooms never change, and the walls are visual
 // only: no zone, no solid, no interact.
 //
-// 3/4 Perspective v1.1: the west wall is ANGLED, not a straight
+// 3/4 Perspective v2: the west wall is ANGLED, not a straight
 // vertical strip — in the reference image it recedes to the back
 // (northwest), so its face points southeast, toward the viewer.
-// Its top inner corner sits 64px west of the room's west edge
-// (x=136 at y=0) and its inner edge runs diagonally down to
-// (200, 200), where it meets the room's west edge and runs straight
+// Its top inner corner sits 96px west of the room's west edge
+// (x=104 at y=0) and its inner edge runs diagonally down to
+// (200, 360), where it meets the room's west edge and runs straight
 // south. The north wall extends west to that top corner so the two
 // walls meet cleanly, and the wainscot, rail and dots follow the
-// diagonal. The door and window are slight parallelograms ON that
-// angled face (their top edges shifted west by their skew), moved
-// down (top y=150) so the wreath clears the top UI, and the
-// monstera is a moderate potted plant. The wall is still 200px of
-// wall band; only its shape changed.
+// diagonal. The door and window are STRONG parallelograms ON that
+// angled face (their top edges shifted west by 34px / 26px), and
+// the diagonal runs the full height of the door, so the whole
+// door and window sit on it. The monstera is a moderate potted
+// plant. The wall is still 200px of wall band; only its shape
+// changed.
 //
 // The module reads globalThis.localStorage (guarded) — tests install
 // the same Map-backed stub the bread-shop tests use.
@@ -57,15 +58,15 @@ import { bar } from '../src/village/layouts/bar.js';
 // wall band is the strip above it (y 0..200, 200px tall) and the
 // west wall band is the strip left of it (x 0..200, 200px wide,
 // full height so the north-west corner meets). 3/4 Perspective
-// v1.1 (`sq-agora-perspective-34-v1.1`): the west wall's top inner
-// corner is angled back to x=136 at the top (WEST_TOP_X), and its
-// inner edge runs diagonally down to (200, 200).
+// v2 (`sq-agora-perspective-34-v2`): the west wall's top inner
+// corner is angled back to x=104 at the top (WEST_TOP_X), and its
+// inner edge runs diagonally down to (200, 360).
 const BOUNDARY = { minX: 200, maxX: 1100, minY: 200, maxY: 650 };
 const WALL_YELLOW = 0xfcc960;
 const WALL_BAND = 22; // wainscot height/depth in px along the base edge
 const NORTH_WALL_HEIGHT = 200;
 const WEST_WALL_WIDTH = 200;
-const WEST_TOP_X = 136; // minX - 64: the angled wall's top inner corner
+const WEST_TOP_X = 104; // minX - 96: the angled wall's top inner corner
 
 // Recording stand-in for a Phaser Graphics object: records every
 // draw call together with the active fill / line style at the time,
@@ -193,20 +194,20 @@ describe('north and west walls are TALL', () => {
 
   it('paints the north wall with the layout wall yellow above the room', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    // 3/4 Perspective v1.1 (`sq-agora-perspective-34-v1.1`): the
-    // north wall extends west to the angled corner (x=136).
+    // 3/4 Perspective v2 (`sq-agora-perspective-34-v2`): the
+    // north wall extends west to the angled corner (x=104).
     const north = fillRects(gfx, WALL_YELLOW).find(
       (c) => c.args[0] === WEST_TOP_X && c.args[1] === 0
         && c.args[2] === BOUNDARY.maxX - WEST_TOP_X && c.args[3] === NORTH_WALL_HEIGHT,
     );
-    expect(north, 'north wall fill (x 136, y 0, w 964, h 200) in #fcc960').toBeDefined();
+    expect(north, 'north wall fill (x 104, y 0, w 996, h 200) in #fcc960').toBeDefined();
   });
 
   it('paints the west wall as an angled pentagon, not a straight strip', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    // 3/4 Perspective v1.1 (`sq-agora-perspective-34-v1.1`): the
+    // 3/4 Perspective v2 (`sq-agora-perspective-34-v2`): the
     // west wall face is a pentagon — its top inner corner at
-    // (136, 0), receding to the back, so the face points southeast.
+    // (104, 0), receding to the back, so the face points southeast.
     const face = fillPointsCalls(gfx, WALL_YELLOW).find(
       (c) => c.args[0].length === 5 && c.args[0][0].x === 0 && c.args[0][0].y === 0,
     );
@@ -273,28 +274,28 @@ describe('wainscot, rail and ink outline', () => {
   it('a wood wainscot runs along the base edge of each wall', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     expect(AGORA_WALL_WAINSCOT).toBe(0x9c6b30);
-    // 3/4 Perspective v1.1 (`sq-agora-perspective-34-v1.1`): the
-    // north wainscot extends west to the angled corner (x=136).
+    // 3/4 Perspective v2 (`sq-agora-perspective-34-v2`): the
+    // north wainscot extends west to the angled corner (x=104).
     const north = fillRects(gfx, AGORA_WALL_WAINSCOT).find(
       (c) => c.args[0] === WEST_TOP_X && c.args[1] === BOUNDARY.minY - WALL_BAND
         && c.args[2] === BOUNDARY.maxX - WEST_TOP_X && c.args[3] === WALL_BAND,
     );
-    expect(north, 'north wainscot (x 136, y 178, w 964, h 22)').toBeDefined();
+    expect(north, 'north wainscot (x 104, y 178, w 996, h 22)').toBeDefined();
     // The west wainscot follows the diagonal down, then runs
     // straight: a parallelogram band plus a vertical strip.
     const band = fillPointsCalls(gfx, AGORA_WALL_WAINSCOT).find(
       (c) => c.args[0].length === 4 && c.args[0][0].x === WEST_TOP_X && c.args[0][0].y === 0,
     );
     expect(band, 'diagonal west wainscot band').toBeDefined();
-    expect(band.args[0][1]).toEqual({ x: 200, y: 200 });
-    const dist = Math.abs((200 - 136) * (0 - band.args[0][2].y) - (136 - band.args[0][2].x) * (200 - 0))
-      / Math.hypot(200 - 136, 200 - 0);
+    expect(band.args[0][1]).toEqual({ x: 200, y: 360 });
+    const dist = Math.abs((200 - 104) * (0 - band.args[0][2].y) - (104 - band.args[0][2].x) * (360 - 0))
+      / Math.hypot(200 - 104, 360 - 0);
     expect(dist).toBeCloseTo(22, 1);
     const strip = fillRects(gfx, AGORA_WALL_WAINSCOT).find(
-      (c) => c.args[0] === BOUNDARY.minX - WALL_BAND && c.args[1] === BOUNDARY.minY
-        && c.args[2] === WALL_BAND && c.args[3] === BOUNDARY.maxY - BOUNDARY.minY,
+      (c) => c.args[0] === BOUNDARY.minX - WALL_BAND && c.args[1] === 360
+        && c.args[2] === WALL_BAND && c.args[3] === BOUNDARY.maxY - 360,
     );
-    expect(strip, 'west wainscot strip (x 178, y 200, w 22, h 450)').toBeDefined();
+    expect(strip, 'west wainscot strip (x 178, y 360, w 22, h 290)').toBeDefined();
     const old = fillRects(gfx, AGORA_WALL_WAINSCOT).find(
       (c) => c.args[0] === BOUNDARY.minX - WALL_BAND && c.args[1] === 0
         && c.args[2] === WALL_BAND && c.args[3] === BOUNDARY.maxY,
@@ -309,19 +310,19 @@ describe('wainscot, rail and ink outline', () => {
       (c) => c.args[0] === WEST_TOP_X && c.args[1] === BOUNDARY.minY - WALL_BAND - 3
         && c.args[2] === BOUNDARY.maxX - WEST_TOP_X && c.args[3] === 3,
     );
-    expect(north, 'north rail (x 136, y 175, w 964, h 3)').toBeDefined();
+    expect(north, 'north rail (x 104, y 175, w 996, h 3)').toBeDefined();
     // The west rail runs diagonally above the band, then straight
     // down as a 3px strip.
     const diagonal = lineBetweens(gfx, 3, AGORA_WALL_WAINSCOT_RAIL).find(
-      (c) => Math.abs(c.args[0] - 113.62) < 0.1 && Math.abs(c.args[1] - 7.16) < 0.1
-        && Math.abs(c.args[2] - 177.62) < 0.1 && Math.abs(c.args[3] - 207.16) < 0.1,
+      (c) => Math.abs(c.args[0] - 81.29) < 0.1 && Math.abs(c.args[1] - 6.06) < 0.1
+        && Math.abs(c.args[2] - 177.29) < 0.1 && Math.abs(c.args[3] - 366.06) < 0.1,
     );
     expect(diagonal, 'diagonal west rail line').toBeDefined();
     const strip = fillRects(gfx, AGORA_WALL_WAINSCOT_RAIL).find(
-      (c) => c.args[0] === BOUNDARY.minX - WALL_BAND - 3 && c.args[1] === BOUNDARY.minY
-        && c.args[2] === 3 && c.args[3] === BOUNDARY.maxY - BOUNDARY.minY,
+      (c) => c.args[0] === BOUNDARY.minX - WALL_BAND - 3 && c.args[1] === 360
+        && c.args[2] === 3 && c.args[3] === BOUNDARY.maxY - 360,
     );
-    expect(strip, 'west rail strip (x 175, y 200, w 3, h 450)').toBeDefined();
+    expect(strip, 'west rail strip (x 175, y 360, w 3, h 290)').toBeDefined();
     const old = fillRects(gfx, AGORA_WALL_WAINSCOT_RAIL).find(
       (c) => c.args[0] === BOUNDARY.minX - WALL_BAND - 3 && c.args[1] === 0
         && c.args[2] === 3 && c.args[3] === BOUNDARY.maxY,
@@ -337,19 +338,19 @@ describe('wainscot, rail and ink outline', () => {
         && c.args[2] === BOUNDARY.maxX && c.args[3] === BOUNDARY.minY,
     );
     expect(north, 'ink line along the north wall base (y=200)').toBeDefined();
-    // 3/4 Perspective v1.1 (`sq-agora-perspective-34-v1.1`): the
+    // 3/4 Perspective v2 (`sq-agora-perspective-34-v2`): the
     // west ink outline is a diagonal from the angled corner down
-    // to (200, 200), then straight south along the room edge.
+    // to (200, 360), then straight south along the room edge.
     const diagonal = lineBetweens(gfx, 3, ink).find(
       (c) => c.args[0] === WEST_TOP_X && c.args[1] === 0
-        && c.args[2] === BOUNDARY.minX && c.args[3] === BOUNDARY.minY,
+        && c.args[2] === BOUNDARY.minX && c.args[3] === 360,
     );
-    expect(diagonal, 'ink line along the diagonal (136, 0)-(200, 200)').toBeDefined();
+    expect(diagonal, 'ink line along the diagonal (104, 0)-(200, 360)').toBeDefined();
     const west = lineBetweens(gfx, 3, ink).find(
-      (c) => c.args[0] === BOUNDARY.minX && c.args[1] === BOUNDARY.minY
+      (c) => c.args[0] === BOUNDARY.minX && c.args[1] === 360
         && c.args[2] === BOUNDARY.minX && c.args[3] === BOUNDARY.maxY,
     );
-    expect(west, 'ink line along the west wall base (x=200, y 200..650)').toBeDefined();
+    expect(west, 'ink line along the west wall base (x=200, y 360..650)').toBeDefined();
   });
 });
 
@@ -357,42 +358,44 @@ describe('wall content sits ON the walls', () => {
   it('the door with its wreath is painted on the west wall', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     // Door body in warm brown, fully on the west wall (x < 200),
-    // clear of the wainscot (x 178..200). 3/4 Perspective v1.1
-    // (`sq-agora-perspective-34-v1.1`): the door is a skewed
+    // clear of the wainscot (x 178..200). 3/4 Perspective v2
+    // (`sq-agora-perspective-34-v2`): the door is a STRONG
     // parallelogram ON the angled wall face — tall and narrow,
-    // vertical planks, the wreath with its red bow on its upper
-    // part, moved down (top y=150) so the wreath clears the top
-    // UI. This supersedes the v1 upright rectangle (10, 30, 75,
-    // 300) and the v1.2 rotation (a horizontal door, 166x80).
+    // vertical planks that follow the skew, the wreath with its
+    // red bow on its upper part. This supersedes the v1 upright
+    // rectangle (10, 30, 75, 300), the v1.1 slight parallelogram
+    // and the v1.2 rotation (a horizontal door, 166x80).
     const door = fillPointsCalls(gfx, 0x7a4a28).find(
       (c) => c.args[0].length === 4 && c.args[0][0].y === AGORA_WEST_DOOR.y,
     );
     expect(door, 'door body parallelogram in #7a4a28').toBeDefined();
     expect(door.args[0]).toEqual(skewedRectCorners(AGORA_WEST_DOOR));
-    // Wreath: green ring on the door (centre 37.5, 240).
+    // Wreath: green ring on the door (centre ~43.77, 190).
     const wreath = gfx.calls.find(
-      (c) => c.method === 'fillCircle' && c.fill === 0x166534 && c.args[0] === 37.5 && c.args[1] === 240,
+      (c) => c.method === 'fillCircle' && c.fill === 0x166534
+        && Math.abs(c.args[0] - 43.77) < 0.1 && c.args[1] === 190,
     );
-    expect(wreath, 'wreath green circle at (37.5, 240)').toBeDefined();
+    expect(wreath, 'wreath green circle at (43.77, 190)').toBeDefined();
   });
 
   it('the window with plants on the sill is painted on the west wall', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     // Window frame in cream, fully on the west wall (x < 200).
-    // 3/4 Perspective v1.1 (`sq-agora-perspective-34-v1.1`): the
-    // window is a skewed parallelogram ON the angled wall face,
+    // 3/4 Perspective v2 (`sq-agora-perspective-34-v2`): the
+    // window is a STRONG parallelogram ON the angled wall face,
     // east of the door at the same height — side by side with it,
     // not above it and not rotated flat. This supersedes the v1
-    // upright rectangle (95, 30, 75, 160) and the v1.2 rotation
-    // (a horizontal window, 166x90).
+    // upright rectangle (95, 30, 75, 160), the v1.1 slight
+    // parallelogram and the v1.2 rotation (a horizontal window,
+    // 166x90).
     const win = fillPointsCalls(gfx, 0xfdf3d8).find(
       (c) => c.args[0].length === 4 && c.args[0][0].y === AGORA_WEST_WINDOW.y,
     );
     expect(win, 'window frame parallelogram in #fdf3d8').toBeDefined();
     expect(win.args[0]).toEqual(skewedRectCorners(AGORA_WEST_WINDOW));
-    // Sill plant: one small green plant on the sill (y ~296).
+    // Sill plant: one small green plant on the sill (y ~246).
     const pots = gfx.calls.filter(
-      (c) => c.method === 'fillCircle' && c.fill === 0x15803d && c.args[1] === 296,
+      (c) => c.method === 'fillCircle' && c.fill === 0x15803d && c.args[1] === 246,
     );
     expect(pots.length).toBeGreaterThanOrEqual(1);
   });

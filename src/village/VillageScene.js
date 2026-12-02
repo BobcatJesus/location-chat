@@ -79,9 +79,11 @@ import { HalloweenMode } from './HalloweenMode.js';
 import { DayNightMode } from './DayNightMode.js';
 import { SnowfallMode } from './snowfall.js'; // Snowfall v1 (`sq-snowfall-v1`)
 import { SnowPatches } from './snowPatches.js'; // Snow Patches v1 (`sq-snow-patches-v1`)
-// Agora 3/4 Perspective v1.1 (`sq-agora-perspective-34-v1.1`):
-// keep the wide "Coffee bar" drink prompt east of the angled
-// west wall face, so it never floats across the door and window.
+// Agora 3/4 Perspective v2 (`sq-agora-perspective-34-v2`):
+// keep EVERY wide player-following prompt east of the angled
+// west wall face, so none of them floats across the door and
+// window (v1.1 clamped only the drink prompt; the banner in the
+// screenshot was the lights prompt).
 import { clampAgoraPromptX } from './agoraWestWall.js';
 import { normalizeAvatarModel } from '../game/entities/avatarModels';
 import { isOutdoorLocation } from './outdoorRoomDetection.js';
@@ -4424,20 +4426,6 @@ export class VillageScene extends Phaser.Scene {
       this.drinkPrompt.setAlpha(0);
     }
 
-    // Agora 3/4 Perspective v1.1 (`sq-agora-perspective-34-v1.1`):
-    // the "Coffee bar" prompt follows the player — and it is wide
-    // (the long coffee-bar text is ~380px), so when the player
-    // stands at the bar's west end its left half used to hang
-    // across the west wall, over the door and window (live
-    // screenshot `image-a18f1cae.png`). Clamp it east of the wall
-    // face on the Agora ground floor so it never covers the wall
-    // art. The prompt still shows; it just sits over the room
-    // floor, not the wall. (The nameplate ON the bar front is a
-    // separate label in RoomLayout and is untouched.)
-    if (this.drinkPrompt.alpha > 0 && this.roomId === 'agora-houston' && this.currentFloor === 0) {
-      const minPromptX = clampAgoraPromptX(this.drinkPrompt.x, this.drinkPrompt.width, this.drinkPrompt.y);
-      if (minPromptX > this.drinkPrompt.x) this.drinkPrompt.setPosition(minPromptX, this.drinkPrompt.y);
-    }
 
     // Bread Shop v1 (`sq-bread-shop-v1`): prompt at the Register
     // counter in a food-shop room. A counter in a non-food shop
@@ -4465,6 +4453,35 @@ export class VillageScene extends Phaser.Scene {
       this.krampusPrompt.setAlpha(0);
     }
 
+    // Agora 3/4 Perspective v2 (`sq-agora-perspective-34-v2`):
+    // EVERY player-following prompt is wide and follows the
+    // player, so any of them can hang across the west wall, over
+    // the door and window, when the player stands at the bar's
+    // west end or by the lights box. v1.1 clamped only the
+    // drinkPrompt ("Coffee bar") — but the banner in the
+    // screenshot was the LIGHTS prompt ("Grab a light string…"),
+    // a different prompt object, so it still floated across the
+    // door (`image-82207a45.png`). One loop over all of them, on
+    // the Agora ground floor only, so no prompt ever covers the
+    // wall art again. Each prompt still shows; it just sits over
+    // the room floor, east of the wall face. (The nameplate ON
+    // the bar front is a separate label in RoomLayout and is
+    // untouched, and the bartender's speech bubble is anchored
+    // to the NPC, not the player, so it is not clamped here.)
+    if (this.roomId === 'agora-houston' && this.currentFloor === 0) {
+      for (const prompt of [
+        this.duckPrompt, this.feedPrompt, this.catPrompt,
+        this.hatPrompt, this.puzzlePrompt, this.treePrompt,
+        this.lightsPrompt, this.snowPrompt, this.shelfPrompt,
+        this.decorPrompt, this.mailPrompt, this.jukeboxPrompt,
+        this.drinkPrompt, this.shopPrompt, this.krampusPrompt,
+      ]) {
+        if (prompt && prompt.alpha > 0) {
+          const minPromptX = clampAgoraPromptX(prompt.x, prompt.width, prompt.y);
+          if (minPromptX > prompt.x) prompt.setPosition(minPromptX, prompt.y);
+        }
+      }
+    }
 
     // Bartender speech bubble: the question while you pick, the call-out
     // ("One Lone Star") for a breath after each hand-off.

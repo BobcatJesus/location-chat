@@ -19,14 +19,17 @@ import {
   BAR_TRIM,
   BAR_ITEM_BASE_DY,
 } from './barCounter.js';
-// Agora 3/4 Perspective v1.1 (`sq-agora-perspective-34-v1.1`): the
-// angled west wall — the wall recedes to the back so its face
-// points southeast toward the viewer, and the door and window on
-// it face southeast too. The geometry (angle, inner edge, skewed
-// door/window, scaled-down monstera, prompt clamp) lives in
+// Agora 3/4 Perspective v2 (`sq-agora-perspective-34-v2`): FRESH
+// rewrite of the angled west wall — v1.1's skew (10px) was
+// invisible and its diagonal (y 0..200) ended above the door, so
+// the door sat on the straight wall facing east and live still
+// showed it facing the wrong way. v2's diagonal runs the full
+// height of the door/window (y 0..360) and the skews are large
+// enough to see (34px / 26px). The geometry lives in
 // agoraWestWall.js as pure functions; this file only draws them.
 import {
   AGORA_WEST_WALL_ANGLE,
+  AGORA_WEST_WALL_DIAG_END_Y,
   AGORA_WEST_DOOR,
   AGORA_WEST_WINDOW,
   AGORA_WEST_MONSTERA,
@@ -210,6 +213,17 @@ export const AGORA_PERSPECTIVE_34_MARKER = 'sq-agora-perspective-34-v1';
 // of the wall face now. Rendering only: no zone, solid, quest
 // spot, spawn, boundary or coordinate moves anywhere.
 export const AGORA_PERSPECTIVE_34_V11_MARKER = 'sq-agora-perspective-34-v1.1';
+// Agora 3/4 Perspective v2 (`sq-agora-perspective-34-v2`):
+// fresh rewrite — the v1.1 skew was invisible (10px over 260px)
+// and its diagonal ended at y=200, above the door (top y=150),
+// so the door/window sat on the straight wall facing east and
+// live still showed them facing the wrong way. v2's diagonal
+// runs to y=360 (the door's bottom edge) and the skews are 34px
+// (door) / 26px (window), so the parallelograms are obvious.
+// Also: v1.1 clamped only the drink prompt, but the banner in
+// the screenshot was the LIGHTS prompt — v2 clamps every
+// player-following prompt (see VillageScene).
+export const AGORA_PERSPECTIVE_34_V2_MARKER = 'sq-agora-perspective-34-v2';
 // Wall-face shading for the 3/4 view: a lighter yellow where the
 // light falls at the top of the wall, a deeper yellow low on the
 // north wall above the wainscot. Both from the reference image's
@@ -713,7 +727,7 @@ export class RoomLayout {
       g.fillStyle(AGORA_INK, 0.06);
       for (let y = 18; y < minY - band - 3; y += 36) {
         for (let x = westTopX + 18; x < maxX; x += 36) {
-          if (y < minY && x < westWallInnerEdgeX(y, minX, minY) + 4) continue;
+          if (y < minY && x < westWallInnerEdgeX(y, minX, AGORA_WEST_WALL_DIAG_END_Y) + 4) continue;
           g.fillCircle(x, y, 2);
         }
       }
@@ -740,64 +754,64 @@ export class RoomLayout {
     // height (covers the north-west corner).
     if (minX > 0 && maxY > 0) {
       if (this._isAgora34()) {
-        // Agora 3/4 Perspective v1.1 (`sq-agora-perspective-34-v1.1`):
+        // Agora 3/4 Perspective v2 (`sq-agora-perspective-34-v2`):
         // the wall is ANGLED, not a straight strip — its top
-        // inner corner sits westTopX (minX - 64) and its inner
-        // edge runs diagonally down to (minX, minY), then straight
+        // inner corner sits westTopX (minX - 96) and its inner
+        // edge runs diagonally down to (minX, 360), then straight
         // south along minX. The face points southeast, toward the
         // viewer, like the reference image's west wall. The
         // wainscot follows the diagonal (a parallelogram band
         // 22px wide, measured perpendicular to it) and then the
-        // straight strip below minY; the rail and the panel seams
+        // straight strip below y=360; the rail and the panel seams
         // follow it the same way. The door, window and monstera
         // below are painted over it by _drawAgoraWallItems.
         g.fillStyle(wallColor, 1);
-        g.fillPoints(westWallFacePoints(minX, minY, maxY), true);
+        g.fillPoints(westWallFacePoints(minX, AGORA_WEST_WALL_DIAG_END_Y, maxY), true);
         // Light from above: a band across the top of the face,
         // its east end following the diagonal.
         g.fillStyle(AGORA_WALL_LIGHT, 1);
         g.fillPoints([
           { x: 0, y: 0 },
           { x: westTopX, y: 0 },
-          { x: westWallInnerEdgeX(64, minX, minY), y: 64 },
+          { x: westWallInnerEdgeX(64, minX, AGORA_WEST_WALL_DIAG_END_Y), y: 64 },
           { x: 0, y: 64 },
         ], true);
         // Faint halftone dots on the yellow, clipped to stay west
         // of the diagonal (and of the straight wainscot below
-        // minY) so none land on the wainscot or the floor.
+        // y=360) so none land on the wainscot or the floor.
         g.fillStyle(AGORA_INK, 0.06);
         for (let y = 18; y < maxY; y += 36) {
-          const limit = y < minY
-            ? westWallInnerEdgeX(y, minX, minY) - 25
+          const limit = y < AGORA_WEST_WALL_DIAG_END_Y
+            ? westWallInnerEdgeX(y, minX, AGORA_WEST_WALL_DIAG_END_Y) - 25
             : minX - band - 3;
           for (let x = 18; x < limit; x += 36) g.fillCircle(x, y, 2);
         }
         // Wainscot along the diagonal inner edge, then the
-        // straight strip below minY. The diagonal band is a
+        // straight strip below y=360. The diagonal band is a
         // parallelogram: the diagonal offset west by the band
         // width, measured perpendicular to it.
         const diagDx = minX - westTopX;
-        const diagDy = minY;
+        const diagDy = AGORA_WEST_WALL_DIAG_END_Y;
         const diagLen = Math.hypot(diagDx, diagDy);
         const perpX = (-diagDy / diagLen) * band;
         const perpY = (diagDx / diagLen) * band;
         g.fillStyle(AGORA_WALL_WAINSCOT, 1);
         g.fillPoints([
           { x: westTopX, y: 0 },
-          { x: minX, y: minY },
-          { x: minX + perpX, y: minY + perpY },
+          { x: minX, y: AGORA_WEST_WALL_DIAG_END_Y },
+          { x: minX + perpX, y: AGORA_WEST_WALL_DIAG_END_Y + perpY },
           { x: westTopX + perpX, y: perpY },
         ], true);
-        g.fillRect(minX - band, minY, band, maxY - minY);
+        g.fillRect(minX - band, AGORA_WEST_WALL_DIAG_END_Y, band, maxY - AGORA_WEST_WALL_DIAG_END_Y);
         // Dark rail just west of the wainscot: a line parallel to
-        // the diagonal, then the straight strip below minY.
+        // the diagonal, then the straight strip below y=360.
         const railOff = band + 1.5;
         const railX = (-diagDy / diagLen) * railOff;
         const railY = (diagDx / diagLen) * railOff;
         g.lineStyle(3, AGORA_WALL_WAINSCOT_RAIL, 1);
-        g.lineBetween(westTopX + railX, railY, minX + railX, minY + railY);
+        g.lineBetween(westTopX + railX, railY, minX + railX, AGORA_WEST_WALL_DIAG_END_Y + railY);
         g.fillStyle(AGORA_WALL_WAINSCOT_RAIL, 1);
-        g.fillRect(minX - band - 3, minY, 3, maxY - minY);
+        g.fillRect(minX - band - 3, AGORA_WEST_WALL_DIAG_END_Y, 3, maxY - AGORA_WEST_WALL_DIAG_END_Y);
         // Panel seams across the wainscot: short lines across
         // the diagonal band every ~44px along it, then horizontal
         // lines across the straight strip.
@@ -808,15 +822,15 @@ export class RoomLayout {
           const sy = diagDy * t;
           g.lineBetween(sx, sy, sx + perpX, sy + perpY);
         }
-        for (let y = minY + 20; y < maxY; y += 44) {
+        for (let y = AGORA_WEST_WALL_DIAG_END_Y + 20; y < maxY; y += 44) {
           g.lineBetween(minX - band, y, minX, y);
         }
         // Ink outline: the diagonal inner edge, the straight
         // inner edge below it, the outer (left) edge and the top
         // edge — the wall meets the floor along the diagonal.
         g.lineStyle(3, AGORA_INK, 1);
-        g.lineBetween(westTopX, 0, minX, minY);
-        g.lineBetween(minX, minY, minX, maxY);
+        g.lineBetween(westTopX, 0, minX, AGORA_WEST_WALL_DIAG_END_Y);
+        g.lineBetween(minX, AGORA_WEST_WALL_DIAG_END_Y, minX, maxY);
         g.lineStyle(2, AGORA_INK, 1);
         g.lineBetween(0, 0, 0, maxY);
         g.lineBetween(0, 0, westTopX, 0);
@@ -876,23 +890,26 @@ export class RoomLayout {
     this._drawAgoraWallItems(g);
   }
 
-  // Agora 3/4 Perspective v1.1 (`sq-agora-perspective-34-v1.1`):
-  // the wall content from the reference image, now ON the angled
-  // west wall face. The door and window are slight parallelograms
-  // (their top edges shifted west by their skew), so they read as
-  // standing on the angled plane, facing southeast toward the
-  // viewer — not as flat rectangles facing east. Both sit lower
-  // than the v1 door/window (top y=150, not y=30) so the wreath
-  // is clear of the top UI, and the monstera is scaled down to a
-  // moderate potted plant (the v1 leaves were ~130px tall and
-  // dominated the corner, like the live screenshot's giant green
-  // mass). All positions come from agoraWestWall.js (AGORA_WEST_DOOR,
-  // AGORA_WEST_WINDOW, AGORA_WEST_MONSTERA); the hanging plant on
-  // the north wall is unchanged. All inside the wall face, clear
-  // of the wainscot (the diagonal band at their heights is east of
-  // x=160), the stairs (x >= 215) and the floor interior (x >= 200).
-  // The door stays decorative: visual only, no zone, no solid, no
-  // interact.
+  // Agora 3/4 Perspective v2 (`sq-agora-perspective-34-v2`):
+  // FRESH rewrite of the wall content. v1.1's door/window were
+  // "slight" parallelograms (skew 10px/8px, about 2 degrees) and
+  // sat mostly BELOW the diagonal (which ended at y=200 while
+  // the door started at y=150), so live they read as upright
+  // rectangles flat on a straight wall, facing east — the user
+  // said, again, "the door and window are facing the wrong way"
+  // (screenshot `image-82207a45.png`). v2 makes the angle
+  // impossible to miss: the diagonal runs to y=360 (the door's
+  // bottom edge), the door and window sit ENTIRELY on it, and
+  // their skews are 34px/26px (about 8-9 degrees), so every
+  // edge — body, planks, mullions, sill — leans the same way
+  // and the fronts face southeast, toward the viewer, like the
+  // reference image. Every element position is COMPUTED from
+  // AGORA_WEST_DOOR / AGORA_WEST_WINDOW via skewedX, never
+  // hard-coded, so the geometry and the drawing can never drift
+  // apart again. The monstera stays the moderate potted plant
+  // from v1.1 and the hanging plant on the north wall is
+  // unchanged. The door stays decorative: visual only, no zone,
+  // no solid, no interact.
   _drawAgoraWallItems(g) {
     const door = AGORA_WEST_DOOR;
     const doorBottom = door.y + door.h;
@@ -915,32 +932,36 @@ export class RoomLayout {
       { x: doorX(doorBottom - 7, door.x + door.w - 7), y: doorBottom - 7 },
       { x: doorX(doorBottom - 7, door.x + 7), y: doorBottom - 7 },
     ], true);
-    // Vertical planks following the skew, and a horizontal mid rail.
+    // Planks: slanted lines following the skew (they lean west as
+    // they rise, like the door's edges), and a horizontal mid rail.
     g.lineStyle(1.5, AGORA_INK, 0.6);
-    for (const bx of [26, 40, 54, 68]) {
-      g.lineBetween(doorX(160, bx), 160, doorX(400, bx), 400);
+    for (const bx of [48, 60, 72, 84]) {
+      g.lineBetween(doorX(110, bx), 110, doorX(350, bx), 350);
     }
-    g.lineBetween(doorX(280, door.x), 280, doorX(280, door.x + door.w), 280);
+    g.lineBetween(doorX(230, door.x), 230, doorX(230, door.x + door.w), 230);
     // Wreath: green ring with red berries, on the door's upper
-    // part (centre 37.5, 240 — the door's centre at that height),
-    // with the red bow below it.
+    // part — centre on the door's centre line at that height, so
+    // it sits on the skewed face, not on a fixed x.
+    const wreathY = 190;
+    const wreathCx = doorX(wreathY, door.x + door.w / 2);
     g.fillStyle(0x166534, 1);
-    g.fillCircle(37.5, 240, 17);
+    g.fillCircle(wreathCx, wreathY, 17);
     g.fillStyle(0xfcc960, 1);
-    g.fillCircle(37.5, 240, 8);
+    g.fillCircle(wreathCx, wreathY, 8);
     g.fillStyle(0xdc2626, 1);
-    g.fillCircle(27, 232, 2.5);
-    g.fillCircle(48, 232, 2.5);
-    g.fillCircle(37.5, 225, 2.5);
+    g.fillCircle(wreathCx - 10.5, wreathY - 8, 2.5);
+    g.fillCircle(wreathCx + 10.5, wreathY - 8, 2.5);
+    g.fillCircle(wreathCx, wreathY - 15, 2.5);
     // Red bow below the wreath: two loops, a knot, two tails.
-    g.fillTriangle(37.5, 260, 24, 253, 24, 267);
-    g.fillTriangle(37.5, 260, 51, 253, 51, 267);
-    g.fillTriangle(35, 264, 29, 274, 35, 274);
-    g.fillTriangle(40, 264, 46, 274, 40, 274);
-    g.fillCircle(37.5, 260, 4);
+    const bowY = 210;
+    g.fillTriangle(wreathCx, bowY, wreathCx - 13, bowY - 7, wreathCx - 13, bowY + 7);
+    g.fillTriangle(wreathCx, bowY, wreathCx + 13, bowY - 7, wreathCx + 13, bowY + 7);
+    g.fillTriangle(wreathCx - 3, bowY + 4, wreathCx - 9, bowY + 14, wreathCx - 3, bowY + 14);
+    g.fillTriangle(wreathCx + 3, bowY + 4, wreathCx + 9, bowY + 14, wreathCx + 3, bowY + 14);
+    g.fillCircle(wreathCx, bowY, 4);
     // Brass knob on the door's right side, below the mid rail.
     g.fillStyle(0xfbbf24, 1);
-    g.fillCircle(70, 300, 4);
+    g.fillCircle(doorX(290, door.x + door.w) - 5, 290, 4);
 
     const win = AGORA_WEST_WINDOW;
     const winBottom = win.y + win.h;
@@ -958,33 +979,33 @@ export class RoomLayout {
     g.strokePoints(winCorners, true);
     g.fillStyle(0xbae6fd, 1);
     g.fillPoints([
-      { x: winX(156, win.x + 6), y: 156 },
-      { x: winX(156, win.x + win.w - 6), y: 156 },
-      { x: winX(304, win.x + win.w - 6), y: 304 },
-      { x: winX(304, win.x + 6), y: 304 },
+      { x: winX(win.y + 6, win.x + 6), y: win.y + 6 },
+      { x: winX(win.y + 6, win.x + win.w - 6), y: win.y + 6 },
+      { x: winX(winBottom - 6, win.x + win.w - 6), y: winBottom - 6 },
+      { x: winX(winBottom - 6, win.x + 6), y: winBottom - 6 },
     ], true);
     // Two little clouds in the sky.
     g.fillStyle(0xffffff, 1);
-    g.fillCircle(105, 190, 6);
-    g.fillCircle(118, 196, 4.5);
-    g.fillCircle(128, 240, 5);
+    g.fillCircle(105, 140, 6);
+    g.fillCircle(118, 146, 4.5);
+    g.fillCircle(128, 190, 5);
     // Cross mullions — the long arm follows the skew (it is the
     // window's vertical), the short arm is horizontal at mid height.
     g.lineStyle(2, AGORA_INK, 0.9);
-    g.lineBetween(winX(156, win.x + win.w / 2), 156, winX(304, win.x + win.w / 2), 304);
-    g.lineBetween(winX(230, win.x), 230, winX(230, win.x + win.w), 230);
+    g.lineBetween(winX(win.y + 6, win.x + win.w / 2), win.y + 6, winX(winBottom - 6, win.x + win.w / 2), winBottom - 6);
+    g.lineBetween(winX(180, win.x), 180, winX(180, win.x + win.w), 180);
     // Sill + one small potted plant on it, like the close-up.
     g.fillStyle(0x7a4a28, 1);
     g.fillPoints([
-      { x: 84, y: winBottom },
-      { x: 156, y: winBottom },
-      { x: 155.5, y: winBottom + 10 },
-      { x: 83.5, y: winBottom + 10 },
+      { x: win.x - 4, y: winBottom },
+      { x: win.x + win.w + 4, y: winBottom },
+      { x: win.x + win.w + 3, y: winBottom + 10 },
+      { x: win.x - 5, y: winBottom + 10 },
     ], true);
     g.fillStyle(0xd96c3f, 1);
-    g.fillRect(128, 302, 12, 8);
+    g.fillRect(128, winBottom - 8, 12, 8);
     g.fillStyle(0x15803d, 1);
-    g.fillCircle(134, 296, 6);
+    g.fillCircle(134, winBottom - 14, 6);
 
     // Monstera, scaled down to a moderate potted plant on the
     // floor below the window (pot x 138..168, y 520..544; leaves

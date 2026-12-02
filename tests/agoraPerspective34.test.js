@@ -1,5 +1,7 @@
 // agoraPerspective34.test.js — Agora 3/4 Perspective v1 (`sq-agora-perspective-34-v1`),
-// as revised by v1.1 (`sq-agora-perspective-34-v1.1`).
+// as revised by v1.1 (`sq-agora-perspective-34-v1.1`) and v2
+// (`sq-agora-perspective-34-v2`, fresh rewrite: the v1.1 skew was
+// invisible and its diagonal ended above the door).
 //
 // The game was top-down, so the 3D-ish items (Milo's full-body
 // sprite, the bar counter items, the door and window) looked pasted
@@ -15,18 +17,18 @@
 // anywhere, and this file pins that with a full geometry regression
 // guard.
 //
-// 3/4 Perspective v1.1: the west wall is ANGLED, not a straight
+// 3/4 Perspective v2: the west wall is ANGLED, not a straight
 // vertical strip — in the reference image it recedes to the back
 // (northwest), so its face points southeast, toward the viewer.
-// The door and window are slight parallelograms ON that angled
-// face (their top edges shifted west by their skew), moved down
-// (top y=150) so the wreath clears the top UI, and the monstera
-// is a moderate potted plant. The v1 upright door/window
-// rectangles (10, 30, 75, 300) and (95, 30, 75, 160) are gone —
-// the door and window stand ON the angled face now, facing
-// southeast, not east. The north wall light band extends west to
-// the angled corner (x=136) and the west light band is a quad
-// following the diagonal.
+// The door and window are STRONG parallelograms ON that angled
+// face (their top edges shifted west by 34px / 26px, about 8-9
+// degrees), and the diagonal runs to y=360 (the door's bottom
+// edge) so the whole door and window sit on it. The v1 upright
+// door/window rectangles (10, 30, 75, 300) and (95, 30, 75, 160)
+// are gone — the door and window stand ON the angled face now,
+// facing southeast, not east. The north wall light band extends
+// west to the angled corner (x=104) and the west light band is a
+// quad following the diagonal.
 //
 // The module reads globalThis.localStorage (guarded) — tests install
 // the same Map-backed stub the bread-shop tests use.
@@ -35,6 +37,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
   AGORA_PERSPECTIVE_34_MARKER,
   AGORA_PERSPECTIVE_34_V11_MARKER,
+  AGORA_PERSPECTIVE_34_V2_MARKER,
   AGORA_WALL_LIGHT,
   AGORA_WALL_DARK,
   AGORA_COUCH_TEAL_DARK,
@@ -65,15 +68,15 @@ import { PRESENT_HIDE_SPOT } from '../src/village/presentState.js';
 // wall band is the strip left of it (x 0..200).
 const BOUNDARY = { minX: 200, maxX: 1100, minY: 200, maxY: 650 };
 const WALL_YELLOW = 0xfcc960;
-const WEST_TOP_X = 136; // minX - 64: the angled wall's top inner corner
+const WEST_TOP_X = 104; // minX - 96: the angled wall's top inner corner
 const PLANK_SEAM = 0xb57e3e;
 const BAR = { x: 280, y: 210, w: 600, h: 64 };
-// 3/4 Perspective v1.1 (`sq-agora-perspective-34-v1.1`): the door
-// and window are skewed parallelograms on the angled west wall
+// 3/4 Perspective v2 (`sq-agora-perspective-34-v2`): the door
+// and window are strong parallelograms on the angled west wall
 // face. These are their BOUNDING boxes (for the no-solid guard);
 // the exact corners come from skewedRectCorners().
-const DOOR = { x: 2, y: 150, w: 74, h: 260 };
-const WINDOW = { x: 80, y: 150, w: 72, h: 160 };
+const DOOR = { x: 2, y: 100, w: 94, h: 260 };
+const WINDOW = { x: 78, y: 100, w: 74, h: 160 };
 const V1_DOOR = { x: 10, y: 30, w: 75, h: 300 };
 const V1_WINDOW = { x: 95, y: 30, w: 75, h: 160 };
 const V12_DOOR = { x: 8, y: 45, w: 166, h: 80 };
@@ -172,6 +175,7 @@ describe('marker + gate', () => {
   it('carries the 3/4 perspective kit markers', () => {
     expect(AGORA_PERSPECTIVE_34_MARKER).toBe('sq-agora-perspective-34-v1');
     expect(AGORA_PERSPECTIVE_34_V11_MARKER).toBe('sq-agora-perspective-34-v1.1');
+    expect(AGORA_PERSPECTIVE_34_V2_MARKER).toBe('sq-agora-perspective-34-v2');
   });
 
   it('the 3/4 gate is true on the Agora ground floor only', () => {
@@ -232,20 +236,20 @@ describe('the walls are vertical faces', () => {
   it('light falls at the top of both walls', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     expect(AGORA_WALL_LIGHT).toBe(0xfcd379);
-    // 3/4 Perspective v1.1 (`sq-agora-perspective-34-v1.1`): the
-    // north light band extends west to the angled corner (x=136),
+    // 3/4 Perspective v2 (`sq-agora-perspective-34-v2`): the
+    // north light band extends west to the angled corner (x=104),
     // and the west light band is a quad following the diagonal.
     const north = fillRects(gfx, AGORA_WALL_LIGHT).find(
       (c) => c.args[0] === WEST_TOP_X && c.args[1] === 0
         && c.args[2] === BOUNDARY.maxX - WEST_TOP_X && c.args[3] === 64,
     );
-    expect(north, 'north wall light band (136, 0, 964, 64)').toBeDefined();
+    expect(north, 'north wall light band (104, 0, 996, 64)').toBeDefined();
     const west = fillPointsCalls(gfx, AGORA_WALL_LIGHT).find(
       (c) => c.args[0].length === 4 && c.args[0][0].x === 0 && c.args[0][0].y === 0,
     );
     expect(west, 'west wall light band quad').toBeDefined();
-    expect(west.args[0][1]).toEqual({ x: 136, y: 0 });
-    expect(west.args[0][2].x).toBeCloseTo(156.48, 1);
+    expect(west.args[0][1]).toEqual({ x: 104, y: 0 });
+    expect(west.args[0][2].x).toBeCloseTo(121.07, 1);
     expect(west.args[0][2].y).toBe(64);
     expect(west.args[0][3]).toEqual({ x: 0, y: 64 });
     const oldWest = fillRects(gfx, AGORA_WALL_LIGHT).find(
@@ -449,8 +453,8 @@ describe('the rug carries the reference pattern on the ground floor', () => {
 describe('the door and window stand on the angled wall face', () => {
   it('the door is a tall, narrow parallelogram — the v1 upright door is gone', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    // 3/4 Perspective v1.1 (`sq-agora-perspective-34-v1.1`): the
-    // door is a skewed parallelogram ON the angled west wall face
+    // 3/4 Perspective v2 (`sq-agora-perspective-34-v2`): the
+    // door is a STRONG parallelogram ON the angled west wall face
     // — tall and narrow, facing southeast toward the viewer, not
     // a flat rectangle facing east. The v1 upright rectangle
     // (10, 30, 75, 300) is gone, and the v1.2 flat door (8, 45,
@@ -474,8 +478,8 @@ describe('the door and window stand on the angled wall face', () => {
 
   it('the window is a tall, narrow parallelogram, east of the door', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    // 3/4 Perspective v1.1 (`sq-agora-perspective-34-v1.1`): the
-    // window is a skewed parallelogram ON the angled wall face,
+    // 3/4 Perspective v2 (`sq-agora-perspective-34-v2`): the
+    // window is a STRONG parallelogram ON the angled wall face,
     // side by side with the door at the same height — not above
     // it, not rotated flat. The v1 upright rectangle (95, 30, 75,
     // 160) is gone, and the v1.2 flat window (8, 155, 166, 90)
