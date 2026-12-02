@@ -122,6 +122,18 @@ const RESPAWN_CHECK_MS = 1000; // how often update() re-checks the strands/box
 // other four at the room's corners.
 export const LIGHTS_BOX_POS = { x: 1010, y: 610 };
 export const LIGHTS_HANG_SPOT = { x: 600, y: 290 };
+// Walls image v2.1 (`sq-agora-walls-image-v2.1`): the progress
+// label ("💡 Christmas Lights — X/25") used to sit at (500, 165)
+// — right across the north wall panel, floating over the wall art
+// in screenshot `image-830fb287.png`. It is a FIXED label, not a
+// player-following prompt, so the v2 prompt clamp in VillageScene
+// never touched it. It now sits just south of the bar front, on
+// the open floor under the north-wall strands: below the panel
+// (y>200) and below the counter (y 210..274), clear of the rug
+// (top y345) and of Table 1's top (y~337). The strands themselves
+// stay on the wall — only the label moves.
+export const AGORA_WALLS_IMAGE_V21_MARKER = 'sq-agora-walls-image-v2.1';
+export const LIGHTS_PROGRESS_LABEL_POS = { x: 500, y: 292 };
 // The hang tap zone is the bar's span on the north wall.
 export const LIGHTS_HANG_TAP = { xMin: 320, xMax: 880, yMin: 205, yMax: 300 };
 // v1.3 (`sq-christmas-lights-v1.3`): every spot a string can be hung
@@ -603,7 +615,7 @@ export class ChristmasLightsQuest {
       front.forEach((p, i) => this._drawBulb(g, p.x, p.y, bulbColor(i), state.completed));
     }
     const label = scene.add.text(
-      500, 165,
+      LIGHTS_PROGRESS_LABEL_POS.x, LIGHTS_PROGRESS_LABEL_POS.y,
       state.completed
         ? '💡 Agora is fully lit! 🎉'
         : `💡 Christmas Lights — ${state.counted}/${LIGHTS_TOTAL}`,

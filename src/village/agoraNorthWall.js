@@ -13,14 +13,15 @@
 // poster, the OPEN sign, TODAY'S SPECIAL, a hanging plant, a
 // framed portrait and a guitar — all now painted in the panel.
 //
-// WHAT IS MASKED OUT (painted over with flat wall tone, so the
-// code versions underneath are the only ones you see):
+// WHAT IS MASKED OUT (transparent in the PNG since v2.1, so
+// the code wall underneath shows through — v2 filled these
+// with flat wall tone and that read as a blank orange band):
 // * The espresso machine, grinder and cups/steam — the code
 //   bar counter (barCounter.js) already draws them, aligned
 //   to the same bar zone. A painted machine would double it.
 // * Milo's head and beanie — Milo is a live NPC sprite
-//   (miloState.js, 33x96 at (580, 300)); a painted head would
-//   double her and float above her body.
+//   (miloState.js, 41x120 at (580, 300), head top y180); a
+//   painted head would double her and float above her body.
 // * The jukebox arch top and the countertop sliver — the
 //   jukebox and the counter are code-drawn below the panel.
 // * The Christmas tree's top and star — the code tree
@@ -39,9 +40,10 @@
 //   (280, 210) sits 10px below it, and the code bar counter
 //   (countertop y ~212) lands exactly where the painted
 //   countertop was masked out.
-// * Milo's sprite (33x96 at (580, 300), head top ~y252)
-//   stands in the gap the Milo mask left in the panel — her
-//   head fills the blank where the painted head was.
+// * Milo's sprite (41x120 at (580, 300), head top y180)
+//   stands in front of the transparent Milo mask in the panel
+//   — her head is against the wall above the counter, like
+//   the reference, and the panel can never cover her.
 // * The '☕ AGORA COFFEE BAR' sign zone (410, 282) is a
 //   'sign' zone, not a 'poster' — it is NOT suppressed and
 //   still draws under the panel.
@@ -62,6 +64,24 @@
 // Patio, upstairs, Lola's untouched.
 
 export const AGORA_WALLS_IMAGE_V2_MARKER = 'sq-agora-walls-image-v2';
+
+// Walls image v2.1 (`sq-agora-walls-image-v2.1`): the v2 panel
+// looked wrong live (screenshot `image-830fb287.png`) because the
+// masks below were filled with FLAT orange (238,168,89) — a
+// ~120px-tall blank band across the wall, since the code bar
+// (counter y210, items top y212) and Milo's head (top y204) sit
+// BELOW the panel and nothing filled the band. v2.1 rebuilds the
+// PNG with the masks TRANSPARENT (alpha 0, 2px feather) instead,
+// so the code wall fill underneath (yellow + light/dark bands +
+// wainscot + dots) shows through — a normal wall, not a blank
+// band. The painted signs that overlap a mask (TODAY'S SPECIAL,
+// portrait) are pasted back opaque on top, as in the reference,
+// and a 3px ink line is baked into the panel's bottom edge (the
+// wall/floor line at game y=200, which the panel otherwise
+// covers). The crop, panel rect and painted-element rects are
+// unchanged from v2 — only the PNG's masked pixels changed.
+export const AGORA_WALLS_IMAGE_V21_MARKER = 'sq-agora-walls-image-v2.1';
+export const AGORA_NORTH_WALL_MASK_MODE = 'transparent';
 
 // The image panel: the reference illustration's north wall,
 // as a Phaser texture. The PNG is 765x200 — the wall face
@@ -115,11 +135,14 @@ export const AGORA_NORTH_WALL_PAINTED = {
 
 // What the build script masked out of the panel, in reference
 // image coords — the record of what was removed so the code
-// versions underneath are the only ones you see. The fill is
-// flat wall tone (238, 168, 89, sampled from the clean wall
-// east of the portrait) with the illustration's sparse
-// halftone dots redrawn faintly — a tiled donor patch was
-// tried first and read as orange wallpaper.
+// versions underneath are the only ones you see. v2 filled these
+// with flat wall tone (238, 168, 89) — v2.1 makes them
+// TRANSPARENT (alpha 0, see AGORA_NORTH_WALL_MASK_MODE): the
+// flat fill was the blank orange band in screenshot
+// `image-830fb287.png`. The code versions sit below the panel
+// (counter y210, Milo head y180 after the v2.1 size change —
+// see miloState.js), so the wall fill showing through the masks
+// is the correct backdrop.
 export const AGORA_NORTH_WALL_MASKS = {
   westCounterJars: { x: 285, y: 185, w: 85, h: 75 },
   espressoMachine: { x: 335, y: 105, w: 200, h: 155 },
@@ -129,3 +152,13 @@ export const AGORA_NORTH_WALL_MASKS = {
   countertopSliver: { x: 285, y: 245, w: 545, h: 15 },
   christmasTreeTop: { x: 1100, y: 150, w: 180, h: 110 },
 };
+
+// The Milo-head mask in GAME coords (crop x285, scale 765/995
+// wide, 200/260 tall, panel at x255): the transparent window
+// Milo's head stands in front of. Her head top is
+// MILO_POSITION.y - MILO_DISPLAY_HEIGHT (300 - 120 = 180),
+// inside this rect's y range (100..200) and x range (497..624),
+// so the panel can never cover her — she is in front of wall,
+// like the reference, where her head is against the wall above
+// the counter.
+export const AGORA_NORTH_WALL_MILO_MASK_GAME = { x: 497, y: 100, w: 127, h: 100 };

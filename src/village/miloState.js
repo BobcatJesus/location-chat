@@ -37,8 +37,19 @@ export const MILO_POSITION = { x: 580, y: 300 };
 
 // In-world size: a person among chibi animals — clearly taller than
 // the ~56px chibis, still small enough to stand at the bar. Width
-// follows the sprite's aspect (260/768).
-export const MILO_DISPLAY_HEIGHT = 96;
+// follows the sprite's aspect (260/768). Walls image v2.1
+// (`sq-agora-walls-image-v2.1`): 96 -> 120 — at 96 her head top
+// was y204, a 4px sliver under the north wall panel (bottom y200),
+// so at the user's Ultra zoom she read as a name label with
+// almost no figure under it (screenshot `image-830fb287.png`).
+// At 120 her head top is y180, in front of the panel's
+// transparent Milo mask, against the wall above the counter —
+// like the reference, where her head and shoulders are the part
+// of her you see over the bar. Feet stay at (580, 300); only
+// the display size changes, and the click radius below uses
+// MILO_DISPLAY_HEIGHT, so it scales with her.
+export const AGORA_WALLS_IMAGE_V21_MARKER = 'sq-agora-walls-image-v2.1';
+export const MILO_DISPLAY_HEIGHT = 120;
 export const MILO_DISPLAY_WIDTH = Math.round(
   (MILO_DISPLAY_HEIGHT * MILO_SPRITE_W) / MILO_SPRITE_H,
 );

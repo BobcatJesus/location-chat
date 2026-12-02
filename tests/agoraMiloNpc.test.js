@@ -107,8 +107,12 @@ describe('Milo behind the coffee bar', () => {
 
   it('is a person-sized figure, not a chibi', () => {
     // Taller than the ~56px chibi animals, small enough for the bar.
-    expect(MILO_DISPLAY_HEIGHT).toBe(96);
-    expect(MILO_DISPLAY_WIDTH).toBe(Math.round((96 * MILO_SPRITE_W) / MILO_SPRITE_H));
+    // Walls image v2.1 (`sq-agora-walls-image-v2.1`): 96 -> 120, so
+    // her head top (300 - 120 = 180) sits in front of the north
+    // panel's transparent Milo mask, against the wall above the
+    // counter, instead of a 4px sliver under the panel's bottom.
+    expect(MILO_DISPLAY_HEIGHT).toBe(120);
+    expect(MILO_DISPLAY_WIDTH).toBe(Math.round((120 * MILO_SPRITE_W) / MILO_SPRITE_H));
     expect(MILO_DISPLAY_WIDTH).toBeLessThan(MILO_DISPLAY_HEIGHT);
     // Radii: click on her body, talk from the bar, order from the bar.
     expect(MILO_CLICK_RADIUS).toBe(60);

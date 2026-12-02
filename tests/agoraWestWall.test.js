@@ -32,6 +32,9 @@
 // the same Map-backed stub the bread-shop tests use.
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { inflateSync } from 'node:zlib';
 import {
   AGORA_WEST_WALL_MARKER,
   AGORA_WEST_WALL_V11_MARKER,
@@ -67,6 +70,9 @@ import {
 } from '../src/village/agoraWestWall.js';
 import {
   AGORA_WALLS_IMAGE_V2_MARKER as NORTH_WALL_V2_MARKER,
+  AGORA_WALLS_IMAGE_V21_MARKER as NORTH_WALL_V21_MARKER,
+  AGORA_NORTH_WALL_MASK_MODE,
+  AGORA_NORTH_WALL_MILO_MASK_GAME,
   AGORA_NORTH_WALL_IMAGE_KEY,
   AGORA_NORTH_WALL_IMAGE_PATH,
   AGORA_NORTH_WALL_IMAGE_CROP,
@@ -74,7 +80,8 @@ import {
   AGORA_NORTH_WALL_PAINTED,
 } from '../src/village/agoraNorthWall.js';
 import { agora } from '../src/village/layouts/agora.js';
-import { MILO_POSITION } from '../src/village/miloState.js';
+import { MILO_POSITION, MILO_DISPLAY_HEIGHT, MILO_DISPLAY_WIDTH } from '../src/village/miloState.js';
+import { LIGHTS_PROGRESS_LABEL_POS } from '../src/village/ChristmasLightsQuest.js';
 import { DEPTH } from '../src/village/depth.js';
 
 // The shrunk Agora ground-floor boundary (AGORA_BOUNDARY in
@@ -956,9 +963,9 @@ describe('the north wall is the reference image too', () => {
     // The '☕ AGORA COFFEE BAR' sign is a 'sign' zone, not a
     // poster, so it still draws under the panel.
     expect(recordedTexts.find((t) => t.text === '☕ AGORA COFFEE BAR'), "'☕ AGORA COFFEE BAR' sign text").toBeDefined();
-    // Milo's position is unchanged, and she stands in the gap
-    // the panel's Milo mask left (her head top ~y252, below
-    // the panel's bottom edge).
+    // Milo's position is unchanged, and she stands in front of
+    // the panel's transparent Milo mask (head top y180, in the
+    // mask's game rect) — not under the panel's bottom edge.
     expect(MILO_POSITION).toEqual({ x: 580, y: 300 });
     expect(MILO_POSITION.y).toBeGreaterThan(AGORA_NORTH_WALL_PANEL.y + AGORA_NORTH_WALL_PANEL.h);
   });
@@ -1006,5 +1013,169 @@ describe('the patio, upstairs and Lola\'s are NOT angled', () => {
     expect(fillRects(gfx, WALL_YELLOW)).toHaveLength(0);
     expect(fillPointsCalls(gfx, WALL_YELLOW)).toHaveLength(0);
     expect(fillRects(gfx, AGORA_WALL_WAINSCOT)).toHaveLength(0);
+  });
+});
+
+describe('walls image v2.1 — the north panel is a wall again, not an orange band', () => {
+  // v2.1 (`sq-agora-walls-image-v2.1`): the user sent screenshot
+  // `image-830fb287.png` — "not looking great". Measured causes:
+  // (1) the v2 masks were filled FLAT orange (238,168,89) over
+  // most of the panel below y~80, and the code bar (counter y210)
+  // and Milo's head sit BELOW the panel, so nothing filled the
+  // band; (2) the Christmas Lights progress label is a FIXED text
+  // at (500, 165), across the panel, and the v2 prompt clamp only
+  // covers player-following prompts, never it; (3) at 96px tall
+  // Milo's head top was y204, a 4px sliver under the panel.
+  // Fixes: masks transparent, label moved off the wall, Milo 120.
+
+  // Minimal PNG decoder, same shape as the Milo sprite tests:
+  // 8-bit, colour type 6 (RGBA), non-interlaced.
+  function decodePngRgba8(buf) {
+    let pos = 8;
+    let width; let height; let bitDepth; let colorType; let interlace;
+    const idat = [];
+    while (pos < buf.length) {
+      const len = buf.readUInt32BE(pos);
+      const type = buf.toString('ascii', pos + 4, pos + 8);
+      const data = buf.subarray(pos + 8, pos + 8 + len);
+      if (type === 'IHDR') {
+        width = data.readUInt32BE(0); height = data.readUInt32BE(4);
+        bitDepth = data[8]; colorType = data[9]; interlace = data[12];
+      } else if (type === 'IDAT') idat.push(data);
+      pos += 12 + len;
+    }
+    expect(bitDepth).toBe(8);
+    expect(colorType).toBe(6);
+    expect(interlace).toBe(0);
+    const raw = inflateSync(Buffer.concat(idat));
+    const stride = width * 4;
+    const out = Buffer.alloc(width * height * 4);
+    let p = 0;
+    for (let y = 0; y < height; y++) {
+      const filter = raw[p++];
+      const row = raw.subarray(p, p + stride);
+      p += stride;
+      const prev = y === 0 ? null : out.subarray((y - 1) * stride, y * stride);
+      const cur = out.subarray(y * stride, (y + 1) * stride);
+      for (let x = 0; x < stride; x++) {
+        const a = x >= 4 ? cur[x - 4] : 0;
+        const b = prev ? prev[x] : 0;
+        const c = prev && x >= 4 ? prev[x - 4] : 0;
+        const v = row[x];
+        let recon;
+        switch (filter) {
+          case 0: recon = v; break;
+          case 1: recon = (v + a) & 0xff; break;
+          case 2: recon = (v + b) & 0xff; break;
+          case 3: recon = (v + ((a + b) >> 1)) & 0xff; break;
+          case 4: {
+            const pa = Math.abs(b - c); const pb = Math.abs(a - c); const pc = Math.abs(a + b - 2 * c);
+            const pr = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+            recon = (v + pr) & 0xff; break;
+          }
+          default: throw new Error(`unknown PNG filter ${filter}`);
+        }
+        cur[x] = recon;
+      }
+    }
+    return { width, height, data: out };
+  }
+
+  function northPanelPng() {
+    const path = fileURLToPath(new URL('../public/assets/sprites/agora-north-wall.png', import.meta.url));
+    return decodePngRgba8(readFileSync(path));
+  }
+  const pxAt = (img, x, y) => {
+    const i = (y * img.width + x) * 4;
+    return { r: img.data[i], g: img.data[i + 1], b: img.data[i + 2], a: img.data[i + 3] };
+  };
+
+  it('carries the v2.1 marker', () => {
+    expect(NORTH_WALL_V21_MARKER).toBe('sq-agora-walls-image-v2.1');
+    expect(AGORA_NORTH_WALL_MASK_MODE).toBe('transparent');
+  });
+
+  it('the masks are transparent in the PNG — no flat orange fill anywhere', () => {
+    const img = northPanelPng();
+    expect(img.width).toBe(765);
+    expect(img.height).toBe(200);
+    // The v2 flat fill (238,168,89,255) must be gone: exactly one
+    // pixel of that colour exists in the reference illustration
+    // itself (a genuine wall pixel), and no more.
+    let flat = 0;
+    for (let y = 0; y < img.height; y++) {
+      for (let x = 0; x < img.width; x++) {
+        const p = pxAt(img, x, y);
+        if (p.r === 238 && p.g === 168 && p.b === 89 && p.a === 255) flat++;
+      }
+    }
+    expect(flat, 'flat-orange fill pixels must be <= 1 (the illustration has one)').toBeLessThanOrEqual(1);
+    // Mask centres are fully transparent, so the code wall shows.
+    expect(pxAt(img, 115, 140).a, 'espresso mask centre').toBe(0);
+    expect(pxAt(img, 305, 150).a, 'Milo mask centre').toBe(0);
+    expect(pxAt(img, 505, 173).a, 'jukebox arch centre').toBe(0);
+    expect(pxAt(img, 695, 157).a, 'tree top centre').toBe(0);
+    expect(pxAt(img, 100, 194).a, 'countertop sliver').toBe(0);
+  });
+
+  it('the painted signs are still opaque in the PNG', () => {
+    const img = northPanelPng();
+    expect(pxAt(img, 315, 45).a, 'AGORA sign').toBe(255);
+    expect(pxAt(img, 111, 46).a, 'LIVE MUSIC poster').toBe(255);
+    expect(pxAt(img, 445, 140).a, "TODAY'S SPECIAL board").toBe(255);
+    expect(pxAt(img, 636, 98).a, 'portrait').toBe(255);
+    expect(pxAt(img, 534, 70).a, 'hanging plant').toBe(255);
+    // The wall/floor ink line is baked into the panel's bottom edge.
+    expect(pxAt(img, 400, 198), 'ink line at panel bottom').toMatchObject({ r: 43, g: 33, b: 24, a: 255 });
+    expect(pxAt(img, 100, 198).a, 'ink line, west end').toBe(255);
+  });
+
+  it('Milo stands in front of the transparent mask — the panel cannot cover her', () => {
+    expect(MILO_DISPLAY_HEIGHT).toBe(120);
+    expect(MILO_DISPLAY_WIDTH).toBe(Math.round((120 * 260) / 768));
+    const headTop = MILO_POSITION.y - MILO_DISPLAY_HEIGHT;
+    expect(headTop, 'Milo head top').toBe(180);
+    // Her head (x 559..601, y 180..300) overlaps the transparent
+    // Milo mask's game rect, and her feet never moved.
+    const mask = AGORA_NORTH_WALL_MILO_MASK_GAME;
+    expect(MILO_POSITION.x).toBeGreaterThanOrEqual(mask.x);
+    expect(MILO_POSITION.x).toBeLessThanOrEqual(mask.x + mask.w);
+    expect(headTop).toBeGreaterThanOrEqual(mask.y);
+    expect(headTop).toBeLessThan(mask.y + mask.h);
+    expect(MILO_POSITION).toEqual({ x: 580, y: 300 });
+    // Her name label rides above her head, clear of the counter.
+    const labelY = MILO_POSITION.y - (MILO_DISPLAY_HEIGHT + 8);
+    expect(labelY, 'Milo label y').toBe(172);
+    expect(labelY).toBeLessThan(210);
+  });
+
+  it('the bar counter is below the panel, never under it', () => {
+    const bar = agora.floors[0].zones.find((z) => z.label === '☕ Coffee Bar');
+    expect(bar).toMatchObject({ x: 280, y: 210, w: 600, h: 64 });
+    // Panel bottom (200) is above the counter top (210) and above
+    // every counter item's top (countertop surface 244 - 32 = 212).
+    expect(AGORA_NORTH_WALL_PANEL.y + AGORA_NORTH_WALL_PANEL.h).toBeLessThanOrEqual(bar.y);
+    expect(AGORA_NORTH_WALL_PANEL.y + AGORA_NORTH_WALL_PANEL.h).toBeLessThanOrEqual(212);
+  });
+
+  it('the Christmas Lights label is off the wall, on the floor by the bar', () => {
+    // Fixed label, not a player prompt: it used to sit at
+    // (500, 165), across the north panel. Now it is south of
+    // the bar front (counter ends y274), north of the rug
+    // (top y345) and of Table 1's top (y~337) — on open floor.
+    expect(LIGHTS_PROGRESS_LABEL_POS).toEqual({ x: 500, y: 292 });
+    expect(LIGHTS_PROGRESS_LABEL_POS.y).toBeGreaterThan(AGORA_NORTH_WALL_PANEL.y + AGORA_NORTH_WALL_PANEL.h);
+    expect(LIGHTS_PROGRESS_LABEL_POS.y).toBeGreaterThan(274);
+    expect(LIGHTS_PROGRESS_LABEL_POS.y).toBeLessThan(337);
+    expect(LIGHTS_PROGRESS_LABEL_POS.x).toBeGreaterThanOrEqual(280);
+    expect(LIGHTS_PROGRESS_LABEL_POS.x).toBeLessThanOrEqual(880);
+  });
+
+  it('the west door still exits to the patio', () => {
+    const exit = agora.floors[0].zones.find((z) => z.westDoorExit === true);
+    expect(exit, 'west door exit zone').toBeDefined();
+    expect(exit).toMatchObject({ toFloor: 2, solid: false });
+    const { layout } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    expect(layout.checkEscalator(235, 270)).toMatchObject({ toFloor: 2 });
   });
 });
