@@ -198,7 +198,9 @@ describe('layout structure', () => {
 });
 
 describe('existing ground-floor content is unchanged', () => {
-  it('Agora ground floor keeps the coffee bar, board, tables, entrance and barista', () => {
+  // Milo NPC v1 (`sq-milo-npc-v1`): the Barista is gone — Milo the
+  // barista stands at the coffee bar instead (same spot, no patrol).
+  it('Agora ground floor keeps the coffee bar, board, tables, entrance and Milo', () => {
     // Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): the
     // ground floor shrank to 1200x700 and everything moved to fit
     // it — the content is all still there, at the new positions.
@@ -208,7 +210,7 @@ describe('existing ground-floor content is unchanged', () => {
     expect(zoneIn(agora, 0, 'counter', '☕ Coffee Bar')).toMatchObject({ x: 280, y: 210, w: 600, h: 64 });
     expect(zoneIn(agora, 0, 'notice_board', 'Notice Board')).toMatchObject({ x: 250, y: 610, w: 150, h: 35 });
     expect(zoneIn(agora, 0, 'entry', 'Entrance')).toMatchObject({ x: 520, y: 615, w: 160, h: 30 });
-    expect(zoneIn(agora, 0, 'employee', 'Barista')).toBeDefined();
+    expect(zoneIn(agora, 0, 'employee', 'Milo')).toBeDefined();
     expect(byType('cafe_table').map((z) => [z.x, z.y])).toEqual([
       [480, 345], [850, 345], [850, 580], [500, 575],
     ]);

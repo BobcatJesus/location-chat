@@ -207,7 +207,9 @@ describe('Agora only', () => {
 });
 
 describe('existing Agora content is unchanged', () => {
-  it('ground floor keeps the coffee bar, tables, couches, board, portrait, trash can, barista and transitions', () => {
+  // Milo NPC v1 (`sq-milo-npc-v1`): the Barista is gone — Milo the
+  // barista stands at the coffee bar instead (same spot, no patrol).
+  it('ground floor keeps the coffee bar, tables, couches, board, portrait, trash can, Milo and transitions', () => {
     const zones = agora.floors[0]?.zones || [];
     expect(zones.find((z) => z.type === 'counter' && z.label === '☕ Coffee Bar')).toBeDefined();
     expect(zones.filter((z) => z.type === 'cafe_table')).toHaveLength(4);
@@ -215,7 +217,7 @@ describe('existing Agora content is unchanged', () => {
     expect(zones.find((z) => z.type === 'notice_board')).toBeDefined();
     expect(zones.find((z) => z.type === 'portrait')).toBeDefined();
     expect(zones.find((z) => z.type === 'trash_can')).toBeDefined();
-    expect(zones.find((z) => z.type === 'employee' && z.label === 'Barista')).toBeDefined();
+    expect(zones.find((z) => z.type === 'employee' && z.label === 'Milo')).toBeDefined();
     expect(zones.find((z) => z.type === 'stairs' && z.toFloor === 1)).toBeDefined();
     expect(zones.find((z) => z.type === 'door' && z.toFloor === 2)).toBeDefined();
     expect(zones.find((z) => z.type === 'entry')).toBeDefined();

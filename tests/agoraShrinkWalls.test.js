@@ -170,14 +170,20 @@ describe('everything fits inside the new boundary and is reachable', () => {
     expect(isWalkable(layout, entry.x + entry.w / 2, entry.y + entry.h / 2)).toBe(true);
   });
 
-  it('the barista patrols inside the room, in front of the bar', () => {
+  // Milo NPC v1 (`sq-milo-npc-v1`): the Barista is gone — Milo the
+  // barista stands at the coffee bar instead. She does not patrol
+  // (she is behind the bar), so this now checks her spot is inside
+  // the room and reachable, rather than a patrol path.
+  it('Milo stands at the bar, inside the room, in front of the bar', () => {
     const layout = drawLayout('agora-houston', 'Agora', agora, AGORA_FLOOR.GROUND);
-    const barista = agora.floors[AGORA_FLOOR.GROUND].zones.find((z) => z.type === 'employee');
-    expect(barista).toBeDefined();
-    for (const [x, y] of barista.patrol) {
-      expect(layout.isPointInsideRoom(x, y, 0)).toBe(true);
-      expect(isReachable(layout, x, y, 60)).toBe(true);
-    }
+    const milo = agora.floors[AGORA_FLOOR.GROUND].zones.find((z) => z.type === 'employee');
+    expect(milo).toBeDefined();
+    expect(milo.label).toBe('Milo');
+    expect(milo.patrol).toBeUndefined();
+    expect(milo.x).toBe(580);
+    expect(milo.y).toBe(300);
+    expect(layout.isPointInsideRoom(milo.x, milo.y, 0)).toBe(true);
+    expect(isReachable(layout, milo.x, milo.y, 60)).toBe(true);
   });
 
   it('the patio door and the upstairs stairs are inside the boundary and walkable', () => {

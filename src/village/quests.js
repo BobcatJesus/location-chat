@@ -84,6 +84,21 @@ export const QUESTS = [
     rewardCoins: 3,
     emoji: '🐱',
   },
+  // Milo NPC v1 (`sq-milo-npc-v1`): the Agora's own hello quest —
+  // talking to Milo at the Agora coffee bar completes this one.
+  // (The Lola's quest below is untouched — same event, different
+  // room, so the two never cross.)
+  {
+    id: 'say-hi-milo',
+    title: 'Say Hello to the Bartender',
+    description: 'Walk up to Milo at the Agora coffee bar and say hi.',
+    roomId: 'agora-houston',
+    kind: 'solo',
+    event: 'bartender-talk',
+    target: 1,
+    rewardCoins: 3,
+    emoji: '☕',
+  },
   {
     id: 'first-round',
     title: 'Say Hello to the Bartender',
@@ -173,7 +188,7 @@ export const QUESTS = [
     event: 'bartender-talk',
     steps: ['bartender-talk', 'ducks-fed', 'cat-pet'],
     stepLabels: [
-      "Say hi to the bartender at Lola's Depot",
+      "Say hi to the bartender — Lola's Depot or Milo at the Agora",
       'Feed the pond ducks (any pond works)',
       'Pet the cafe cat in Agora',
     ],

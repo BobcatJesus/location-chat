@@ -28,7 +28,7 @@
 //     or click it, to read the flyers pinned here. Everyone in the
 //     room sees the same board (server state); pinning happens from
 //     the inventory, on a flyer in your pocket.
-//   - a coffee bar along the north wall, with the Barista NPC behind it
+//   - a coffee bar along the north wall, with Milo the barista behind it
 //     (buy a coffee there: -2 coins, reusing the existing drink system)
 //   - a clear entrance at the bottom centre, spawn just inside it
 //   - plants in the corners, a trash can by the bar (it hides puzzle
@@ -82,15 +82,22 @@ const F1_ZONES = [
   // Coffee bar along the north wall. Type 'counter' + a label with
   // "Bar" in it is what the existing drink system looks for
   // (VillageScene._nearestBar / _tryBuyDrink): walk up, press E,
-  // -2 coins, instant buy — there is no "Bartender" NPC here, the
-  // Barista serves coffee, so no beer drink card ever appears.
+  // -2 coins, instant buy — Milo serves coffee here (Milo NPC v1,
+  // `sq-milo-npc-v1`), so no beer drink card ever appears.
   { type: 'counter', x: 280, y: 210, w: 600, h: 64, label: '☕ Coffee Bar', interact: true, solid: true },
   { type: 'sign', x: 410, y: 282, w: 340, h: 20, label: '☕ AGORA COFFEE BAR' },
 
-  // The Barista, patrolling in front of the counter. She is the NPC
-  // the puzzle's "ask the barista" piece comes from (any nearby NPC
-  // works for that — see VillageScene sendChatMessage).
-  { type: 'employee', x: 580, y: 300, w: 40, h: 56, label: 'Barista', patrol: [[350, 300], [580, 300], [820, 300]] },
+  // Milo, the barista, standing at the coffee bar (Milo NPC v1,
+  // `sq-milo-npc-v1`). She is the NPC players talk to at the bar:
+  // click her or press E near her for her dialogue — her portrait,
+  // her lines, and the drink options (coffee, cocoa, iced coffee,
+  // 2 coins each, the bar's existing purchases). She stays at the
+  // bar (no patrol — she is behind the bar, not wandering the
+  // room) and only appears on the ground floor (employees are
+  // per-floor zones; the upstairs and patio carry no NPC). She
+  // replaces the old patrolling "Barista" animal avatar — do not
+  // leave both; the Barista label is gone.
+  { type: 'employee', x: 580, y: 300, w: 40, h: 56, label: 'Milo', sprite: 'milo' },
 
   // Framed portrait on the north wall, east end.
   { type: 'portrait', x: 980, y: 60, w: 100, h: 60, label: 'Portrait', solid: false },

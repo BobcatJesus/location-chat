@@ -22,6 +22,28 @@ import { TemperatureSystem } from './TemperatureSystem.js';
 // queasy for a minute.
 import { HungerSystem } from './HungerSystem.js';
 import { QuestManager } from './QuestManager.js';
+// Milo NPC v1 (`sq-milo-npc-v1`): Milo the barista — her position,
+// lines, drinks and helpers live in miloState.js (pure, tested).
+import {
+  MILO_MARKER,
+  MILO_SPRITE_KEY,
+  MILO_SPRITE_PATH,
+  MILO_SPRITE_W,
+  MILO_SPRITE_H,
+  MILO_DISPLAY_HEIGHT,
+  MILO_DISPLAY_WIDTH,
+  MILO_CLICK_RADIUS,
+  MILO_TALK_RADIUS,
+  MILO_ORDER_RADIUS,
+  MILO_PANEL_TIMEOUT_MS,
+  MILO_PANEL_WALKOFF,
+  MILO_DRINKS,
+  MILO_BROKE_LINE,
+  MILO_BYE_LABEL,
+  miloGreeting,
+  isMiloNpc,
+  isMiloZone,
+} from './miloState.js';
 import { ItemsSystem } from './ItemsSystem.js';
 import { NoticeBoardSystem } from './NoticeBoardSystem.js';
 import { NoteSystem } from './NoteSystem.js';
@@ -596,6 +618,11 @@ export class VillageScene extends Phaser.Scene {
     this.load.image('cat-front-comic', '/assets/sprites/comic/cat-front.png');
     this.load.image('cat-threequarter-comic', '/assets/sprites/comic/cat-threequarter.png');
     this.load.image('cat-back-comic', '/assets/sprites/comic/cat-back.png');
+    // Milo NPC v1 (`sq-milo-npc-v1`): her full-body illustration
+    // with the brown background removed (transparent PNG) — used
+    // both as her in-world sprite behind the coffee bar and as her
+    // dialogue portrait. See miloState.js for the asset story.
+    this.load.image(MILO_SPRITE_KEY, MILO_SPRITE_PATH);
     this.load.image('sq-jackolantern', '/assets/sprites/halloween/jackolantern.png');
     this.load.image('sq-ghost', '/assets/sprites/halloween/ghost.png');
     this.load.image('sq-batmist', '/assets/sprites/halloween/bat-mist.png');
@@ -932,6 +959,11 @@ export class VillageScene extends Phaser.Scene {
     this._convoArmUntil = 0;
     this._drinkCard = null;
     this._drinkCardUntil = 0;
+    // Milo NPC v1 (`sq-milo-npc-v1`): her dialogue panel (portrait +
+    // lines + drink rows), rebuilt per open like the drink card.
+    this._miloPanel = null;
+    this._miloPanelUntil = 0;
+    this._miloLineIndex = 0;
     this._serveBubbleNpc = null;
     this._serveBubbleText = '';
     this._serveBubbleUntil = 0;
@@ -1090,6 +1122,19 @@ export class VillageScene extends Phaser.Scene {
         && Math.hypot(ptr.worldX - bt.gx, ptr.worldY - bt.gy) < 46
         && Math.hypot(this.player.gx - bt.gx, this.player.gy - bt.gy) <= 170) {
         this._openDrinkCard();
+        this.target = null;
+        return;
+      }
+      // Milo NPC v1 (`sq-milo-npc-v1`): click Milo to talk to her —
+      // same scene-level pointerdown pattern as the bartender. Her
+      // centre is half her height above her feet (she is 96px
+      // tall), so the click radius is measured from there, not
+      // from her feet.
+      const milo = this._miloNpc();
+      if (milo
+        && Math.hypot(ptr.worldX - milo.gx, ptr.worldY - (milo.gy - MILO_DISPLAY_HEIGHT / 2)) < MILO_CLICK_RADIUS
+        && Math.hypot(this.player.gx - milo.gx, this.player.gy - milo.gy) <= MILO_ORDER_RADIUS) {
+        this._openMiloPanel();
         this.target = null;
         return;
       }
@@ -1731,6 +1776,10 @@ export class VillageScene extends Phaser.Scene {
       // (yours comes back to your pocket; a moderator can take down
       // anyone's; someone else's just says whose it is).
       this.decorSystem?.pickupNearest();
+    } else if (kind === 'milo') {
+      // Milo NPC v1 (`sq-milo-npc-v1`): talk to Milo at the Agora
+      // coffee bar — her dialogue panel (portrait, lines, drinks).
+      this._openMiloPanel();
     } else if (kind === 'bar' || kind === 'coffee-bar') {
       this._tryBuyDrink();
     } else if (kind === 'shop') {
@@ -1828,6 +1877,15 @@ export class VillageScene extends Phaser.Scene {
     if (this._nearestShopCounter() && this._shopStock().length > 0) return 'shop';
     if (this._nearestShelf()) return 'shelf';
     if (this._nearestJukebox()) return 'jukebox';
+    // Milo NPC v1 (`sq-milo-npc-v1`): talking to Milo wins the E key
+    // over the bar — she stands AT the bar (26px south of the
+    // counter), so without this the bar's decor-shop kind would
+    // swallow it. Checked after the jukebox (the jukebox sits east
+    // of the bar; standing right at it still opens the jukebox)
+    // and after the puzzle table and lights hang spot above (the
+    // bar hang spot is 10px from her, and a light string in hand
+    // still wins).
+    if (this._nearMilo()) return 'milo';
     // Coffee bar mobile (`sq-coffee-bar-mobile-v1`): the Agora coffee
     // bar gets its own kind, so the phone's interact button shows a
     // coffee mug instead of a beer mug there.
@@ -2128,6 +2186,112 @@ export class VillageScene extends Phaser.Scene {
     this._drinkCardUntil = this.time.now + 25000;
   }
 
+  // MILO'S DIALOGUE PANEL (Milo NPC v1, `sq-milo-npc-v1`): the
+  // bartender presents herself — a floating panel at her shoulder
+  // with her portrait, one of her lines, and a tappable row per
+  // drink she serves (coffee, cocoa, iced coffee — 2 coins each,
+  // the bar's existing purchases). Pick a row: she says "here you
+  // go" (at the hand-off bubble), you pay, you drink. "Just saying
+  // hi" closes it. Opening the panel IS the hello for the
+  // "Say Hello to the Bartender" quest (same pattern as the drink
+  // card: opening it records 'bartender-talk').
+  _buildMiloPanel() {
+    const W = 264;
+    const H = 208;
+    const c = this.add.container(0, 0).setDepth(DEPTH.UI + 5).setVisible(false);
+    const bg = this.add.rectangle(0, 0, W, H, 0x2b2118, 0.96).setOrigin(0.5, 1);
+    bg.setStrokeStyle(1, 0xf59e0b, 0.9);
+    c.add(bg);
+    // Portrait: her illustration on a warm cream backdrop with an
+    // ink border, top-left. The sprite is transparent, so the
+    // backdrop is what you see behind her — no brown box.
+    const portraitBg = this.add.rectangle(-W / 2 + 8, -H + 8, 64, 96, 0xfdf3d8, 1).setOrigin(0, 0);
+    portraitBg.setStrokeStyle(1, 0x2b2118, 1);
+    c.add(portraitBg);
+    if (this.textures.exists(MILO_SPRITE_KEY)) {
+      const portrait = this.add.image(-W / 2 + 40, -H + 56, MILO_SPRITE_KEY).setOrigin(0.5, 0.5);
+      const ph = 92;
+      portrait.setDisplaySize((ph * MILO_SPRITE_W) / MILO_SPRITE_H, ph);
+      c.add(portrait);
+    }
+    const name = this.add.text(-W / 2 + 80, -H + 10, 'Milo ☕', {
+      fontSize: '14px', color: '#fbbf24', fontStyle: 'bold',
+    }).setOrigin(0, 0);
+    c.add(name);
+    const greeting = this.add.text(-W / 2 + 80, -H + 32, miloGreeting(this._miloLineIndex), {
+      fontSize: '12px', color: '#f9fafb', wordWrap: { width: 168 },
+    }).setOrigin(0, 0);
+    c.add(greeting);
+    this._miloLineIndex += 1;
+    MILO_DRINKS.forEach((drink, i) => {
+      const y = -H + 112 + i * 22;
+      const t = this.add.text(0, y, `${drink.label} · ${drink.price}🪙`, {
+        fontSize: '13px', color: '#f9fafb',
+        backgroundColor: 'rgba(255,255,255,0.08)',
+        padding: { x: 6, y: 2 },
+      }).setOrigin(0.5, 0);
+      t.setInteractive({ useHandCursor: true });
+      t.on('pointerdown', () => { this._buyFromMilo(drink.id); this.target = null; });
+      c.add(t);
+    });
+    const byeY = -H + 112 + MILO_DRINKS.length * 22;
+    const bye = this.add.text(0, byeY, MILO_BYE_LABEL, {
+      fontSize: '13px', color: '#fbbf24',
+      backgroundColor: 'rgba(255,255,255,0.08)',
+      padding: { x: 6, y: 2 },
+    }).setOrigin(0.5, 0);
+    bye.setInteractive({ useHandCursor: true });
+    bye.on('pointerdown', () => { this._closeMiloPanel(); this.target = null; });
+    c.add(bye);
+    this._miloPanel = c;
+  }
+
+  _openMiloPanel() {
+    const milo = this._miloNpc();
+    if (!milo) return;
+    // Opening her panel IS the hello — same pattern as the drink
+    // card (see _tryBuyDrink): it records 'bartender-talk', which
+    // completes "Say Hello to the Bartender" in the Agora and
+    // advances step 1 of the Bartender's Errand.
+    this.questManager?.recordEvent('bartender-talk');
+    this._miloPanel?.destroy();
+    this._miloPanel = null;
+    this._buildMiloPanel();
+    this._miloPanel.setPosition(milo.gx, milo.gy - 60).setVisible(true);
+    this._miloPanelUntil = this.time.now + MILO_PANEL_TIMEOUT_MS;
+  }
+
+  _closeMiloPanel() {
+    this._miloPanel?.setVisible(false);
+  }
+
+  // Buy one of Milo's drinks: the same purchases the bar already
+  // had — coffee via the shop's instant buy (puzzle coffee roll
+  // and buzz included), cocoa / iced coffee via buyBarDrink
+  // (temperature effect included). She announces the hand-off like
+  // the bartender does ("One Coffee — coming right up", at her
+  // bubble and in the chat). A short wallet flashes her broke line.
+  async _buyFromMilo(kind) {
+    this._closeMiloPanel();
+    const milo = this._miloNpc();
+    if (!milo) return;
+    let res;
+    if (kind === 'coffee') res = await this.buyCoffeeFromShop();
+    else if (kind === 'cocoa' || kind === 'iced-coffee') res = await this.buyBarDrink(kind);
+    else return;
+    if (!res?.ok) {
+      if (res?.reason === 'not-enough-coins') {
+        this._serveBubbleNpc = milo;
+        this._serveBubbleText = MILO_BROKE_LINE;
+        this._serveBubbleUntil = this.time.now + 2600;
+        this._serveBubbleFrom = 0;
+      }
+      return;
+    }
+    const label = kind === 'coffee' ? 'Coffee' : kind === 'cocoa' ? 'Hot cocoa' : 'Iced coffee';
+    this._announceOrder(milo, label);
+  }
+
   _orderFromCard(beer) {
     this._drinkCard?.setVisible(false);
     const bt = this._bartenderNpc();
@@ -2253,6 +2417,24 @@ export class VillageScene extends Phaser.Scene {
   // The room's bartender: an employee NPC whose label says so.
   _bartenderNpc() {
     return this.staticNpcs?.find((npc) => /bartender/i.test(npc.name || '')) || null;
+  }
+
+  // Milo NPC v1 (`sq-milo-npc-v1`): the Agora's barista, by name.
+  // (The Lola's bartender is found by _bartenderNpc, which matches
+  // /bartender/i on the name — Milo is not a "Bartender", so the
+  // beer flow never touches her.)
+  _miloNpc() {
+    return this.staticNpcs?.find((npc) => isMiloNpc(npc)) || null;
+  }
+
+  // Milo NPC v1 (`sq-milo-npc-v1`): Milo within talk range of the
+  // player, or null. Used by the E key and the prompt.
+  _nearMilo() {
+    const milo = this._miloNpc();
+    if (!milo || !this.player) return null;
+    return Math.hypot(this.player.gx - milo.gx, this.player.gy - milo.gy) <= MILO_TALK_RADIUS
+      ? milo
+      : null;
   }
 
   _enqueueDrinkOrder(socketId, beer) {
@@ -3356,6 +3538,17 @@ export class VillageScene extends Phaser.Scene {
         const wasArmed = this.time.now < this._convoArmUntil;
         this._maybeConversationalOrder(text, npc, wasArmed);
         this._convoArmUntil = this.time.now + 45000;
+      } else if (isMiloNpc(npc)) {
+        // Milo NPC v1 (`sq-milo-npc-v1`): asking Milo what she has
+        // opens her panel (her menu) instead of the beer card —
+        // she serves coffee, cocoa and iced coffee, not beer, so
+        // the conversational beer order never runs for her.
+        const normText = text.toLowerCase().replace(/[.!?,]+$/, '').trim();
+        if (WHAT_HAVE_RE.test(normText)
+          && Math.hypot(this.player.gx - npc.gx, this.player.gy - npc.gy) <= 170) {
+          this._openMiloPanel();
+          this._convoArmUntil = this.time.now + 60000;
+        }
       }
       // Group puzzle v1.2: the old "ask the barista" piece is gone —
       // piece 8 now turns up at random in a coffee you buy (see
@@ -4194,17 +4387,29 @@ export class VillageScene extends Phaser.Scene {
     const nearBartender = bartender
       ? Math.hypot(this.player.gx - bartender.gx, this.player.gy - bartender.gy) <= 170
       : false;
+    // Milo NPC v1 (`sq-milo-npc-v1`): Milo at the Agora bar, for the
+    // talk prompt below (she stands 26px south of the counter, so
+    // near the bar and near Milo overlap — her prompt wins).
+    const milo = this._miloNpc();
+    const nearMilo = milo
+      ? Math.hypot(this.player.gx - milo.gx, this.player.gy - milo.gy) <= MILO_TALK_RADIUS
+      : false;
     const canOrder = Boolean(nearBar) && (!bartender || nearBartender);
     if (this._drinkBrokeUntil > this.time.now && nearBar) {
-      this.drinkPrompt.setText('🍺 Need 2 coins!').setPosition(this.player.gx, this.player.gy - 60).setAlpha(1);
+      this.drinkPrompt.setText(nearMilo ? '☕ Need 2 coins!' : '🍺 Need 2 coins!').setPosition(this.player.gx, this.player.gy - 60).setAlpha(1);
     } else if (this._drinkMissedUntil > this.time.now && nearBar) {
       this.drinkPrompt.setText('🍺 You wandered off — no charge').setPosition(this.player.gx, this.player.gy - 60).setAlpha(1);
     } else if (nearBar && (myOrderActive || this.time.now < (this._drinkAnimUntil || 0))) {
       // Your drink is being poured / drunk: no prompt over the mug.
       this.drinkPrompt.setAlpha(0);
+    } else if (nearMilo && !nearPond && !nearShelf && !nearJukebox) {
+      // Milo NPC v1 (`sq-milo-npc-v1`): near Milo the prompt is to
+      // talk to her — her panel (not the bar's decor shop) is what
+      // E opens there.
+      this.drinkPrompt.setText(noE('☕ Talk to Milo [E]')).setPosition(this.player.gx, this.player.gy - 60).setAlpha(1);
     } else if (canOrder && !nearPond && !nearShelf && !nearJukebox) {
-      // Agora's coffee bar gets a coffee prompt (not a beer one) — the
-      // Barista serves coffee via the instant-buy path, -2 coins.
+      // Agora's coffee bar gets a coffee prompt (not a beer one) —
+      // Milo serves coffee via the instant-buy path, -2 coins.
       // Decoration Shop v1: E at the Agora bar opens the shop
       // (coffee or a decoration), so the prompt says so.
       const isCoffeeBar = /coffee/i.test(nearBar?.label || '');
@@ -4274,6 +4479,18 @@ export class VillageScene extends Phaser.Scene {
         this._drinkCard.setPosition(bartender.gx, bartender.gy - 60);
       }
     }
+    // Milo NPC v1 (`sq-milo-npc-v1`): her panel rides at her
+    // shoulder while it's open; closes on timeout or when you
+    // walk off — same pattern as the drink card above.
+    if (this._miloPanel?.visible) {
+      const milo = this._miloNpc();
+      if (this.time.now > this._miloPanelUntil || !milo
+        || Math.hypot(this.player.gx - milo.gx, this.player.gy - milo.gy) > MILO_PANEL_WALKOFF) {
+        this._miloPanel.setVisible(false);
+      } else {
+        this._miloPanel.setPosition(milo.gx, milo.gy - 60);
+      }
+    }
     this._updateJukeboxAudio();
 
     // Escalator check
@@ -4319,6 +4536,84 @@ export class VillageScene extends Phaser.Scene {
     });
   }
 
+  // Milo NPC v1 (`sq-milo-npc-v1`): spawn Milo as a static NPC.
+  // Mirrors the entry shape _renderStaticNpcs builds for animal
+  // employees (same id scheme, same fields the update loop reads),
+  // but she never patrols — nextTargetAt is Infinity, so she stays
+  // at the bar — and her avatar is the sprite-based one from
+  // _createMiloAvatar, not a chibi animal.
+  _spawnMiloNpc(employee, index, renderVersion) {
+    const avatar = this._createMiloAvatar(employee.x, employee.y);
+    if (!avatar) return;
+    if (this._isShuttingDown || renderVersion !== this._npcRenderVersion) {
+      avatar.destroy();
+      return;
+    }
+    avatar.setDepth(DEPTH.ACTOR_MIN + Math.round(employee.y));
+    avatar.syncLabel?.();
+    this.staticNpcs.push({
+      id: `${this.layout?.id || 'layout'}::${this.currentFloor}::${index}`,
+      name: 'Milo',
+      isMilo: true,
+      avatar,
+      gx: employee.x,
+      gy: employee.y,
+      homeX: employee.x,
+      homeY: employee.y,
+      patrol: [],
+      target: null,
+      pausedUntil: 0,
+      nextTargetAt: Infinity,
+      direction: 'front',
+      facingLeft: false,
+      destroy: () => avatar.destroy(),
+    });
+  }
+
+  // Milo's in-world avatar: a container holding her transparent
+  // sprite (full body, feet at the container origin) and her name
+  // label above. It implements the same small interface the scene's
+  // NPC update loop uses on createAvatarEntity results
+  // (setPosition / setDepth / setMovementState / tick / syncLabel /
+  // destroy / active / _label), so the loop needs no special case.
+  // She stands still at the bar — setMovementState is a no-op and
+  // tick only does a gentle idle bob.
+  _createMiloAvatar(x, y) {
+    const c = this.add.container(x, y).setDepth(DEPTH.ACTOR_MIN + Math.round(y));
+    const img = this.add.image(0, 0, MILO_SPRITE_KEY).setOrigin(0.5, 1);
+    img.setDisplaySize(MILO_DISPLAY_WIDTH, MILO_DISPLAY_HEIGHT);
+    const label = this.add.text(0, -(MILO_DISPLAY_HEIGHT + 8), 'Milo', {
+      fontSize: '13px',
+      color: '#fff',
+      backgroundColor: 'rgba(0,0,0,0.55)',
+      padding: { x: 5, y: 2 },
+    }).setOrigin(0.5, 1);
+    c.add([img, label]);
+    let destroyed = false;
+    const avatar = {
+      _container: c,
+      _img: img,
+      _label: label,
+      _bobT: Math.random() * 6,
+      active: true,
+      setPosition(px, py) { c.setPosition(px, py); },
+      setDepth(d) { c.setDepth(d); },
+      setMovementState() { /* Milo stands at the bar. */ },
+      tick(delta) {
+        this._bobT += delta / 1000;
+        img.setY(Math.sin(this._bobT * 1.6) * 1.5);
+      },
+      syncLabel() { /* the label rides inside the container. */ },
+      destroy() {
+        if (destroyed) return;
+        destroyed = true;
+        this.active = false;
+        try { c.destroy(); } catch {}
+      },
+    };
+    return avatar;
+  }
+
   _renderStaticNpcs() {
     this._npcRenderVersion += 1;
     const renderVersion = this._npcRenderVersion;
@@ -4330,6 +4625,15 @@ export class VillageScene extends Phaser.Scene {
 
     employees.forEach(async (employee, index) => {
       try {
+        // Milo NPC v1 (`sq-milo-npc-v1`): the Agora's barista is not
+        // a chibi animal — she gets her own sprite-based avatar
+        // (see _spawnMiloNpc / _createMiloAvatar) and stays at the
+        // bar (no patrol). Every other employee keeps the animal
+        // avatar path below.
+        if (isMiloZone(employee)) {
+          this._spawnMiloNpc(employee, index, renderVersion);
+          return;
+        }
         const npc = await createAvatarEntity(this, employee.x, employee.y, {
           avatarModel: index % 3 === 0 ? 'bunny' : (index % 3 === 1 ? 'turtle' : 'snake'),
           bodyType: 'standard',
