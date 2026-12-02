@@ -47,6 +47,20 @@ import { getVenueEvents } from '../../lib/venueEvents.js';
 // narrow-screen sizing for the quest banner + toast (see
 // questMessageStyle.js).
 import { isNarrowQuestViewport, questMessageStyles } from './questMessageStyle.js';
+// Badge/Quest celebration v1 (`sq-badge-celebration-v1`): the
+// celebration popup + confetti + fanfare helpers (pure module —
+// the item / confetti / sound logic lives there, this file only
+// renders it).
+import {
+  CELEBRATION_MARKER_V1,
+  CONFETTI_DURATION_MS,
+  CONFETTI_PIECE_COUNT,
+  makeConfettiPieces,
+  stepConfetti,
+  drawConfetti,
+  playCelebrationFanfare,
+  celebrationHeading,
+} from './celebration.js';
 // Mailbox v1.1 (`sq-mailbox-v1.1`): the "Go to my mailbox" seam —
 // close the pocket, then enter the mailbox room through the
 // app-level entry (same path as a map pin).
@@ -253,6 +267,106 @@ function createDecahedronRoomFootprint(room = {}) {
   return points;
 }
 
+// Badge/Quest celebration v1 (`sq-badge-celebration-v1`): the
+// celebration popup — big badge/quest picture (emoji) + name,
+// colorful falling confetti on a canvas overlay, and a short Web
+// Audio fanfare. Tap / click anywhere to dismiss; the manager also
+// auto-dismisses it after ~5s. Only ever rendered for a NEWLY
+// earned badge / completed quest (QuestManager only sets the
+// celebration on a false→true transition, never for backfilled or
+// already-completed items).
+function CelebrationOverlay({ celebration, onDismiss }) {
+  const canvasRef = useRef(null);
+  const playedForRef = useRef(null);
+
+  // Fanfare: play once per celebration (not on every re-render).
+  // The helper returns false when no audio is available — the popup
+  // still shows, just silently.
+  useEffect(() => {
+    if (!celebration) return;
+    const key = `${celebration.kind}:${celebration.id}`;
+    if (playedForRef.current === key) return;
+    playedForRef.current = key;
+    try { playCelebrationFanfare(); } catch {}
+  }, [celebration]);
+
+  // Confetti: a canvas overlay of colorful falling pieces for ~3s
+  // (CONFETTI_DURATION_MS), animated with requestAnimationFrame.
+  useEffect(() => {
+    if (!celebration) return undefined;
+    const canvas = canvasRef.current;
+    if (!canvas) return undefined;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return undefined;
+    const dpr = typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1;
+    const w = canvas.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 800);
+    const h = canvas.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 600);
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    ctx.scale(dpr, dpr);
+    let pieces = makeConfettiPieces(CONFETTI_PIECE_COUNT, w, h);
+    let raf = 0;
+    let last = performance.now();
+    const started = last;
+    const tick = (now) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      pieces = stepConfetti(pieces, dt, h);
+      ctx.clearRect(0, 0, w, h);
+      drawConfetti(ctx, pieces);
+      if (now - started < CONFETTI_DURATION_MS && pieces.length > 0) {
+        raf = requestAnimationFrame(tick);
+      } else {
+        ctx.clearRect(0, 0, w, h);
+      }
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [celebration]);
+
+  if (!celebration) return null;
+  return (
+    <div
+      onClick={onDismiss}
+      data-celebration-marker={CELEBRATION_MARKER_V1}
+      title="Tap to continue"
+      style={{
+        position: 'absolute', inset: 0, zIndex: 2000,
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        background: 'rgba(15, 23, 42, 0.45)',
+        cursor: 'pointer',
+      }}
+    >
+      <canvas
+        ref={canvasRef}
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
+      />
+      <div style={{
+        position: 'relative',
+        background: 'linear-gradient(180deg, #fffbeb 0%, #ffffff 100%)',
+        color: '#1a4971',
+        borderRadius: 16, padding: '28px 32px', textAlign: 'center',
+        maxWidth: 'min(88vw, 380px)',
+        boxShadow: '0 8px 40px rgba(0,0,0,0.45)',
+        border: '3px solid #f59e0b',
+      }}>
+        <div style={{ fontSize: 20, fontWeight: 'bold', color: '#92400e' }}>{celebrationHeading(celebration)}</div>
+        <div style={{ fontSize: 64, lineHeight: 1.2, margin: '8px 0 4px' }}>{celebration.emoji}</div>
+        <div style={{ fontSize: 22, fontWeight: 'bold' }}>{celebration.title}</div>
+        {celebration.description ? (
+          <div style={{ fontSize: 14, marginTop: 6, color: '#3d6a8a' }}>{celebration.description}</div>
+        ) : null}
+        {celebration.rewardCoins > 0 && (
+          <div style={{ fontSize: 15, fontWeight: 'bold', marginTop: 10, color: '#14532d' }}>
+            Reward: +{celebration.rewardCoins} coins
+          </div>
+        )}
+        <div style={{ fontSize: 12, marginTop: 14, color: '#94a3b8' }}>Tap to continue</div>
+      </div>
+    </div>
+  );
+}
+
 export default function VillageCanvas({ room, profile, onLeave, onReturnHome, location, venueEvents: providedVenueEvents = [], canManageVenue = false, isModerator = false, onEnterRoom, onCreateEvent }) {
   const BASE_WIDTH = 1600;
   const BASE_HEIGHT = 900;
@@ -408,6 +522,16 @@ export default function VillageCanvas({ room, profile, onLeave, onReturnHome, lo
     try {
       const scene = gameRef.current?.scene?.getScene('VillageScene');
       if (scene?.questManager?.dismissBanner) scene.questManager.dismissBanner();
+    } catch {}
+  };
+
+  // Badge/Quest celebration v1 (`sq-badge-celebration-v1`): tap /
+  // click dismisses the celebration popup early (it also
+  // auto-dismisses after ~5s, on the manager's timer).
+  const dismissCelebration = () => {
+    try {
+      const scene = gameRef.current?.scene?.getScene('VillageScene');
+      if (scene?.questManager?.dismissCelebration) scene.questManager.dismissCelebration();
     } catch {}
   };
 
@@ -1719,6 +1843,16 @@ export default function VillageCanvas({ room, profile, onLeave, onReturnHome, lo
             </div>
           )}
         </div>
+      )}
+      {/* Badge/Quest celebration v1 (`sq-badge-celebration-v1`):
+          a centered popup + confetti + fanfare when a badge is
+          newly earned or a quest newly completed. Tap / click
+          anywhere to dismiss; it also auto-dismisses after ~5s. */}
+      {questHud?.celebration && (
+        <CelebrationOverlay
+          celebration={questHud.celebration}
+          onDismiss={dismissCelebration}
+        />
       )}
 
       {import.meta.env.DEV && (

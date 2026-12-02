@@ -76,6 +76,7 @@ import {
   TRIM_TREE_BADGE,
   CHRISTMAS_LIGHTS_BADGE,
   BUILD_A_SNOWMAN_BADGE,
+  HUNGRY_CAT_BADGE,
   SANTAS_PRESENT_BADGE,
   badgeListFrom,
   completionsFromSaved,
@@ -83,6 +84,11 @@ import {
   normalizeBadgeMap,
   formatBadgeDate,
 } from './badges.js';
+import {
+  CELEBRATION_MARKER_V1,
+  CELEBRATION_AUTO_DISMISS_MS,
+  makeCelebrationItem,
+} from './celebration.js';
 import { HUNGRY_CAT_QUEST_ID } from './catHunger.js';
 
 const QUESTS_PREFIX = 'location-chat-quests';
@@ -166,6 +172,16 @@ export class QuestManager {
     this._bannerInfo = null; // { emoji, title, description, rewardCoins }
     this._toastText = null;
     this._hudVersion = 0; // bumped on every HUD change; the DOM polls it
+    // Badge/Quest celebration v1 (`sq-badge-celebration-v1`): the
+    // live celebration (a newly earned badge or a newly completed
+    // quest), or null. Exposed via getHudState() so the React layer
+    // renders the popup + confetti + fanfare. _celebratedIds is the
+    // session-level once-ever guard — a safety net under the trigger
+    // points, which already only fire on a false→true transition.
+    this._celebration = null;
+    this._celebrationTimer = null;
+    this._celebratedIds = new Set();
+    this.celebrationMarker = CELEBRATION_MARKER_V1;
   }
 
   /** Bump the HUD version so the DOM poll knows something changed. */
@@ -199,6 +215,11 @@ export class QuestManager {
       banner: this._bannerInfo ? { ...this._bannerInfo } : null,
       toast: this._toastText,
       stepPrompt: this.getStepPrompt(),
+      // Badge/Quest celebration v1 (`sq-badge-celebration-v1`): the
+      // live celebration, or null. The DOM renders the popup +
+      // confetti + fanfare from this and dismisses via
+      // dismissCelebration().
+      celebration: this._celebration ? { ...this._celebration } : null,
     };
   }
 
@@ -415,6 +436,10 @@ export class QuestManager {
     entry.completedAt = Date.now();
     this.saved[GROUP_PUZZLE_BADGE.id] = entry;
     saveSaved(this.saved);
+    // Badge/Quest celebration v1 (`sq-badge-celebration-v1`): this
+    // is a NEWLY earned badge (the early return above already
+    // filtered the already-earned case) — celebrate it, once.
+    this._celebrateBadge(GROUP_PUZZLE_BADGE);
     this._bumpHud();
     return true;
   }
@@ -432,6 +457,9 @@ export class QuestManager {
     entry.completedAt = Date.now();
     this.saved[TRIM_TREE_BADGE.id] = entry;
     saveSaved(this.saved);
+    // Badge/Quest celebration v1 (`sq-badge-celebration-v1`): newly
+    // earned, once (see recordPuzzleCompletion).
+    this._celebrateBadge(TRIM_TREE_BADGE);
     this._bumpHud();
     return true;
   }
@@ -448,6 +476,9 @@ export class QuestManager {
     entry.completedAt = Date.now();
     this.saved[CHRISTMAS_LIGHTS_BADGE.id] = entry;
     saveSaved(this.saved);
+    // Badge/Quest celebration v1 (`sq-badge-celebration-v1`): newly
+    // earned, once (see recordPuzzleCompletion).
+    this._celebrateBadge(CHRISTMAS_LIGHTS_BADGE);
     this._bumpHud();
     return true;
   }
@@ -465,6 +496,9 @@ export class QuestManager {
     entry.completedAt = Date.now();
     this.saved[BUILD_A_SNOWMAN_BADGE.id] = entry;
     saveSaved(this.saved);
+    // Badge/Quest celebration v1 (`sq-badge-celebration-v1`): newly
+    // earned, once (see recordPuzzleCompletion).
+    this._celebrateBadge(BUILD_A_SNOWMAN_BADGE);
     this._bumpHud();
     return true;
   }
@@ -488,6 +522,11 @@ export class QuestManager {
     entry.completedAt = Date.now();
     this.saved[HUNGRY_CAT_QUEST_ID] = entry;
     saveSaved(this.saved);
+    // Badge/Quest celebration v1 (`sq-badge-celebration-v1`): newly
+    // earned, once (see recordPuzzleCompletion). The quest itself is
+    // repeatable, but the badge — and its celebration — is first
+    // feeding only.
+    this._celebrateBadge(HUNGRY_CAT_BADGE);
     this._bumpHud();
     return true;
   }
@@ -512,6 +551,11 @@ export class QuestManager {
     entry.completedAt = Date.now();
     this.saved[SANTAS_PRESENT_BADGE.id] = entry;
     saveSaved(this.saved);
+    // Badge/Quest celebration v1 (`sq-badge-celebration-v1`): newly
+    // earned, once (see recordPuzzleCompletion). The present is
+    // findable daily, but the badge — and its celebration — is
+    // first find only.
+    this._celebrateBadge(SANTAS_PRESENT_BADGE);
     this._bumpHud();
     return true;
   }
@@ -553,6 +597,58 @@ export class QuestManager {
     } catch {
       return false;
     }
+  }
+
+  // ---- badge/quest celebration v1 (`sq-badge-celebration-v1`) ----
+
+  /** Show the celebration popup for a newly earned badge or a newly
+   *  completed quest. Exactly once per item per session — the
+   *  trigger points already only fire on a false→true transition,
+   *  and this set is the safety net under them. Auto-dismisses
+   *  after CELEBRATION_AUTO_DISMISS_MS; the player can also tap /
+   *  click to dismiss early (dismissCelebration). Returns true when
+   *  a celebration actually showed. */
+  _showCelebration(item) {
+    if (!item || !item.id) return false;
+    const key = `${item.kind}:${item.id}`;
+    if (this._celebratedIds.has(key)) return false;
+    this._celebratedIds.add(key);
+    // A live celebration is replaced, not stacked — the newest
+    // earn is the one the player sees.
+    this.dismissCelebration();
+    this._celebration = { ...item };
+    this._bumpHud();
+    try {
+      this._celebrationTimer = this.scene?.time?.delayedCall(
+        CELEBRATION_AUTO_DISMISS_MS,
+        () => this.dismissCelebration(),
+      ) || null;
+    } catch {
+      this._celebrationTimer = null;
+    }
+    return true;
+  }
+
+  /** Dismiss the live celebration (tap / click, or the auto-dismiss
+   *  timer). A no-op when nothing is showing. */
+  dismissCelebration() {
+    try { this._celebrationTimer?.remove(); } catch {}
+    this._celebrationTimer = null;
+    if (!this._celebration) return;
+    this._celebration = null;
+    this._bumpHud();
+  }
+
+  /** Celebrate a newly completed QuestManager quest. */
+  _celebrateQuest(quest) {
+    const item = makeCelebrationItem('quest', quest);
+    if (item) this._showCelebration(item);
+  }
+
+  /** Celebrate a newly earned badge (group / repeatable quests). */
+  _celebrateBadge(def) {
+    const item = makeCelebrationItem('badge', def);
+    if (item) this._showCelebration(item);
   }
 
   /** One quest event happened for the ROOM quests (e.g. you pet the
@@ -662,7 +758,13 @@ export class QuestManager {
         saveSaved(this.saved);
         // Local save never paid for this one (payment happens in
         // _completeQuest, which sets completed) — so pay here.
-        this._completeQuest(quest);
+        // Badge/Quest celebration v1 (`sq-badge-celebration-v1`):
+        // NO celebration on this path — a completion learned from
+        // the server may have happened on another device or before
+        // this session, and a celebration must never fire for an
+        // already-completed quest on login. Only completions the
+        // player just caused here, by their own action, celebrate.
+        this._completeQuest(quest, { celebrate: false });
         return;
       }
     }
@@ -678,7 +780,7 @@ export class QuestManager {
     this._showToast(`🎉 Another player finished "${quest.title}"!`);
   }
 
-  _completeQuest(quest = this.activeQuest) {
+  _completeQuest(quest = this.activeQuest, { celebrate = true } = {}) {
     if (!quest) return;
     const entry = this.saved[quest.id] || { count: 0, completed: false };
     entry.completed = true;
@@ -712,6 +814,12 @@ export class QuestManager {
     // FIRST — it clears texts — then show the toast so it survives.
     this.refresh();
     this._showToast(toastText);
+    // Badge/Quest celebration v1 (`sq-badge-celebration-v1`): the
+    // popup + confetti + fanfare for a quest the player JUST
+    // finished here, by their own action. applyServerState passes
+    // celebrate: false (see above) — a completion learned from the
+    // server never celebrates.
+    if (celebrate) this._celebrateQuest(quest);
   }
 
   /**
@@ -999,6 +1107,12 @@ export class QuestManager {
 
   destroy() {
     this._clearTexts();
+    // Badge/Quest celebration v1 (`sq-badge-celebration-v1`): drop
+    // the live celebration and its timer with the scene — a
+    // delayedCall firing on a dead manager must never resurrect it.
+    try { this._celebrationTimer?.remove(); } catch {}
+    this._celebrationTimer = null;
+    this._celebration = null;
     this.activeQuest = null;
     this.scene = null;
   }
