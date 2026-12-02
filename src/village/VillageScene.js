@@ -9,6 +9,7 @@ import { ChristmasLightsQuest } from './ChristmasLightsQuest.js'; // Christmas L
 import { SnowmanQuest } from './SnowmanQuest.js'; // Build a Snowman v1 (`sq-build-snowman-v1`)
 import { SantaHatSystem } from './SantaHatSystem.js';
 import { SantasPresentSystem } from './SantasPresentSystem.js'; // Santa's Lost Present v1.1 (`sq-santas-lost-present-v1.1`)
+import { KrampusDollSystem } from './KrampusDollSystem.js'; // Krampus Doll v1 (`sq-krampus-doll-v1`)
 // Temperature System v1 (`sq-temperature-v1`): seasonal cold/warm,
 // warm drinks (cocoa, coffee) and cold drinks (beer, iced coffee).
 import { TemperatureSystem } from './TemperatureSystem.js';
@@ -775,6 +776,13 @@ export class VillageScene extends Phaser.Scene {
     // itself no-ops everywhere else.
     this.santasPresentSystem = new SantasPresentSystem(this);
     this.santasPresentSystem.refresh();
+    // Krampus Doll v1 (`sq-krampus-doll-v1`): one Krampus doll
+    // hidden in the toy section of Barnes & Noble — find it, carry
+    // it to the Check Out counter, buy it for 50 coins. Barnes &
+    // Noble only, floor 1 only; the system itself no-ops
+    // everywhere else.
+    this.krampusDollSystem = new KrampusDollSystem(this);
+    this.krampusDollSystem.refresh();
     // Temperature System v1 (`sq-temperature-v1`): fall/winter you
     // are cold (shiver + "You're cold, get a warm drink"),
     // spring/summer you are warm (sweat + "You're warm, get a
@@ -940,6 +948,16 @@ export class VillageScene extends Phaser.Scene {
     // Bread Shop v1 (`sq-bread-shop-v1`): prompt at the Register
     // counter in a food-shop room ("Buy bread · 3 coins [E]").
     this.shopPrompt = this.add.text(0, 0, '🛒 Buy bread · 3 coins [E]', {
+      fontSize: '15px',
+      color: '#7c2d12',
+      backgroundColor: 'rgba(255,255,255,0.85)',
+      padding: { x: 8, y: 4 },
+    }).setOrigin(0.5, 1).setDepth(DEPTH.UI).setAlpha(0);
+
+    // Krampus Doll v1 (`sq-krampus-doll-v1`): prompt at the Check
+    // Out counter in Barnes & Noble, while carrying the doll
+    // ("Buy the Krampus doll · 50 coins [E]").
+    this.krampusPrompt = this.add.text(0, 0, '😈 Buy the Krampus doll · 50 coins [E]', {
       fontSize: '15px',
       color: '#7c2d12',
       backgroundColor: 'rgba(255,255,255,0.85)',
@@ -1139,6 +1157,37 @@ export class VillageScene extends Phaser.Scene {
         if (pr && pr.reason === 'already-found-today') {
           this.onSystemNotice?.('🎁 You already found Santa\'s present today — it hides again tomorrow!');
         } else if (pr && pr.reason === 'offline') {
+          this.onSystemNotice?.('You seem to be offline — try again when you’re connected.');
+        }
+      } catch {}
+      // Krampus Doll v1 (`sq-krampus-doll-v1`): a click in the toy
+      // section of Barnes & Noble counts as one search tap (3 taps
+      // finds the doll). Silent unless it finds it — no hint about
+      // where the doll hides. Finding it pays NOTHING; the doll
+      // goes into the pocket as carried, and the Check Out counter
+      // sells it for 50 coins. A second find is refused (already
+      // carrying / already owned); a full pocket refuses the find.
+      try {
+        const kr = this.krampusDollSystem?.searchTapAt(ptr.worldX, ptr.worldY);
+        if (kr && kr.reason === 'already-owned') {
+          this.onSystemNotice?.('😈 You already own the Krampus doll — the only one.');
+        } else if (kr && kr.reason === 'already-carrying') {
+          this.onSystemNotice?.('😈 You\'re already carrying the Krampus doll — take it to the Check Out counter.');
+        } else if (kr && kr.reason === 'inventory-full') {
+          this.onSystemNotice?.(`🎒 ${INVENTORY_FULL_MESSAGE}`);
+        } else if (kr && kr.reason === 'offline') {
+          this.onSystemNotice?.('You seem to be offline — try again when you’re connected.');
+        }
+      } catch {}
+      // Krampus Doll v1 (`sq-krampus-doll-v1`): a click on the
+      // Check Out counter while carrying the doll attempts the buy
+      // (50 coins). Too few coins refuses with the balance, and
+      // the player keeps carrying the doll.
+      try {
+        const kr = this.krampusDollSystem?.registerTapAt(ptr.worldX, ptr.worldY);
+        if (kr && kr.reason === 'not-enough-coins') {
+          this.onSystemNotice?.(`😈 You need 50 coins to buy the Krampus doll — you have ${kr.coins ?? 0}.`);
+        } else if (kr && kr.reason === 'offline') {
           this.onSystemNotice?.('You seem to be offline — try again when you’re connected.');
         }
       } catch {}
@@ -1670,6 +1719,17 @@ export class VillageScene extends Phaser.Scene {
       // counter's bread panel (DOM) — the panel itself lists this
       // shop's breads and takes the coins.
       this.onOpenBreadShop?.();
+    } else if (kind === 'krampus-register') {
+      // Krampus Doll v1 (`sq-krampus-doll-v1`): buy the doll at
+      // the Check Out counter (50 coins, only while carrying it).
+      // Too few coins refuses with the balance, and the player
+      // keeps carrying the doll.
+      const res = this.krampusDollSystem?.attemptBuy();
+      if (res && res.reason === 'not-enough-coins') {
+        this.onSystemNotice?.(`😈 You need 50 coins to buy the Krampus doll — you have ${res.coins ?? 0}.`);
+      } else if (res && res.reason === 'offline') {
+        this.onSystemNotice?.('You seem to be offline — try again when you’re connected.');
+      }
     }
   }
 
@@ -1731,6 +1791,12 @@ export class VillageScene extends Phaser.Scene {
     // a food-shop room. Checked before the shelves — the counter
     // sits ~60px from the first shelf row, and standing at the
     // counter should open the shop, not a shelf.
+    // Krampus Doll v1 (`sq-krampus-doll-v1`): the Check Out counter
+    // in Barnes & Noble, while carrying the doll. Checked before
+    // the shelves too — the counter sits ~30px from the Children's
+    // shelves, and standing at it should buy the doll, not browse
+    // a shelf.
+    if (this.krampusDollSystem?.nearestRegister()) return 'krampus-register';
     if (this._nearestShopCounter() && this._shopStock().length > 0) return 'shop';
     if (this._nearestShelf()) return 'shelf';
     if (this._nearestJukebox()) return 'jukebox';
@@ -3037,6 +3103,22 @@ export class VillageScene extends Phaser.Scene {
       this.santasPresentSystem?.onFindResult(payload);
     });
 
+    // Krampus Doll state (Barnes & Noble, per player — the
+    // server's canonical ownership rule, persisted to Postgres).
+    // krampus_state is the answer to my own find / buy / drop and
+    // to get_krampus (sent to me only — the doll is per-player,
+    // not shared, so there is no room broadcast). krampus_find_result
+    // / krampus_buy_result are the refusals to my own attempts.
+    socket.on('krampus_state', (payload = {}) => {
+      this.krampusDollSystem?.applyState(payload);
+    });
+    socket.on('krampus_find_result', (payload = {}) => {
+      this.krampusDollSystem?.onFindResult(payload);
+    });
+    socket.on('krampus_buy_result', (payload = {}) => {
+      this.krampusDollSystem?.onBuyResult(payload);
+    });
+
     // Your Place state (per player — only your own stored items,
     // in-memory on the server like badges).
     socket.on('home_state', (payload = {}) => {
@@ -3854,6 +3936,7 @@ export class VillageScene extends Phaser.Scene {
     this.snowmanQuest?.update(delta); // Build a Snowman v1 (`sq-build-snowman-v1`)
     this.santaHatSystem?.update(delta);
     this.santasPresentSystem?.update(delta); // Santa's Lost Present v1.1 (`sq-santas-lost-present-v1.1`)
+    this.krampusDollSystem?.update(delta); // Krampus Doll v1 (`sq-krampus-doll-v1`)
     // sq-temperature-v1: ticks the toast (1s) and the shiver /
     // sweat visuals (every frame, after player.sync()).
     this.temperatureSystem?.update(delta);
@@ -4090,6 +4173,20 @@ export class VillageScene extends Phaser.Scene {
       this.shopPrompt.setText(`🛒 Buy bread · 3 coins ${eHint('🛒')}`).setPosition(this.player.gx, this.player.gy - 60).setAlpha(1);
     } else {
       this.shopPrompt.setAlpha(0);
+    }
+
+    // Krampus Doll v1 (`sq-krampus-doll-v1`): prompt at the Check
+    // Out counter in Barnes & Noble, while carrying the doll.
+    // The counter sits ~30px from the Children's shelves, so the
+    // shelf prompt would also fire — the register wins here
+    // (the kind below is checked before the shelf, same as the
+    // shop). The prompt hides when the doll is owned (nothing
+    // left to buy) or not carried.
+    const nearKrampusRegister = this.krampusDollSystem?.nearestRegister();
+    if (nearKrampusRegister && !nearPond && !nearShelf && !nearJukebox) {
+      this.krampusPrompt.setText(`😈 Buy the Krampus doll · 50 coins ${eHint('😈')}`).setPosition(this.player.gx, this.player.gy - 60).setAlpha(1);
+    } else {
+      this.krampusPrompt.setAlpha(0);
     }
 
 
@@ -4390,6 +4487,8 @@ export class VillageScene extends Phaser.Scene {
     this.snowfall = null;
     this.snowPatches?.destroy(); // Snow Patches v1 (`sq-snow-patches-v1`)
     this.snowPatches = null;
+    this.krampusDollSystem?.destroy(); // Krampus Doll v1 (`sq-krampus-doll-v1`)
+    this.krampusDollSystem = null;
     this.feedPrompt?.destroy();
     this.duckPrompt?.destroy();
     this.shelfPrompt?.destroy();
@@ -4397,6 +4496,8 @@ export class VillageScene extends Phaser.Scene {
     this.drinkPrompt?.destroy();
     // Bread Shop v1 (`sq-bread-shop-v1`).
     this.shopPrompt?.destroy();
+    // Krampus Doll v1 (`sq-krampus-doll-v1`).
+    this.krampusPrompt?.destroy();
     this.bartenderBubble?.destroy();
     this._drinkCard?.destroy();
     try { stopYouTube(); } catch {}

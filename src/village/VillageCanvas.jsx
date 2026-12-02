@@ -29,7 +29,7 @@ import ModQueuePanel from './ModQueuePanel.jsx';
 import { getCoins } from './CoinWallet.js';
 // Gift Giver v1 (`sq-gift-giver-v1`): the give picker needs to know
 // whether the giver holds a sheet of wrapping paper.
-import { hasWrappingPaper } from './items.js';
+import { hasWrappingPaper, KRAMPUS_DOLL_ITEM_ID } from './items.js';
 // Agora Graphic-Novel Reskin v1 (`sq-agora-reskin-v1`): the comic
 // style test toggle — localStorage flag, default off (original look).
 import { isComicStyleOn, setComicStyleOn } from './comicStyle.js';
@@ -1329,6 +1329,15 @@ export default function VillageCanvas({ room, profile, onLeave, onReturnHome, lo
             // Anywhere else, Drop is the session-only litter from
             // ItemsSystem, as before.
             const scene = gameRef.current?.scene?.getScene('VillageScene');
+            // Krampus Doll v1 (`sq-krampus-doll-v1`): the doll never
+            // goes on the home floor — dropping the carried doll
+            // sends it back to the toy section in Barnes & Noble
+            // (ItemsSystem routes it to the Krampus system), and
+            // the owned doll can never be dropped. Routed here so
+            // a home-room Drop does not strand it on the floor.
+            if (id === KRAMPUS_DOLL_ITEM_ID) {
+              return scene?.itemsSystem?.dropItem?.(id) || { ok: false, reason: 'error' };
+            }
             const home = scene?.homeStorageSystem;
             if (home?.enabled) return home.dropItem?.(id) || { ok: false, reason: 'error' };
             return scene?.itemsSystem?.dropItem?.(id) || { ok: false, reason: 'error' };

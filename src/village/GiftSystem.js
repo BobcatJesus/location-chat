@@ -173,7 +173,9 @@ export class GiftSystem {
     switch (reason) {
       case 'self-give': return 'That’s yourself — give it to a friend instead.';
       case 'not-in-room': return 'They left the room — try again when you’re together.';
-      case 'not-sendable': return 'That can’t be given away — puzzle pieces, the Santa hat, your mailbox key and gift wrapping paper stay with you.';
+      // Krampus Doll v1 (`sq-krampus-doll-v1`): the doll is a
+      // one-of-a-kind purchase — it can never be given away.
+      case 'not-sendable': return 'That can’t be given away — puzzle pieces, the Santa hat, your mailbox key, gift wrapping paper and the Krampus doll stay with you.';
       case 'no-paper': return NO_PAPER_TEXT;
       case 'not-wrapped': return 'That gift needs wrapping paper — buy some at the Agora bar.';
       case 'rate-limited': return 'You’re offering too fast — try again in a bit.';

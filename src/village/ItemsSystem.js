@@ -594,6 +594,19 @@ export class ItemsSystem {
     if (item.type === ITEM_TYPES.SANTA_HAT) {
       return { ok: false, reason: 'santa-hat-no-drop' };
     }
+    // Krampus Doll v1 (`sq-krampus-doll-v1`): the CARRIED doll can
+    // be dropped — it goes back to the toy section in Barnes &
+    // Noble (findable again), NOT onto the floor as litter (a
+    // litter doll would strand the server state: the server would
+    // say "carried" while the doll sat somewhere nobody can see
+    // once the litter despawns). The OWNED doll can never be
+    // dropped. This branch sits before the home guard on purpose:
+    // the pocket Drop button routes the doll here even from a home
+    // room (see VillageCanvas onDrop).
+    if (item.type === ITEM_TYPES.KRAMPUS_DOLL) {
+      return this.scene?.krampusDollSystem?.dropCarried?.()
+        || { ok: false, reason: 'not-available' };
+    }
     // Drop on the home floor v1: in your own home room Drop goes
     // through the home floor store (VillageCanvas routes it there);
     // this is only a guard for a direct call.

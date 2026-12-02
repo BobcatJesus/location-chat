@@ -233,6 +233,28 @@ import {
   saveBag,
   mergeBagState,
 } from './bagPersist.js';
+// Krampus Doll v1 (`sq-krampus-doll-v1`): one Krampus doll hidden
+// in the toy section of Barnes & Noble, one per player — found,
+// carried to the Check Out counter, bought for 50 coins. The
+// server is canonical for ownership (the pure state machine lives
+// in krampusState.js so both sides agree on the transitions);
+// the status is persisted to Postgres `krampus_doll_state`, so a
+// restart never un-buys the doll and a player can never re-find
+// or re-buy it on another device.
+import {
+  KRAMPUS_ROOM_ID,
+  createKrampusState,
+  getKrampusStatus,
+  markKrampusCarried,
+  markKrampusOwned,
+  markKrampusHidden,
+} from '../src/village/krampusState.js';
+import {
+  KRAMPUS_DOLL_TABLE_SQL,
+  saveKrampusStatus,
+  loadKrampusStatus,
+  clearKrampusStatus,
+} from './krampusPersist.js';
 import {
   createDecorState,
   placeDecoration,
@@ -534,6 +556,15 @@ async function initDb() {
   // the hat instead of hiding it behind the tree again.
   await pool.query(HAT_ROOM_STATE_TABLE_SQL);
   console.log('✅ Postgres hat_room_state table ready');
+  // Krampus Doll persistence (`sq-krampus-doll-v1`): one row per
+  // player holding their doll status ('carried' | 'owned'), so a
+  // server restart never un-buys the doll and a player can never
+  // re-find or re-buy it on another device. NOTE for the Dec 19
+  // reset: the deliberate reset clears persisted ROOM state only
+  // — Krampus ownership is per-player purchase state, not room
+  // state, and is EXCLUDED from that reset by default.
+  await pool.query(KRAMPUS_DOLL_TABLE_SQL);
+  console.log('✅ Postgres krampus_doll_state table ready');
   // Mail persistence (`sq-mail-persist-v1`): one row per player
   // holding the serialized inbox, so a server restart restores
   // unread mail instead of wiping it. NOTE for the Dec 19 reset:
@@ -1477,6 +1508,60 @@ const presentRooms = {};
 function presentRoom(roomId) {
   if (!presentRooms[roomId]) presentRooms[roomId] = { state: createPresentState() };
   return presentRooms[roomId];
+}
+
+// Krampus Doll (Krampus Doll v1, `sq-krampus-doll-v1`): ONE doll
+// hidden in the toy section of Barnes & Noble, one per player —
+// found, carried to the Check Out counter, bought for 50 coins.
+// The status is persisted to Postgres (krampus_doll_state) on
+// every mutation and loaded back lazily, so a server restart
+// never un-buys the doll and a player can never re-find or re-buy
+// it on another device. Without a DB the doll stays in-memory
+// only, exactly like the other systems without a pool.
+// krampusPlayers[userId] = 'carried' | 'owned'; absent means
+// 'hidden' (the doll is in the toy section for them to find).
+// The server validates every transition (one doll per player,
+// room membership, rate limits); it does not verify the 3 search
+// clicks, the walk to the spot, or the coin balance — coins live
+// client-side (the bar drink pattern: the client checks and
+// spends, the server records the purchase).
+const krampusPlayers = {};
+const krampusPlayersLoaded = new Set(); // userIds whose DB row has been read (or attempted)
+const krampusLoadPromises = {}; // userId -> in-flight load promise
+function krampusStatusFor(userId) {
+  return getKrampusStatus(krampusPlayers, userId);
+}
+// Save one player's doll status, never crashing the caller: a
+// failed save warns and the live state still goes out (the
+// in-memory state is the live truth; the next mutation retries
+// the save).
+async function persistKrampus(userId, status) {
+  try {
+    await saveKrampusStatus(pool, userId, status);
+  } catch (e) {
+    console.warn('⚠️ krampus persist failed:', e && e.message);
+  }
+}
+// Load a player's doll status from Postgres the first time it is
+// touched. Concurrent touches share one in-flight load, so a
+// mutation can never land on the default hidden state while the
+// real row is still being read. A missing row, a down DB, or a
+// bad row all leave the default hidden state in place.
+async function ensureKrampusLoaded(userId) {
+  if (krampusPlayersLoaded.has(userId)) return krampusStatusFor(userId);
+  if (!krampusLoadPromises[userId]) {
+    krampusLoadPromises[userId] = (async () => {
+      try {
+        const loaded = await loadKrampusStatus(pool, userId);
+        if (loaded) krampusPlayers[userId] = loaded;
+      } catch (e) {
+        console.warn('⚠️ krampus load failed:', e && e.message);
+      }
+      krampusPlayersLoaded.add(userId);
+      return krampusStatusFor(userId);
+    })();
+  }
+  return krampusLoadPromises[userId];
 }
 
 // Santa Hat (Santa Hat v1, `sq-santa-hat-v1`; persistence
@@ -3606,6 +3691,86 @@ io.on('connection', (socket) => {
     if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
     const today = chicagoDateString(new Date());
     socket.emit('present_state', serializePresentState(presentRoom(roomId).state, today));
+  });
+
+  // KRAMPUS DOLL (Krampus Doll v1, `sq-krampus-doll-v1`): one
+  // doll hidden in the toy section of Barnes & Noble, one per
+  // player — found, carried to the Check Out counter, bought for
+  // 50 coins. Finding it pays NOTHING (the 50 is the PRICE, paid
+  // client-side at the buy click, like a bar drink); the server
+  // records only the ownership transitions, persisted to
+  // Postgres. The state is per-player, so the answers go to the
+  // requester only — there is no room broadcast. A refusal
+  // answers the requester directly (krampus_find_result /
+  // krampus_buy_result) so the client can show the notice and
+  // refund the 50 coins.
+  socket.on('krampus_find', async ({ roomId } = {}) => {
+    if (!roomId || roomId !== KRAMPUS_ROOM_ID) return;
+    if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
+    const userId = socketUserMap[socket.id] || socket.id;
+    const rate = checkRateLimit(userId);
+    if (!rate.allowed) return;
+    await ensureKrampusLoaded(userId);
+    const res = markKrampusCarried(krampusPlayers, userId);
+    if (!res.ok) {
+      socket.emit('krampus_find_result', { ok: false, reason: res.reason });
+      return;
+    }
+    await persistKrampus(userId, 'carried');
+    socket.emit('krampus_state', { status: 'carried' });
+  });
+
+  // KRAMPUS DOLL BUY: carried -> owned. The server does NOT check
+  // the coin balance (coins live client-side); it checks only
+  // that the player is carrying the doll. The client spends the
+  // 50 before emitting and refunds it on a refusal.
+  socket.on('krampus_buy', async ({ roomId } = {}) => {
+    if (!roomId || roomId !== KRAMPUS_ROOM_ID) return;
+    if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
+    const userId = socketUserMap[socket.id] || socket.id;
+    const rate = checkRateLimit(userId);
+    if (!rate.allowed) return;
+    await ensureKrampusLoaded(userId);
+    const res = markKrampusOwned(krampusPlayers, userId);
+    if (!res.ok) {
+      socket.emit('krampus_buy_result', { ok: false, reason: res.reason });
+      return;
+    }
+    await persistKrampus(userId, 'owned');
+    socket.emit('krampus_state', { status: 'owned' });
+  });
+
+  // KRAMPUS DOLL DROP: a CARRIED doll goes back to the toy
+  // section (findable again). The drop can happen from any room
+  // — the player may have carried the doll elsewhere — so the
+  // room gate is membership in the room they are in, not the
+  // bookstore. An OWNED doll can never be dropped.
+  socket.on('krampus_drop', async ({ roomId } = {}) => {
+    if (!roomId) return;
+    if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
+    const userId = socketUserMap[socket.id] || socket.id;
+    const rate = checkRateLimit(userId);
+    if (!rate.allowed) return;
+    await ensureKrampusLoaded(userId);
+    const res = markKrampusHidden(krampusPlayers, userId);
+    if (!res.ok) return; // already owned / already hidden: the client's state sync says so
+    try {
+      await clearKrampusStatus(pool, userId);
+    } catch (e) {
+      console.warn('⚠️ krampus clear failed:', e && e.message);
+    }
+    socket.emit('krampus_state', { status: 'hidden' });
+  });
+
+  // KRAMPUS DOLL STATE: your status, sent when you join (or ask)
+  // — whether the doll is hidden for you, carried by you, or
+  // owned by you.
+  socket.on('get_krampus', async ({ roomId } = {}) => {
+    if (!roomId || roomId !== KRAMPUS_ROOM_ID) return;
+    if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
+    const userId = socketUserMap[socket.id] || socket.id;
+    await ensureKrampusLoaded(userId);
+    socket.emit('krampus_state', { status: krampusStatusFor(userId) });
   });
 
   // NOTICE BOARD (Notice Board v1, `sq-notice-board-v1`; boards in

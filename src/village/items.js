@@ -141,6 +141,14 @@ export const ITEM_TYPES = {
   // pocket slot with a count (see sheetsLeft), same as wrapping
   // paper. Cannot be sent itself (it is the supply, not a gift).
   NOTE_PAPER: 'note-paper',
+  // Krampus Doll v1 (`sq-krampus-doll-v1`): one Krampus doll,
+  // hidden in the toy section of Barnes & Noble. Found -> pocket
+  // as CARRIED -> bought at the Check Out counter for 50 coins ->
+  // OWNED, a collectible. One per player, never re-findable once
+  // owned. Cannot be sent or given away, and the owned doll
+  // cannot be dropped (the carried doll can — it goes back to
+  // the toy section).
+  KRAMPUS_DOLL: 'krampus-doll',
 };
 
 // label / emoji / one-line blurb per type. `readable` items open a
@@ -230,6 +238,15 @@ export const ITEM_DEFS = {
   [ITEM_TYPES.NOTE_PAPER]: {
     emoji: '📝', label: 'Note Paper',
     blurb: 'Paper for writing notes to leave on the floor. One sheet leaves one note — buy more at the Agora bar.',
+    readable: false, usable: false, disposable: false,
+  },
+  // Krampus Doll v1 (`sq-krampus-doll-v1`): a small horned doll,
+  // found hiding in the toy section of Barnes & Noble. The blurb
+  // below is the CARRIED text (not bought yet); describeItem
+  // swaps in the OWNED text once it is bought (see below).
+  [ITEM_TYPES.KRAMPUS_DOLL]: {
+    emoji: '😈', label: 'Krampus doll',
+    blurb: 'A small horned Krampus doll, found hiding in the toy section. Not bought yet — take it to the Check Out counter. 50 coins.',
     readable: false, usable: false, disposable: false,
   },
 };
@@ -405,9 +422,21 @@ function describeItem(item) {
     sheetsLeft: item?.type === ITEM_TYPES.WRAPPING_PAPER ? wrappingPaperSheets(item)
       : item?.type === ITEM_TYPES.NOTE_PAPER ? notePaperSheets(item)
       : null,
+    // Krampus Doll v1 (`sq-krampus-doll-v1`): carried (found, not
+    // yet bought) or owned (bought at the register). Non-dolls
+    // keep null.
+    krampusStatus: item?.type === ITEM_TYPES.KRAMPUS_DOLL
+      ? (item.krampusStatus === 'owned' ? 'owned' : 'carried')
+      : null,
     emoji: kindDef?.emoji || def.emoji || '📦',
     label: item.label || kindDef?.label || def.label || 'Item',
-    blurb: item.blurb || kindDef?.blurb || def.blurb || '',
+    // Krampus Doll v1: the blurb follows the status — the carried
+    // doll is not bought yet, the owned doll is yours, the only
+    // one. (The stored item carries no blurb of its own; the def
+    // blurb is the carried text.)
+    blurb: item?.type === ITEM_TYPES.KRAMPUS_DOLL && item.krampusStatus === 'owned'
+      ? 'Yours. The only one. A small horned Krampus doll, bought at the Check Out counter for 50 coins.'
+      : (item.blurb || kindDef?.blurb || def.blurb || ''),
     text: item.text || null,
     title: item.title || null,
     readable: Boolean(def.readable),
@@ -487,6 +516,13 @@ export function addItem(item, inv = getInventory()) {
       ? (Number.isFinite(Number(item.sheetsLeft)) && Number(item.sheetsLeft) >= 1
         ? Math.floor(Number(item.sheetsLeft))
         : 1)
+      : null,
+    // Krampus Doll v1 (`sq-krampus-doll-v1`): whether this doll
+    // is carried (found, not yet bought) or owned (bought at the
+    // register). A carried doll is not yet yours; an owned doll
+    // is the only one.
+    krampusStatus: item.type === ITEM_TYPES.KRAMPUS_DOLL
+      ? (item.krampusStatus === 'owned' ? 'owned' : 'carried')
       : null,
     createdAt: Date.now(),
   };
@@ -926,6 +962,35 @@ export function ensureMailboxKey(homeItems = []) {
     return { ok: true, reason: 'stored-at-home' };
   }
   const res = addItem({ id: MAILBOX_KEY_ITEM_ID, type: ITEM_TYPES.MAILBOX_KEY }, inv);
+  if (!res.ok) return { ok: false, reason: res.reason || 'error' };
+  return { ok: true, reason: 'granted' };
+}
+
+// --- Krampus doll (Krampus Doll v1, `sq-krampus-doll-v1`) -------------
+// The doll has a FIXED id ('krampus-doll') so the grant is
+// idempotent even across tabs / devices — a second grant sees
+// the same id already in the pocket or at home and does nothing,
+// so the doll can never duplicate.
+//   - In the pocket already → nothing to do.
+//   - Stored at home → nothing to do (go get it when you need it).
+//   - Pocket full → the grant fails ('inventory-full'); the next
+//     state sync retries once there is room — the doll is never
+//     lost, it just waits.
+// Returns { ok, reason? } — reason is 'already-in-pocket',
+// 'stored-at-home', 'granted', or 'inventory-full'.
+export const KRAMPUS_DOLL_ITEM_ID = 'krampus-doll';
+
+export function hasKrampusDoll(inv = getInventory()) {
+  return (inv.items || []).some((it) => it.type === ITEM_TYPES.KRAMPUS_DOLL);
+}
+
+export function grantKrampusDoll(status, homeItems = []) {
+  const inv = getInventory();
+  if (hasKrampusDoll(inv)) return { ok: true, reason: 'already-in-pocket' };
+  if (Array.isArray(homeItems) && homeItems.some((it) => it.type === ITEM_TYPES.KRAMPUS_DOLL)) {
+    return { ok: true, reason: 'stored-at-home' };
+  }
+  const res = addItem({ id: KRAMPUS_DOLL_ITEM_ID, type: ITEM_TYPES.KRAMPUS_DOLL, krampusStatus: status === 'owned' ? 'owned' : 'carried' }, inv);
   if (!res.ok) return { ok: false, reason: res.reason || 'error' };
   return { ok: true, reason: 'granted' };
 }

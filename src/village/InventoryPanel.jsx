@@ -118,6 +118,10 @@ const REASON_TEXT = {
   'not-hat': 'Only the Santa hat goes on the cat.',
   'not-near-cat': 'Walk up to the cat to put the hat on her.',
   'santa-hat-no-drop': 'The Santa hat belongs on the cat — put it on her instead of dropping it.',
+  // Krampus Doll v1 (`sq-krampus-doll-v1`): the owned doll can
+  // never be dropped — it is yours, the only one. (The carried
+  // doll CAN be dropped; it goes back to the toy section.)
+  'krampus-owned-no-drop': 'You can’t drop the Krampus doll — it’s yours, the only one.',
   // Mailbox v1 (`sq-mailbox-v1`): the key can never be dropped
   // (dropping it would lock you out of your own mail); puzzle
   // pieces and the Santa hat can never be sent (round-scoped /
@@ -125,7 +129,7 @@ const REASON_TEXT = {
   // notice channel too (MailSystem._sendReasonText) — they are
   // listed here so a direct send path shows the same words.
   'mailbox-key-no-drop': 'You can’t drop your mailbox key — you’d lock yourself out of your own mail.',
-  'not-sendable': 'That can’t be sent by mail — puzzle pieces, the Santa hat, your mailbox key and gift wrapping paper stay with you.',
+  'not-sendable': 'That can’t be sent by mail — puzzle pieces, the Santa hat, your mailbox key, gift wrapping paper and the Krampus doll stay with you.',
   // Gift Wrapping Paper v1 (`sq-gift-wrap-v1`): sending costs one
   // sheet of wrapping paper. 'no-paper' is the client-side check
   // (pocket empty); 'not-wrapped' is the server's flag check.
@@ -685,15 +689,26 @@ export default function InventoryPanel({
                           Throw away 🗑️
                         </button>
                       )}
-                      {item.type !== 'puzzle-piece' && item.type !== 'santa-hat' && (
+                      {/* Krampus Doll v1 (`sq-krampus-doll-v1`): the
+                          OWNED doll has no Drop button — it can
+                          never be dropped. The CARRIED doll can be
+                          dropped; it goes back to the toy section
+                          (the okText below says so when the drop
+                          was a Krampus drop). */}
+                      {item.type !== 'puzzle-piece' && item.type !== 'santa-hat' && !(item.type === 'krampus-doll' && item.krampusStatus === 'owned') && (
                         <button
                           onClick={() => run(
                             () => onDrop && onDrop(item.id),
                             // Drop on the home floor v1: at home the
                             // drop lands on your floor and stays
                             // there; anywhere else it is ground
-                            // litter for this session.
-                            state.atHome ? 'Dropped on the floor of your home.' : 'Dropped on the ground here.',
+                            // litter for this session. Krampus Doll
+                            // v1: a dropped carried doll goes back
+                            // to the toy section, not onto the
+                            // ground — the result carries the flag.
+                            (res) => (res && res.krampusDropped
+                              ? 'The Krampus doll goes back to the toy section.'
+                              : (state.atHome ? 'Dropped on the floor of your home.' : 'Dropped on the ground here.')),
                           )}
                           title={state.atHome ? 'Drop this on the floor of your home — it stays there until you pick it back up' : 'Drop this on the ground here'}
                           // sq-drop-label-fix-v1 — Drop used to keep btnStyle's
@@ -714,8 +729,10 @@ export default function InventoryPanel({
                           your own mail). Gift Wrapping Paper v1
                           (`sq-gift-wrap-v1`): wrapping paper can't
                           be sent either — it is the supply, not a
-                          gift. */}
-                      {item.type !== 'puzzle-piece' && item.type !== 'santa-hat' && item.type !== 'mailbox-key' && item.type !== 'wrapping-paper' && sendTarget?.id !== item.id && (
+                          gift. Krampus Doll v1 (`sq-krampus-doll-v1`):
+                          the doll can't be sent either — it is a
+                          one-of-a-kind purchase. */}
+                      {item.type !== 'puzzle-piece' && item.type !== 'santa-hat' && item.type !== 'mailbox-key' && item.type !== 'wrapping-paper' && item.type !== 'krampus-doll' && sendTarget?.id !== item.id && (
                         <button
                           onClick={() => { setSendTarget(item); setSendCode(''); setNotice(''); }}
                           title="Send this to a friend's mailbox — type their 5-letter mailbox code. It leaves your pocket once their mailbox confirms it"

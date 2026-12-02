@@ -178,9 +178,14 @@ export function isValidMailboxCode(code) {
 // wrapping paper (Gift Wrapping Paper v1, `sq-gift-wrap-v1` — the
 // supply, not a gift; sending it would double-charge).
 export const MAIL_UNSENDABLE_TYPES = new Set(['puzzle-piece', 'santa-hat', 'mailbox-key', 'wrapping-paper',
+// Krampus Doll v1 (`sq-krampus-doll-v1`): the doll is a
+// one-of-a-kind purchase — it can never be sent or given away,
+// or ownership would change hands and the server's one-doll-per-
+// player rule would break.
 // Pick-Up Notes v1.1 (`sq-pickup-notes-v1.1`): note paper is a
 // supply, not a gift — it can never be sent, same as wrapping
 // paper.
+'krampus-doll',
 'note-paper']);
 
 /** May this item type travel by mail at all? */
