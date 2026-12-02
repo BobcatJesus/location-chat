@@ -1,5 +1,5 @@
 // KrampusDollSystem.js — Krampus Doll (Krampus Doll v1,
-// `sq-krampus-doll-v1`).
+// `sq-krampus-doll-v1`; v1.2 register fix, `sq-krampus-doll-v1.2`).
 //
 // Owned by VillageScene, same shape as SantaHatSystem /
 // SantasPresentSystem: constructed in create(), ticked in
@@ -62,10 +62,13 @@ import {
   KRAMPUS_REVEAL_MS,
   KRAMPUS_BUY_RANGE,
   KRAMPUS_REGISTER_CLICK_PAD,
+  KRAMPUS_REGISTER_POINT,
   isBarnesAndNobleRoom,
   findRegisterZone,
   isNearRegister,
+  isNearRegisterPoint,
   isClickOnRegister,
+  isClickOnRegisterAny,
   getKrampusStatus,
   parseKrampusStatus,
   loadKrampusPending,
@@ -437,7 +440,17 @@ export class KrampusDollSystem {
 
   /** Is the player close enough to the register to buy, while
    *  carrying the doll? The E-key prompt and getInteractKind read
-   *  this. Returns the register zone or null. */
+   *  this. Returns the register zone or null.
+   *
+   *  v1.2 (`sq-krampus-doll-v1.2`): the Check Out counter is
+   *  OUTSIDE the room boundary, so the counter rect alone can
+   *  never be near enough. The buy is also allowed from the
+   *  register interaction point (KRAMPUS_REGISTER_POINT) — the
+   *  walkable spot nearest the counter, inside the boundary under
+   *  both footprints — at the same 110px buy range. The player
+   *  walks toward the visible counter until the prompt appears.
+   *  The counter rect is kept as a target too, so the buy still
+   *  works if the layout or boundary ever moves it back inside. */
   nearestRegister() {
     if (!this.enabled) return null;
     if (!this.isCarrying) return null;
@@ -445,27 +458,40 @@ export class KrampusDollSystem {
     if (!rect) return null;
     const p = this.scene?.player;
     if (!p) return null;
-    if (!isNearRegister(p.gx, p.gy, rect, KRAMPUS_BUY_RANGE)) return null;
+    if (!isNearRegister(p.gx, p.gy, rect, KRAMPUS_BUY_RANGE)
+      && !isNearRegisterPoint(p.gx, p.gy, KRAMPUS_REGISTER_POINT, KRAMPUS_BUY_RANGE)) return null;
     return { label: 'Check Out', rect };
   }
 
   /** One tap on the register: the player clicked at world
    *  (wx, wy). Silent unless the click is on the Check Out
-   *  counter while carrying the doll and standing close enough —
-   *  then it attempts the buy. Returns { ok, buying?, reason? }.
+   *  counter (or on the register interaction point) while
+   *  carrying the doll and standing close enough — then it
+   *  attempts the buy. Returns { ok, buying?, reason? }.
    *  'not-enough-coins' carries the balance, so the scene can say
-   *  how many coins the player has. */
+   *  how many coins the player has.
+   *
+   *  v1.2: the counter is outside the room, so the click target
+   *  is the counter rect (+pad) OR the interaction point (+pad),
+   *  and the player-proximity check is the counter rect at the
+   *  tap path's 140px (v1 behaviour, preserved) OR the point at
+   *  the normal 110px buy range. The point uses the buy range in
+   *  both paths on purpose: the hiding spot is 112.8px from the
+   *  point, so a 110px point range keeps the find and the buy
+   *  separate in the tap path too — a 140px point range would let
+   *  the player buy from the hiding spot. */
   registerTapAt(wx, wy) {
     if (!this.enabled) return { ok: false, reason: 'not-available' };
     if (!this.isCarrying) return { ok: false, reason: 'not-carrying' };
     const rect = this._registerRect();
     if (!rect) return { ok: false, reason: 'no-register' };
-    if (!isClickOnRegister(wx, wy, rect, KRAMPUS_REGISTER_CLICK_PAD)) {
+    if (!isClickOnRegisterAny(wx, wy, rect, KRAMPUS_REGISTER_POINT, KRAMPUS_REGISTER_CLICK_PAD)) {
       return { ok: false, reason: 'no-spot' };
     }
     const player = this.scene?.player;
     if (!player) return { ok: false, reason: 'no-player' };
-    if (!isNearRegister(player.gx, player.gy, rect, KRAMPUS_SEARCH_RANGE)) {
+    if (!isNearRegister(player.gx, player.gy, rect, KRAMPUS_SEARCH_RANGE)
+      && !isNearRegisterPoint(player.gx, player.gy, KRAMPUS_REGISTER_POINT, KRAMPUS_BUY_RANGE)) {
       return { ok: false, reason: 'too-far' };
     }
     return this.attemptBuy();

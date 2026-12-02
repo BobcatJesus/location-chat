@@ -1,4 +1,4 @@
-// krampusState.js — Krampus Doll (Krampus Doll v1, `sq-krampus-doll-v1`).
+// krampusState.js — Krampus Doll (Krampus Doll v1, `sq-krampus-doll-v1`; v1.1 spot fix, `sq-krampus-doll-v1.1`; v1.2 register fix, `sq-krampus-doll-v1.2`).
 //
 // Pure logic, no Phaser and no Node APIs, so BOTH sides import it:
 //   - server/socket.js (canonical ownership rule: one doll per
@@ -56,20 +56,45 @@ export const KRAMPUS_REGISTER_CLICK_PAD = 30; // px the register click zone exte
 // Toy section: the Children's area on floor 1 of the bookstore
 // layout (layouts/bookstore.js) — three Children's shelves at
 // (270,560), (340,560), (410,560), each 55x140, plus the Story
-// Corner table at (260,790). The doll hides tucked behind the
-// north edge of the third (easternmost) Children's shelf —
-// (437,545) is 15px north of that shelf's north edge, at the
-// shelf row's east end, where the eye does not go. The player
-// stands in the open floor north of the shelves (or south,
-// between the shelves and the Story Corner) well within the
-// 140px search range. Clear of everything else on floor 1:
-//   Check Out counter (60,620) 377px · Circulation Desk (60,700)
-//   397px · Study Tables (180,450) 271px · Story Corner (260,790)
-//   301px · escalator (780,390) 377px · Fiction shelves (300,70)
-//   478px · '→ Welcome' sign (60,480) 383px.
-// The spot is inside the 1600x900 floor bounds.
-export const KRAMPUS_TOY_SECTION = { xMin: 240, yMin: 530, xMax: 500, yMax: 720 };
-export const KRAMPUS_HIDE_SPOT = { x: 437, y: 545 };
+// Corner table at (260,790).
+//
+// v1.1 (`sq-krampus-doll-v1.1`) — the hiding spot MOVED. v1 hid
+// the doll at (437,545), 15px behind the north edge of the third
+// (easternmost) Children's shelf. That spot is OUTSIDE the room:
+// the B&N room boundary is the real building footprint (OSM way
+// 207778027, the River Oaks retail building, projected into the
+// 1600x900 floor by RoomLayout._projectSceneRoomShape). That
+// polygon's southwest edge is the diagonal (370,389) -> (489,419)
+// -> (615,475) -> (691,528), and the whole Children's-shelf area
+// (y 560-700) lies southwest of it — outside the room. The v1
+// spot sat 134px outside the polygon with NO walkable tile
+// within the 140px search range, so the doll could never be
+// found. The user confirmed it live: the Children's shelves are
+// outside the room barrier. (The radius-fallback ellipse cuts
+// the same southwest corner, so the v1 spot was unreachable in
+// practice there too — the shelves themselves are outside it.)
+//
+// The v1.1 spot is (530,405): the open floor just northeast of
+// the shelf row — the closest walkable ground to the Children's
+// shelves. Proven reachable against BOTH boundaries the room can
+// have (see tests/krampusDoll.test.js, 'hiding spot reachability
+// (v1.1 regression)'): inside the real footprint with a 30px
+// margin, inside the radius-fallback ellipse with a 136px
+// margin, in no solid zone, and the player can stand right at
+// it (distance 0, well within the 140px search range). 168px
+// from the third shelf's rect. Still very hard to find: the spot
+// is invisible, 3 precise clicks inside a 50px zone in a big
+// open floor — the player has to know to look just past the
+// shelves, not at them.
+// The toy-section bounds were widened north (yMin 530 -> 380)
+// and east (xMax 500 -> 560) to cover the new spot while still
+// covering all three Children's shelves; the Story Corner centre
+// (370,830) and the Check Out centre (150,647) stay outside it.
+// The spot is inside the 1600x900 floor bounds, and 361px from
+// the Check Out counter — the find and the buy stay separate
+// trips, as v1 required.
+export const KRAMPUS_TOY_SECTION = { xMin: 240, yMin: 380, xMax: 560, yMax: 720 };
+export const KRAMPUS_HIDE_SPOT = { x: 530, y: 405 };
 // Register: the 'Check Out' counter on floor 1 of the bookstore
 // layout (60,620), 180x55, solid, interact: true. Its centre is
 // (150,647); the player stands east or south of it (the counter
@@ -78,6 +103,37 @@ export const KRAMPUS_HIDE_SPOT = { x: 437, y: 545 };
 // back to this rect when the zones are not available.
 export const KRAMPUS_REGISTER_RECT = { x: 60, y: 620, w: 180, h: 55 };
 export const KRAMPUS_REGISTER_LABEL = 'Check Out';
+
+// v1.2 (`sq-krampus-doll-v1.2`) — the register interaction point.
+// The Check Out counter itself is OUTSIDE the room: the counter
+// centre (150,647) is 284px outside the real footprint and 273px
+// outside the radius-fallback ellipse, and the closest standable
+// point to the counter is 277px away under the real footprint
+// (199px under the fallback) — far past the 110px buy range. So
+// after finding the doll, the player could carry it but never get
+// close enough to buy it. The counter does NOT move (that would
+// change the store layout) and the buy range is NOT widened (that
+// would let the player buy from across the room and weaken the
+// "bring it to the register" mechanic). Instead the purchase is
+// allowed from this point: the walkable spot nearest the counter,
+// inside the room boundary under BOTH footprints. The player
+// walks to the register area (toward the visible counter) until
+// the buy prompt appears, then presses E (or clicks the point /
+// the counter) to buy.
+//
+// The point is (420,380): walkable under both boundaries with
+// margin to spare (21px inside the real footprint, 24px inside
+// the fallback ellipse, clear of every solid — the nearest solid,
+// the Quiet Carrels, is 75px away), 300px from the counter rect
+// (the closest walkable ground to the register under both
+// boundaries, within 5px of the best point the grid scan finds),
+// and 112.8px from the v1.1 hiding spot (530,405) — just OUTSIDE
+// the 110px buy range, so standing at the hiding spot cannot buy
+// and the find and the buy stay separate trips, as v1.1 required.
+// The point is a pure client-side buy target: the server's
+// krampus_buy handler checks room membership + the carried->
+// owned transition only, so no server change is needed.
+export const KRAMPUS_REGISTER_POINT = { x: 420, y: 380 };
 
 // Per-player doll status. 'hidden' is the default (no row / no
 // entry): the doll is in the toy section for that player to find.
@@ -139,11 +195,50 @@ export function isNearRegister(px, py, rect, range = KRAMPUS_BUY_RANGE) {
   return distanceToRect(px, py, rect) <= range;
 }
 
+/** Distance from a point to the register interaction point. */
+export function distanceToRegisterPoint(px, py, point = KRAMPUS_REGISTER_POINT) {
+  if (!point) return Infinity;
+  return Math.hypot(px - point.x, py - point.y);
+}
+
+/** Is the player close enough to the register interaction point to buy? */
+export function isNearRegisterPoint(px, py, point = KRAMPUS_REGISTER_POINT, range = KRAMPUS_BUY_RANGE) {
+  return distanceToRegisterPoint(px, py, point) <= range;
+}
+
+/**
+ * Is the player close enough to the register to buy — the Check
+ * Out counter rect OR the interaction point? The point is the
+ * reachable one (the counter is outside the room boundary), so in
+ * practice the point is what the player stands at; the rect is
+ * kept so the buy still works if the layout or boundary ever
+ * moves the counter back inside the room.
+ */
+export function isNearRegisterAny(px, py, rect, point = KRAMPUS_REGISTER_POINT, range = KRAMPUS_BUY_RANGE) {
+  return isNearRegister(px, py, rect, range) || isNearRegisterPoint(px, py, point, range);
+}
+
 /** Is this click on (or just next to) the register? */
 export function isClickOnRegister(wx, wy, rect, pad = KRAMPUS_REGISTER_CLICK_PAD) {
   if (!rect) return false;
   return wx >= rect.x - pad && wx <= rect.x + (rect.w || 0) + pad
     && wy >= rect.y - pad && wy <= rect.y + (rect.h || 0) + pad;
+}
+
+/** Is this click on (or just next to) the register interaction point? */
+export function isClickOnRegisterPoint(wx, wy, point = KRAMPUS_REGISTER_POINT, pad = KRAMPUS_REGISTER_CLICK_PAD) {
+  if (!point) return false;
+  return Math.hypot(wx - point.x, wy - point.y) <= pad;
+}
+
+/**
+ * Is this click on the register — the counter rect (+pad) OR the
+ * interaction point (+pad)? Clicking the visible counter buys it
+ * when the player is near the point; clicking the point itself
+ * (the floor spot the player stands on to buy) buys it too.
+ */
+export function isClickOnRegisterAny(wx, wy, rect, point = KRAMPUS_REGISTER_POINT, pad = KRAMPUS_REGISTER_CLICK_PAD) {
+  return isClickOnRegister(wx, wy, rect, pad) || isClickOnRegisterPoint(wx, wy, point, pad);
 }
 
 /** Is this point inside the toy section (the Children's area)? */
