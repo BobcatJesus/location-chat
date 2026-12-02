@@ -249,37 +249,37 @@ describe('wainscot, rail and ink outline', () => {
 describe('wall content sits ON the walls', () => {
   it('the door with its wreath is painted on the west wall', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    // Door body (x 55..145, y 215..345) in warm brown, fully on
+    // Door body (x 10..85, y 30..330) in warm brown, fully on
     // the west wall (x < 200), clear of the wainscot (x 178..200).
-    // Agora West Wall v1 (`sq-agora-west-wall-v1`): shorter and
-    // wider than the old 90x150 door, so it reads as part of the
-    // wall composition instead of dominating it.
+    // Agora West Wall v1.1 (`sq-agora-west-wall-v1.1`): tall and
+    // narrow with vertical planks, like the close-up — the door
+    // and the window are side by side, not stacked.
     const door = fillRects(gfx, 0x7a4a28).find(
-      (c) => c.args[0] === 55 && c.args[1] === 215 && c.args[2] === 90 && c.args[3] === 130,
+      (c) => c.args[0] === 10 && c.args[1] === 30 && c.args[2] === 75 && c.args[3] === 300,
     );
-    expect(door, 'door body (55, 215, 90, 130) in #7a4a28').toBeDefined();
-    // Wreath: green ring on the door (centre 100,252).
+    expect(door, 'door body (10, 30, 75, 300) in #7a4a28').toBeDefined();
+    // Wreath: green ring on the door (centre 47,120).
     const wreath = gfx.calls.find(
-      (c) => c.method === 'fillCircle' && c.fill === 0x166534 && c.args[0] === 100 && c.args[1] === 252,
+      (c) => c.method === 'fillCircle' && c.fill === 0x166534 && c.args[0] === 47 && c.args[1] === 120,
     );
-    expect(wreath, 'wreath green circle at (100, 252)').toBeDefined();
+    expect(wreath, 'wreath green circle at (47, 120)').toBeDefined();
   });
 
   it('the window with plants on the sill is painted on the west wall', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    // Window frame (x 35..165, y 45..165) in cream, fully on the
-    // west wall (x < 200). Agora West Wall v1
-    // (`sq-agora-west-wall-v1`): larger than the old 120x100
-    // window, sitting directly above the door.
+    // Window frame (x 95..170, y 30..190) in cream, fully on the
+    // west wall (x < 200). Agora West Wall v1.1
+    // (`sq-agora-west-wall-v1.1`): east of the door at the same
+    // height as its upper part — side by side, not above it.
     const win = fillRects(gfx, 0xfdf3d8).find(
-      (c) => c.args[0] === 35 && c.args[1] === 45 && c.args[2] === 130 && c.args[3] === 120,
+      (c) => c.args[0] === 95 && c.args[1] === 30 && c.args[2] === 75 && c.args[3] === 160,
     );
-    expect(win, 'window frame (35, 45, 130, 120) in #fdf3d8').toBeDefined();
-    // Sill plants: three green pots on the sill (y ~157).
+    expect(win, 'window frame (95, 30, 75, 160) in #fdf3d8').toBeDefined();
+    // Sill plant: one small green plant on the sill (y ~176).
     const pots = gfx.calls.filter(
-      (c) => c.method === 'fillCircle' && c.fill === 0x15803d && c.args[1] === 157,
+      (c) => c.method === 'fillCircle' && c.fill === 0x15803d && c.args[1] === 176,
     );
-    expect(pots.length).toBeGreaterThanOrEqual(3);
+    expect(pots.length).toBeGreaterThanOrEqual(1);
   });
 
   it('the hanging plant is painted on the north wall', () => {

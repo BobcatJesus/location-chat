@@ -1,19 +1,19 @@
-// agoraWestWall.test.js — Agora West Wall v1 (`sq-agora-west-wall-v1`).
+// agoraWestWall.test.js — Agora West Wall v1.1 (`sq-agora-west-wall-v1.1`).
 //
-// The shrink kit's west wall was a bare wall with one big centered
-// door (90x150) and a thin window floating 80px above it, and the
-// wreath's "bow" was a single red dot. The user compared the live
-// screenshot to the reference image and called the west side
-// awkward. In the picture the west wall is a composed scene: a
-// larger framed window with sky and plants on the sill sits
-// directly above a shorter, wider door, the wreath on the door has
-// a real red bow at its bottom, and a big monstera in a terracotta
-// pot stands on the floor beside the door. This kit redraws the
-// door (90x130), window (130x120), wreath + bow, and adds the
-// monstera — all inside the west wall band (x < 200), clear of the
-// wainscot, the stairs and the floor. The door stays decorative:
-// visual only, no zone, no solid, no interact, exactly as before.
-// The north wall, the bar and Milo are unchanged.
+// The v1 kit stacked the window ABOVE the door. The user sent a
+// close-up (`image-276f9408.png`) and corrected it: in the picture
+// the door and the window are SIDE BY SIDE — the door on the left
+// (west), the window on the right (east) at the same height as the
+// door's upper part. The window is NOT above the door. v1.1 moves
+// the window east of the door, makes the door tall and narrow with
+// vertical planks and a brass knob on its right side at middle
+// height, keeps the wreath with its red bow, and puts the monstera
+// on the floor below the window. The teal couch with the orange
+// plaid blanket sits below (south of) the door, like the close-up.
+// All inside the west wall band (x < 200), clear of the wainscot,
+// the stairs and the floor. The door stays decorative: visual
+// only, no zone, no solid, no interact, exactly as before. The
+// north wall, the bar and Milo are unchanged.
 //
 // The module reads globalThis.localStorage (guarded) — tests install
 // the same Map-backed stub the bread-shop tests use.
@@ -21,6 +21,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
   AGORA_WEST_WALL_MARKER,
+  AGORA_WEST_WALL_V11_MARKER,
   AGORA_WALL_WAINSCOT,
   RoomLayout,
 } from '../src/village/RoomLayout.js';
@@ -32,13 +33,19 @@ import { MILO_POSITION } from '../src/village/miloState.js';
 // The west wall band is the strip left of it (x 0..200, 200px wide,
 // full height). The upstairs stairs sit on the west side of the
 // floor at (215, 500, 70, 110) — wall decor must keep clear of them.
+// The teal couch with the orange plaid blanket is at
+// (240, 340, 200, 60), just south of the door.
 const BOUNDARY = { minX: 200, maxX: 1100, minY: 200, maxY: 650 };
 const WALL_YELLOW = 0xfcc960;
 const WEST_WALL_WIDTH = 200;
 const STAIRS = { x: 215, y: 500, w: 70, h: 110 };
-// The old door, for "smaller than before" assertions.
-const OLD_DOOR = { x: 55, y: 250, w: 90, h: 150 };
-const OLD_WINDOW = { x: 45, y: 70, w: 120, h: 100 };
+const COUCH = { x: 240, y: 340, w: 200, h: 60 };
+// The v1 layout, for "no longer stacked" assertions.
+const V1_DOOR = { x: 55, y: 215, w: 90, h: 130 };
+const V1_WINDOW = { x: 35, y: 45, w: 130, h: 120 };
+// The v1.1 layout.
+const DOOR = { x: 10, y: 30, w: 75, h: 300 };
+const WINDOW = { x: 95, y: 30, w: 75, h: 160 };
 
 // Recording stand-in for a Phaser Graphics object: records every
 // draw call together with the active fill / line style at the time,
@@ -114,74 +121,124 @@ function rectsIntersect(a, b) {
 }
 
 describe('marker', () => {
-  it('carries the kit marker', () => {
+  it('carries the v1.1 kit marker', () => {
+    expect(AGORA_WEST_WALL_V11_MARKER).toBe('sq-agora-west-wall-v1.1');
+  });
+
+  it('keeps the v1 marker so a v1 grep still matches', () => {
     expect(AGORA_WEST_WALL_MARKER).toBe('sq-agora-west-wall-v1');
   });
 });
 
-describe('the door is smaller and better proportioned', () => {
-  it('the door body is 90x130 — shorter than the old 90x150', () => {
+describe('the door is tall and narrow with vertical planks', () => {
+  it('the door body is 75x300 — tall and narrow, like the close-up', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     const door = fillRects(gfx, 0x7a4a28).find(
-      (c) => c.args[0] === 55 && c.args[1] === 215 && c.args[2] === 90 && c.args[3] === 130,
+      (c) => c.args[0] === DOOR.x && c.args[1] === DOOR.y && c.args[2] === DOOR.w && c.args[3] === DOOR.h,
     );
-    expect(door, 'door body (55, 215, 90, 130) in #7a4a28').toBeDefined();
-    // Smaller in area than the old door, and wider relative to
-    // its height (0.69, not 0.60) — it no longer towers.
-    expect(90 * 130).toBeLessThan(OLD_DOOR.w * OLD_DOOR.h);
-    expect(90 / 130).toBeGreaterThan(OLD_DOOR.w / OLD_DOOR.h);
+    expect(door, 'door body (10, 30, 75, 300) in #7a4a28').toBeDefined();
+    // Four times as tall as it is wide, narrower and taller than
+    // the v1 door (90x130) — it reads as a tall plank door.
+    expect(DOOR.h / DOOR.w).toBe(4);
+    expect(DOOR.w).toBeLessThan(V1_DOOR.w);
+    expect(DOOR.h).toBeGreaterThan(V1_DOOR.h);
   });
 
-  it('the old tall door is gone', () => {
+  it('the old short wide door is gone', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     const old = fillRects(gfx, 0x7a4a28).find(
-      (c) => c.args[0] === OLD_DOOR.x && c.args[1] === OLD_DOOR.y
-        && c.args[2] === OLD_DOOR.w && c.args[3] === OLD_DOOR.h,
+      (c) => c.args[0] === V1_DOOR.x && c.args[1] === V1_DOOR.y
+        && c.args[2] === V1_DOOR.w && c.args[3] === V1_DOOR.h,
     );
-    expect(old, 'old door (55, 250, 90, 150) must not be painted').toBeUndefined();
+    expect(old, 'old door (55, 215, 90, 130) must not be painted').toBeUndefined();
+  });
+
+  it('vertical plank lines run the height of the door, plus a mid rail', () => {
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    const planks = gfx.calls.filter(
+      (c) => c.method === 'lineBetween' && c.args[0] === c.args[2]
+        && c.args[0] >= DOOR.x && c.args[0] <= DOOR.x + DOOR.w
+        && c.args[1] === 40 && c.args[3] === 320,
+    );
+    expect(planks.length, 'four vertical plank lines').toBeGreaterThanOrEqual(4);
+    // The mid rail: a horizontal line across the door at y=185.
+    const rail = gfx.calls.find(
+      (c) => c.method === 'lineBetween' && c.args[0] === 17 && c.args[1] === 185
+        && c.args[2] === 78 && c.args[3] === 185,
+    );
+    expect(rail, 'mid rail across the door at y=185').toBeDefined();
+  });
+
+  it('the brass knob is on the door’s right side at middle height', () => {
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    const knob = gfx.calls.find(
+      (c) => c.method === 'fillCircle' && c.fill === 0xfbbf24 && c.args[0] === 78 && c.args[1] === 180,
+    );
+    expect(knob, 'brass knob at (78, 180)').toBeDefined();
+    // Right side of the door (door centre x=47) and at its middle
+    // height (door y 30..330, middle 180), like the close-up.
+    expect(78).toBeGreaterThan(DOOR.x + DOOR.w / 2);
+    expect(180).toBe(DOOR.y + DOOR.h / 2);
   });
 });
 
-describe('the window sits directly above the door', () => {
-  it('the window is larger than the old one and framed', () => {
+describe('the window is side by side with the door — not above it', () => {
+  it('the window is east of the door and their heights overlap', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     const win = fillRects(gfx, 0xfdf3d8).find(
-      (c) => c.args[0] === 35 && c.args[1] === 45 && c.args[2] === 130 && c.args[3] === 120,
+      (c) => c.args[0] === WINDOW.x && c.args[1] === WINDOW.y && c.args[2] === WINDOW.w && c.args[3] === WINDOW.h,
     );
-    expect(win, 'window frame (35, 45, 130, 120) in #fdf3d8').toBeDefined();
-    expect(130 * 120).toBeGreaterThan(OLD_WINDOW.w * OLD_WINDOW.h);
-    // Ink frame around it.
+    expect(win, 'window frame (95, 30, 75, 160) in #fdf3d8').toBeDefined();
+    // Side by side: the window starts east of where the door ends.
+    expect(WINDOW.x).toBeGreaterThan(DOOR.x + DOOR.w);
+    // Same height as the door's upper part: tops aligned, and the
+    // window's vertical centre sits inside the door's y-range.
+    expect(WINDOW.y).toBe(DOOR.y);
+    const winCentreY = WINDOW.y + WINDOW.h / 2;
+    expect(winCentreY).toBeGreaterThanOrEqual(DOOR.y);
+    expect(winCentreY).toBeLessThanOrEqual(DOOR.y + DOOR.h);
+    // The window is NOT above the door: its bottom is far above
+    // the door's bottom, and the two overlap vertically.
+    expect(WINDOW.y + WINDOW.h).toBeLessThan(DOOR.y + DOOR.h);
+    expect(WINDOW.y).toBeLessThan(DOOR.y + DOOR.h);
+  });
+
+  it('the old stacked window above the door is gone', () => {
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    const old = fillRects(gfx, 0xfdf3d8).find(
+      (c) => c.args[0] === V1_WINDOW.x && c.args[1] === V1_WINDOW.y
+        && c.args[2] === V1_WINDOW.w && c.args[3] === V1_WINDOW.h,
+    );
+    expect(old, 'old window (35, 45, 130, 120) must not be painted').toBeUndefined();
+  });
+
+  it('the window is framed with sky glass and mullions', () => {
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     const frame = gfx.calls.find(
-      (c) => c.method === 'strokeRect' && c.args[0] === 35 && c.args[1] === 45
-        && c.args[2] === 130 && c.args[3] === 120,
+      (c) => c.method === 'strokeRect' && c.args[0] === WINDOW.x && c.args[1] === WINDOW.y
+        && c.args[2] === WINDOW.w && c.args[3] === WINDOW.h,
     );
     expect(frame, 'ink frame around the window').toBeDefined();
-    // Sky glass inside it.
     const glass = fillRects(gfx, 0xbae6fd).find(
-      (c) => c.args[0] === 42 && c.args[1] === 52 && c.args[2] === 116 && c.args[3] === 106,
+      (c) => c.args[0] === 101 && c.args[1] === 36 && c.args[2] === 63 && c.args[3] === 148,
     );
-    expect(glass, 'sky glass (42, 52, 116, 106) in #bae6fd').toBeDefined();
+    expect(glass, 'sky glass (101, 36, 63, 148) in #bae6fd').toBeDefined();
   });
 
-  it('the window is centred over the door with a small gap, not floating far above it', () => {
-    // Window bottom y=165, door top y=215: a 50px gap (the old
-    // gap was 80px, and the window was offset from the door).
-    const winBottom = 45 + 120;
-    const doorTop = 215;
-    expect(doorTop - winBottom).toBeGreaterThanOrEqual(30);
-    expect(doorTop - winBottom).toBeLessThanOrEqual(80);
-    // Centres aligned: window centre x=100, door centre x=100.
-    expect(35 + 130 / 2).toBe(55 + 90 / 2);
-    // The window is wider than the door, like the picture.
-    expect(130).toBeGreaterThan(90);
-  });
-
-  it('three plants sit on the sill', () => {
+  it('one small plant sits on the window sill', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    const plants = gfx.calls.filter(
-      (c) => c.method === 'fillCircle' && c.fill === 0x15803d && c.args[1] === 157,
+    const sill = fillRects(gfx, 0x7a4a28).find(
+      (c) => c.args[0] === 90 && c.args[1] === 190 && c.args[2] === 85 && c.args[3] === 10,
     );
-    expect(plants.map((c) => c.args[0])).toEqual([55, 100, 145]);
+    expect(sill, 'sill (90, 190, 85, 10) in #7a4a28').toBeDefined();
+    const plant = gfx.calls.find(
+      (c) => c.method === 'fillCircle' && c.fill === 0x15803d && c.args[0] === 150 && c.args[1] === 176,
+    );
+    expect(plant, 'sill plant leaves at (150, 176)').toBeDefined();
+    const pot = fillRects(gfx, 0xd96c3f).find(
+      (c) => c.args[0] === 144 && c.args[1] === 182 && c.args[2] === 12 && c.args[3] === 8,
+    );
+    expect(pot, 'sill plant pot (144, 182, 12, 8)').toBeDefined();
   });
 });
 
@@ -193,65 +250,91 @@ describe('the wreath has a real red bow', () => {
     );
     // Two loops + two tails.
     expect(redTris.length).toBeGreaterThanOrEqual(4);
-    // Loops flank the knot at (100, 272): one triangle reaches
+    // Loops flank the knot at (47, 142): one triangle reaches
     // left of it, one reaches right of it.
     const xs = redTris.flatMap((c) => [c.args[0], c.args[2], c.args[4]]);
-    expect(Math.min(...xs)).toBeLessThan(100);
-    expect(Math.max(...xs)).toBeGreaterThan(100);
-    // The knot: a red circle at (100, 272).
+    expect(Math.min(...xs)).toBeLessThan(47);
+    expect(Math.max(...xs)).toBeGreaterThan(47);
+    // The knot: a red circle at (47, 142), at the bottom centre
+    // of the wreath ring (centre 47, 120, r 20).
     const knot = gfx.calls.find(
+      (c) => c.method === 'fillCircle' && c.fill === 0xdc2626 && c.args[0] === 47 && c.args[1] === 142,
+    );
+    expect(knot, 'bow knot circle at (47, 142)').toBeDefined();
+  });
+
+  it('the old bow knot and wreath positions are gone', () => {
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    const oldKnot = gfx.calls.find(
       (c) => c.method === 'fillCircle' && c.fill === 0xdc2626 && c.args[0] === 100 && c.args[1] === 272,
     );
-    expect(knot, 'bow knot circle at (100, 272)').toBeDefined();
-  });
-
-  it('the old lone red dot below the wreath is gone', () => {
-    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    const dot = gfx.calls.find(
-      (c) => c.method === 'fillCircle' && c.fill === 0xdc2626 && c.args[0] === 100 && c.args[1] === 314,
-    );
-    expect(dot, 'old bow dot at (100, 314) must not be painted').toBeUndefined();
-  });
-
-  it('the wreath ring is still on the door', () => {
-    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    const wreath = gfx.calls.find(
+    expect(oldKnot, 'old bow knot at (100, 272) must not be painted').toBeUndefined();
+    const oldWreath = gfx.calls.find(
       (c) => c.method === 'fillCircle' && c.fill === 0x166534 && c.args[0] === 100 && c.args[1] === 252,
     );
-    expect(wreath, 'wreath green circle at (100, 252)').toBeDefined();
+    expect(oldWreath, 'old wreath at (100, 252) must not be painted').toBeUndefined();
+  });
+
+  it('the wreath ring is on the door’s upper part', () => {
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    const wreath = gfx.calls.find(
+      (c) => c.method === 'fillCircle' && c.fill === 0x166534 && c.args[0] === 47 && c.args[1] === 120,
+    );
+    expect(wreath, 'wreath green circle at (47, 120)').toBeDefined();
   });
 });
 
-describe('the monstera stands on the floor beside the door', () => {
-  it('a terracotta pot sits at the base of the west wall, clear of the wainscot', () => {
+describe('the monstera stands on the floor below the window', () => {
+  it('a terracotta pot sits below the window, clear of the wainscot', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     const pot = fillRects(gfx, 0xd96c3f).find(
-      (c) => c.args[0] === 138 && c.args[1] === 590 && c.args[2] === 40 && c.args[3] === 32,
+      (c) => c.args[0] === 125 && c.args[1] === 470 && c.args[2] === 40 && c.args[3] === 32,
     );
-    expect(pot, 'monstera pot (138, 590, 40, 32) in #d96c3f').toBeDefined();
-    // Pot ends at x=178, exactly where the wainscot starts — it
-    // stands in front of the wall base, not on top of it.
-    expect(138 + 40).toBeLessThanOrEqual(BOUNDARY.minX - 22);
+    expect(pot, 'monstera pot (125, 470, 40, 32) in #d96c3f').toBeDefined();
+    // Below the window (window bottom y=190) and east of the door.
+    expect(470).toBeGreaterThan(WINDOW.y + WINDOW.h);
+    expect(125).toBeGreaterThan(DOOR.x + DOOR.w);
   });
 
-  it('big green leaves rise beside the door, inside the wall band', () => {
+  it('the old monstera pot at the wall base is gone', () => {
+    const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
+    const old = fillRects(gfx, 0xd96c3f).find(
+      (c) => c.args[0] === 138 && c.args[1] === 590 && c.args[2] === 40 && c.args[3] === 32,
+    );
+    expect(old, 'old monstera pot (138, 590, 40, 32) must not be painted').toBeUndefined();
+  });
+
+  it('big green leaves rise below the window sill, inside the wall band', () => {
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     // Monstera leaves only: green ellipses on the west wall
-    // (centre x < 200, centre y >= 350 — the bar's plant is at
-    // x ~720 and the sill plants are circles, not ellipses).
+    // (centre x < 200, centre y >= 240 — the bar's plant is at
+    // x ~720 and the sill plant is a circle, not an ellipse).
     const leaves = gfx.calls.filter(
-      (c) => c.method === 'fillEllipse' && c.fill === 0x15803d && c.args[0] < 200 && c.args[1] >= 350,
+      (c) => c.method === 'fillEllipse' && c.fill === 0x15803d && c.args[0] < 200 && c.args[1] >= 240,
     );
-    expect(leaves.length).toBeGreaterThanOrEqual(4);
+    expect(leaves.length).toBeGreaterThanOrEqual(5);
     for (const leaf of leaves) {
       const [cx, cy, w, h] = leaf.args;
       expect(cx + w / 2, 'leaf stays inside the west wall band').toBeLessThanOrEqual(WEST_WALL_WIDTH);
       expect(cx - w / 2).toBeGreaterThanOrEqual(0);
+      expect(cy, 'leaf is below the window sill').toBeGreaterThanOrEqual(200);
     }
-    // The tallest leaf reaches just below the door (door bottom
-    // y=345) — the plant reads as big, like the picture.
+    // The tallest leaf reaches just below the window sill (y=200)
+    // — the plant reads as big, like the close-up.
     const top = Math.min(...leaves.map((c) => c.args[1] - c.args[3] / 2));
-    expect(top).toBeLessThanOrEqual(360);
+    expect(top).toBeLessThanOrEqual(260);
+  });
+});
+
+describe('the couch sits below the door, like the close-up', () => {
+  it('the teal couch with the plaid blanket is south of the door', () => {
+    const couch = (agora.floors[0]?.zones || []).find(
+      (z) => z.type === 'couch' && z.x === COUCH.x && z.y === COUCH.y,
+    );
+    expect(couch, 'southwest couch (240, 340, 200, 60) exists').toBeDefined();
+    // The door's bottom edge (y=330) is north of the couch's top
+    // edge (y=340): the couch reads as below the door.
+    expect(DOOR.y + DOOR.h).toBeLessThanOrEqual(COUCH.y);
   });
 });
 
@@ -272,10 +355,10 @@ describe('everything stays on the wall — clear of the stairs and the floor', (
     const { gfx } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
     // Door, window, sill, monstera pot: the wall items this kit owns.
     const items = [
-      fillRects(gfx, 0x7a4a28).find((c) => c.args[0] === 55 && c.args[1] === 215),
-      fillRects(gfx, 0xfdf3d8).find((c) => c.args[0] === 35 && c.args[1] === 45),
-      fillRects(gfx, 0x7a4a28).find((c) => c.args[0] === 30 && c.args[1] === 165),
-      fillRects(gfx, 0xd96c3f).find((c) => c.args[0] === 138 && c.args[1] === 590),
+      fillRects(gfx, 0x7a4a28).find((c) => c.args[0] === DOOR.x && c.args[1] === DOOR.y),
+      fillRects(gfx, 0xfdf3d8).find((c) => c.args[0] === WINDOW.x && c.args[1] === WINDOW.y),
+      fillRects(gfx, 0x7a4a28).find((c) => c.args[0] === 90 && c.args[1] === 190),
+      fillRects(gfx, 0xd96c3f).find((c) => c.args[0] === 125 && c.args[1] === 470),
     ];
     for (const item of items) {
       expect(item, 'wall item is painted').toBeDefined();
@@ -289,11 +372,11 @@ describe('everything stays on the wall — clear of the stairs and the floor', (
     // x=215 and the floor interior starts at x=200, so nothing
     // drawn for the wall can reach either.
     const wallRects = [
-      { x: 55, y: 215, w: 90, h: 130 }, // door
-      { x: 35, y: 45, w: 130, h: 120 }, // window
-      { x: 30, y: 165, w: 140, h: 10 }, // sill
-      { x: 138, y: 590, w: 40, h: 32 }, // monstera pot
-      { x: 126, y: 355, w: 71, h: 267 }, // monstera leaves (bounding box)
+      { x: DOOR.x, y: DOOR.y, w: DOOR.w, h: DOOR.h }, // door
+      { x: WINDOW.x, y: WINDOW.y, w: WINDOW.w, h: WINDOW.h }, // window
+      { x: 90, y: 190, w: 85, h: 10 }, // sill
+      { x: 125, y: 470, w: 40, h: 32 }, // monstera pot
+      { x: 117, y: 240, w: 61, h: 230 }, // monstera leaves (bounding box)
     ];
     const floorInterior = { x: BOUNDARY.minX, y: BOUNDARY.minY, w: BOUNDARY.maxX - BOUNDARY.minX, h: BOUNDARY.maxY - BOUNDARY.minY };
     for (const r of wallRects) {
@@ -307,7 +390,7 @@ describe('everything stays on the wall — clear of the stairs and the floor', (
 describe('the door stays decorative — no function changed', () => {
   it('no interact zone or solid zone intersects the door rect', () => {
     const { layout } = drawLayoutWithRecorder('agora-houston', 'Agora', agora, 0);
-    const door = { x: 55, y: 215, w: 90, h: 130 };
+    const door = { x: DOOR.x, y: DOOR.y, w: DOOR.w, h: DOOR.h };
     for (const z of layout.interactZones) {
       expect(rectsIntersect(door, z), `interact zone ${JSON.stringify(z)} touches the door`).toBe(false);
     }
