@@ -71,8 +71,11 @@ describe('resolveEntryRadius: old defaults become 200, real choices win', () => 
 });
 
 describe('every room type reports 200', () => {
-  it('every featured room in ROOMS is 200m (all 11)', () => {
-    expect(ROOMS.length).toBe(11);
+  // Agora Practice Room v1 (`sq-practice-room-v1`): the
+  // practice room is the 12th featured room, also 200m — the
+  // count pins the roster, so it grows by one with this kit.
+  it('every featured room in ROOMS is 200m (all 12)', () => {
+    expect(ROOMS.length).toBe(12);
     for (const room of ROOMS) {
       expect(room.radiusMeters).toBe(200);
     }
@@ -81,6 +84,7 @@ describe('every room type reports 200', () => {
     expect(ROOMS.find((r) => r.id === 'hermann-park').radiusMeters).toBe(200);
     expect(ROOMS.find((r) => r.id === 'shepherd-park').radiusMeters).toBe(200);
     expect(ROOMS.find((r) => r.id === 'agora-houston').radiusMeters).toBe(200);
+    expect(ROOMS.find((r) => r.id === 'agora-practice').radiusMeters).toBe(200);
   });
 
   it('a new user-created room defaults to 200, an explicit radius still wins', () => {

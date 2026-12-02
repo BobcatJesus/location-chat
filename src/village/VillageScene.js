@@ -93,6 +93,18 @@ import {
   AGORA_NORTH_WALL_IMAGE_KEY,
   AGORA_NORTH_WALL_IMAGE_PATH,
 } from './agoraNorthWall.js';
+// Agora Practice Room v1 (`sq-practice-room-v1`): the whole
+// reference illustration as the practice room's background, and
+// the painted Milo's talk/click spots (no code Milo sprite is
+// spawned there — the painted Milo IS Milo).
+import {
+  PRACTICE_ROOM_IMAGE_KEY,
+  PRACTICE_ROOM_IMAGE_PATH,
+  PRACTICE_MILO,
+  isPaintedMiloTalkPoint,
+  isPaintedMiloClick,
+  isPaintedMiloOrderRange,
+} from './layouts/agoraPractice.js';
 import { normalizeAvatarModel } from '../game/entities/avatarModels';
 import { isOutdoorLocation } from './outdoorRoomDetection.js';
 
@@ -650,6 +662,11 @@ export class VillageScene extends Phaser.Scene {
     // are suppressed on the ground floor. Same guard as the west
     // panel: missing texture, yellow wall fill shows instead.
     this.load.image(AGORA_NORTH_WALL_IMAGE_KEY, AGORA_NORTH_WALL_IMAGE_PATH);
+    // Agora Practice Room v1 (`sq-practice-room-v1`): the whole
+    // reference illustration as the practice room's background.
+    // Loaded here so RoomLayout can place it (guarded: if the
+    // texture is missing the carpet fill shows instead).
+    this.load.image(PRACTICE_ROOM_IMAGE_KEY, PRACTICE_ROOM_IMAGE_PATH);
     this.load.image('sq-jackolantern', '/assets/sprites/halloween/jackolantern.png');
     this.load.image('sq-ghost', '/assets/sprites/halloween/ghost.png');
     this.load.image('sq-batmist', '/assets/sprites/halloween/bat-mist.png');
@@ -1161,6 +1178,18 @@ export class VillageScene extends Phaser.Scene {
       if (milo
         && Math.hypot(ptr.worldX - milo.gx, ptr.worldY - (milo.gy - MILO_DISPLAY_HEIGHT / 2)) < MILO_CLICK_RADIUS
         && Math.hypot(this.player.gx - milo.gx, this.player.gy - milo.gy) <= MILO_ORDER_RADIUS) {
+        this._openMiloPanel();
+        this.target = null;
+        return;
+      }
+      // Agora Practice Room v1 (`sq-practice-room-v1`): click
+      // the PAINTED Milo's face to talk to her — same pattern,
+      // measured to her painted spot behind the bar. No code
+      // Milo sprite exists in the practice room, so this is the
+      // only way to open her panel there.
+      if (this._isPracticeRoom()
+        && isPaintedMiloClick(ptr.worldX, ptr.worldY)
+        && isPaintedMiloOrderRange(this.player.gx, this.player.gy)) {
         this._openMiloPanel();
         this.target = null;
         return;
@@ -1913,6 +1942,10 @@ export class VillageScene extends Phaser.Scene {
     // bar hang spot is 10px from her, and a light string in hand
     // still wins).
     if (this._nearMilo()) return 'milo';
+    // Agora Practice Room v1 (`sq-practice-room-v1`): the
+    // painted Milo wins the E key the same way, so talking to
+    // her works even though no code Milo sprite exists there.
+    if (this._nearPaintedMilo()) return 'milo';
     // Coffee bar mobile (`sq-coffee-bar-mobile-v1`): the Agora coffee
     // bar gets its own kind, so the phone's interact button shows a
     // coffee mug instead of a beer mug there.
@@ -2275,16 +2308,21 @@ export class VillageScene extends Phaser.Scene {
 
   _openMiloPanel() {
     const milo = this._miloNpc();
-    if (!milo) return;
-    // Opening her panel IS the hello — same pattern as the drink
-    // card (see _tryBuyDrink): it records 'bartender-talk', which
-    // completes "Say Hello to the Bartender" in the Agora and
-    // advances step 1 of the Bartender's Errand.
-    this.questManager?.recordEvent('bartender-talk');
+    // Agora Practice Room v1 (`sq-practice-room-v1`): the panel
+    // also opens for the PAINTED Milo — no code Milo sprite
+    // exists in the practice room, so fall back to her painted
+    // spot for the panel anchor. The quest event is recorded
+    // only for the live Milo (the practice room has no quests).
+    const painted = !milo && this._isPracticeRoom();
+    if (!milo && !painted) return;
+    if (milo) this.questManager?.recordEvent('bartender-talk');
     this._miloPanel?.destroy();
     this._miloPanel = null;
     this._buildMiloPanel();
-    this._miloPanel.setPosition(milo.gx, milo.gy - 60).setVisible(true);
+    const anchor = milo
+      ? { x: milo.gx, y: milo.gy - 60 }
+      : { x: PRACTICE_MILO.PANEL_ANCHOR.x, y: PRACTICE_MILO.PANEL_ANCHOR.y };
+    this._miloPanel.setPosition(anchor.x, anchor.y).setVisible(true);
     this._miloPanelUntil = this.time.now + MILO_PANEL_TIMEOUT_MS;
   }
 
@@ -2301,14 +2339,27 @@ export class VillageScene extends Phaser.Scene {
   async _buyFromMilo(kind) {
     this._closeMiloPanel();
     const milo = this._miloNpc();
-    if (!milo) return;
+    // Agora Practice Room v1 (`sq-practice-room-v1`): the
+    // painted Milo also sells — the panel opened for her, so
+    // the purchase must work too. The serve bubble anchors to
+    // her painted spot instead of an NPC.
+    const painted = !milo && this._isPracticeRoom();
+    if (!milo && !painted) return;
+    // The serve bubble anchors to an NPC-shaped object — the
+    // painted Milo has no NPC, so give it her painted spot.
+    const server = milo || {
+      gx: PRACTICE_MILO.TALK_POINT.x,
+      gy: PRACTICE_MILO.TALK_POINT.y,
+      name: 'Milo',
+      id: 'agora-practice::milo',
+    };
     let res;
     if (kind === 'coffee') res = await this.buyCoffeeFromShop();
     else if (kind === 'cocoa' || kind === 'iced-coffee') res = await this.buyBarDrink(kind);
     else return;
     if (!res?.ok) {
       if (res?.reason === 'not-enough-coins') {
-        this._serveBubbleNpc = milo;
+        this._serveBubbleNpc = server;
         this._serveBubbleText = MILO_BROKE_LINE;
         this._serveBubbleUntil = this.time.now + 2600;
         this._serveBubbleFrom = 0;
@@ -2316,7 +2367,7 @@ export class VillageScene extends Phaser.Scene {
       return;
     }
     const label = kind === 'coffee' ? 'Coffee' : kind === 'cocoa' ? 'Hot cocoa' : 'Iced coffee';
-    this._announceOrder(milo, label);
+    this._announceOrder(server, label);
   }
 
   _orderFromCard(beer) {
@@ -2462,6 +2513,25 @@ export class VillageScene extends Phaser.Scene {
     return Math.hypot(this.player.gx - milo.gx, this.player.gy - milo.gy) <= MILO_TALK_RADIUS
       ? milo
       : null;
+  }
+
+  // Agora Practice Room v1 (`sq-practice-room-v1`): true only
+  // in the practice room (roomId or layout id 'agora-practice').
+  _isPracticeRoom() {
+    return String(this.roomId || '').toLowerCase() === 'agora-practice'
+      || String(this.layout?.id || '').toLowerCase() === 'agora-practice';
+  }
+
+  // Agora Practice Room v1 (`sq-practice-room-v1`): the PAINTED
+  // Milo in the reference illustration — no code Milo sprite is
+  // spawned in the practice room (she would double the painted
+  // one), so talk range is measured to her painted spot behind
+  // the bar instead. Returns her painted position when the
+  // player is close enough to talk, else null. Same radii as
+  // the live Milo, so the feel is identical.
+  _nearPaintedMilo() {
+    if (!this._isPracticeRoom() || !this.player) return null;
+    return isPaintedMiloTalkPoint(this.player.gx, this.player.gy) ? PRACTICE_MILO : null;
   }
 
   _enqueueDrinkOrder(socketId, beer) {

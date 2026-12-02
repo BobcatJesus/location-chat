@@ -41,6 +41,7 @@ import { isOutdoorLocation } from './outdoorRoomDetection.js';
 import { bookstore } from './layouts/bookstore.js';
 import { library } from './layouts/library.js';
 import { agora } from './layouts/agora.js';
+import { agoraPractice } from './layouts/agoraPractice.js';
 import { home } from './layouts/home.js';
 import { isHomeRoom } from './homeStorage.js';
 import { getDistanceMeters } from '../geo';
@@ -697,11 +698,18 @@ export default function VillageCanvas({ room, profile, onLeave, onReturnHome, lo
     || normalizedRoom?.amenity === 'library'
     || normalizedRoom?.tags?.amenity === 'library'
     || normalizedRoom?.shop === 'library';
+  // Agora Practice Room v1 (`sq-practice-room-v1`): checked
+  // BEFORE the Agora force below — 'agora-practice' contains
+  // 'agora', so without this the practice room would get the
+  // live Agora layout. An approved user layout still wins (see
+  // explicitLayout below), as with every other room.
+  const forcePracticeLayout = roomId === 'agora-practice' || roomDescriptor.includes('agora-practice');
   // Agora: use the furnished big-space layout (layouts/agora.js) instead
   // of the auto-generated two-level scaffold its building:levels=2
   // would otherwise force. An approved user layout still wins (see
   // explicitLayout below), as with every other room.
-  const forceAgoraLayout = roomId === 'agora-houston' || roomDescriptor.includes('agora');
+  const forceAgoraLayout = !forcePracticeLayout
+    && (roomId === 'agora-houston' || roomDescriptor.includes('agora'));
   // Your Place: use the furnished home layout (layouts/home.js) for
   // `home-<owner>` room ids, instead of the auto-generated scaffold.
   // An approved user layout still wins (see explicitLayout below),
@@ -835,15 +843,17 @@ export default function VillageCanvas({ room, profile, onLeave, onReturnHome, lo
     const explicitLayout = approvedLayout
       || (forceHomeLayout
         ? home
-        : forceLibraryLayout
-          ? library
-          : forceBookstoreLayout
-            ? bookstore
-            : forceAgoraLayout
-              ? agora
-              : (outdoorMode || shouldForceMultiLevelScaffold
-                ? buildAutoLayout(roomId, normalizedRoom?.name || '', normalizedRoom?.amenity || '', normalizedRoom?.shop || '', roomFootprint || null, normalizedRoom)
-                : null));
+        : forcePracticeLayout
+          ? agoraPractice
+          : forceLibraryLayout
+            ? library
+            : forceBookstoreLayout
+              ? bookstore
+              : forceAgoraLayout
+                ? agora
+                : (outdoorMode || shouldForceMultiLevelScaffold
+                  ? buildAutoLayout(roomId, normalizedRoom?.name || '', normalizedRoom?.amenity || '', normalizedRoom?.shop || '', roomFootprint || null, normalizedRoom)
+                  : null));
 
     VillageScene._boot = {
       roomId,
@@ -964,7 +974,7 @@ export default function VillageCanvas({ room, profile, onLeave, onReturnHome, lo
       setTotalFloors(1);
       setStairScaffoldActive(false);
     };
-  }, [roomSignature, roomId, outdoorMode, forceBookstoreLayout, forceLibraryLayout, forceAgoraLayout, forceHomeLayout, preferredCameraMode, shouldForceMultiLevelScaffold, approvedLayout]);
+  }, [roomSignature, roomId, outdoorMode, forceBookstoreLayout, forceLibraryLayout, forceAgoraLayout, forcePracticeLayout, forceHomeLayout, preferredCameraMode, shouldForceMultiLevelScaffold, approvedLayout]);
 
   const toggleEditor = () => {
     const scene = gameRef.current?.scene?.getScene('VillageScene');

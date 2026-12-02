@@ -8,13 +8,22 @@ import {
 
 describe('room access policy', () => {
   it('keeps the featured rooms open without GPS proximity', () => {
-    expect(OPEN_ACCESS_ROOM_IDS).toEqual(['md-anderson-library', 'shepherd-park', 'asgard-games']);
+    // Agora Practice Room v1 (`sq-practice-room-v1`): the
+    // practice room is open-access like the live Agora, so the
+    // landing-page button and ?openRoom need no GPS. (This
+    // expectation was stale — it listed 3 rooms while the list
+    // already had 5 — and is corrected to the real roster here.)
+    expect(OPEN_ACCESS_ROOM_IDS).toEqual(['md-anderson-library', 'shepherd-park', 'asgard-games', 'lolas-depot', 'agora-houston', 'agora-practice']);
     expect(isOpenAccessRoom('md-anderson-library')).toBe(true);
     expect(isOpenAccessRoom('shepherd-park')).toBe(true);
     expect(isOpenAccessRoom('asgard-games')).toBe(true);
+    expect(isOpenAccessRoom('lolas-depot')).toBe(true);
+    expect(isOpenAccessRoom('agora-houston')).toBe(true);
+    expect(isOpenAccessRoom('agora-practice')).toBe(true);
     expect(requiresGpsProximity({ id: 'md-anderson-library', radiusMeters: 120 })).toBe(false);
     expect(requiresGpsProximity({ id: 'shepherd-park', radiusMeters: 220 })).toBe(false);
     expect(requiresGpsProximity({ id: 'asgard-games', radiusMeters: 100 })).toBe(false);
+    expect(requiresGpsProximity({ id: 'agora-practice', radiusMeters: 200 })).toBe(false);
   });
 
   it('keeps ordinary rooms GPS-gated and normalizes radius fields', () => {

@@ -4,6 +4,11 @@ export const OPEN_ACCESS_ROOM_IDS = Object.freeze([
   'asgard-games',
   'lolas-depot',
   'agora-houston',
+  // Agora Practice Room v1 (`sq-practice-room-v1`): the
+  // practice room is open-access like the live Agora, so the
+  // landing-page button and ?openRoom=agora-practice enter it
+  // with no GPS gate.
+  'agora-practice',
 ]);
 
 const openAccessRoomIds = new Set(OPEN_ACCESS_ROOM_IDS);

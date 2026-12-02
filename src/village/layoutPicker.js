@@ -3,6 +3,7 @@ import { library } from './layouts/library.js';
 import { asgardGames } from './layouts/asgardGames.js';
 import { bar } from './layouts/bar.js';
 import { agora } from './layouts/agora.js';
+import { agoraPractice } from './layouts/agoraPractice.js';
 import { buildAutoLayout } from './AutoLayout.js';
 
 const NAME_KEYWORDS = [
@@ -31,6 +32,11 @@ function hasStructuredIndoorSource(roomData = null) {
 
 export function pickLayout(roomId = '', roomName = '', amenityTag = '', shopTag = '', roomShape = null, roomData = null) {
   const lower = (roomName + ' ' + roomId).toLowerCase();
+  // Agora Practice Room v1 (`sq-practice-room-v1`): checked
+  // BEFORE the 'agora' catch-all below — 'agora-practice'
+  // contains 'agora', so without this the practice room would
+  // get the live Agora layout.
+  if (lower.includes('agora-practice')) return agoraPractice;
   if (lower.includes('asgard-games') || lower.includes('asgard games')) return asgardGames;
   if (lower.includes('lolas-depot') || lower.includes("lola's depot")) return bar;
   // Agora: the furnished big-space layout (layouts/agora.js), not the

@@ -102,6 +102,25 @@ export const ROOMS = [
     kind: 'gps',
     contributors: ['system']
   },
+  // Agora Practice Room v1 (`sq-practice-room-v1`): the
+  // reference illustration as its own room — a sandbox for
+  // perfecting the look without touching the live Agora. Same
+  // GPS spot as the Agora, nudged ~11m north so its map pin
+  // does not sit exactly on top of the Agora's pin.
+  {
+    id: 'agora-practice',
+    name: 'Agora Practice',
+    lat: 29.7430,
+    lng: -95.4026,
+    radiusMeters: ENTRY_RADIUS_METERS,
+    buildingLevels: 2,
+    tags: {
+      name: 'Agora Practice',
+      'building:levels': '2',
+    },
+    kind: 'gps',
+    contributors: ['system']
+  },
   {
     id: 'downtown-hub',
     name: 'Downtown Plaza',

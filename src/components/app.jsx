@@ -238,7 +238,7 @@ function AvatarStudioPage({
   );
 }
 
-function RetroLandingPage({ onEnter, onOpenShepherdPark, onOpenMdAndersonLibrary, onOpenAsgardGames, onOpenLolasDepot, onOpenAgora, onOpenRiverOaks, onOpenBarnesAndNoble }) {
+function RetroLandingPage({ onEnter, onOpenShepherdPark, onOpenMdAndersonLibrary, onOpenAsgardGames, onOpenLolasDepot, onOpenAgora, onOpenAgoraPractice, onOpenRiverOaks, onOpenBarnesAndNoble }) {
   const referenceArtCandidates = ['/assets/landing-original.png', '/assets/landing-reference.png'];
   const [useReferenceArt, setUseReferenceArt] = useState(true);
   const [referenceArtIndex, setReferenceArtIndex] = useState(0);
@@ -555,6 +555,28 @@ function RetroLandingPage({ onEnter, onOpenShepherdPark, onOpenMdAndersonLibrary
             }}
           >
             🍷 Open Agora
+          </button>
+          {/* Agora Practice Room v1 (`sq-practice-room-v1`):
+              the practice room — the reference illustration as
+              its own room — on the landing page next to the
+              live Agora button, same pill-button pattern. */}
+          <button
+            onClick={onOpenAgoraPractice}
+            style={{
+              padding: '12px 20px',
+              background: '#b45309',
+              border: '3px solid #b45309',
+              color: '#fef3c7',
+              fontWeight: 900,
+              cursor: 'pointer',
+              borderRadius: 999,
+              fontSize: 11,
+              textTransform: 'uppercase',
+              letterSpacing: '0.1em',
+              boxShadow: '0 5px 0 rgba(0,0,0,0.32)',
+            }}
+          >
+            🎨 Agora, practice
           </button>
           {/* River Oaks Preview v1 (`sq-river-oaks-preview-v1`):
               preview the River Oaks Shopping Center map from
@@ -1328,7 +1350,7 @@ function App() {
       radiusMeters: room.radiusMeters,
       ownerId: room.ownerId,
       contributors: room.contributors,
-      icon: room.kind === 'home' ? '🏠' : (room.kind === 'user-created' || room.kind === 'community') ? (room.emoji || '🔥') : { 'starbucks-spring': '☕', 'mcdonalds-practice': '🍟', 'agora-houston': '🍷', 'downtown-hub': '🏙️', 'forest-gate': '🌲', 'sunset-temple': '⛩️', 'hermann-park': '🦆' }[room.id] || '🏛️',
+      icon: room.kind === 'home' ? '🏠' : (room.kind === 'user-created' || room.kind === 'community') ? (room.emoji || '🔥') : { 'starbucks-spring': '☕', 'mcdonalds-practice': '🍟', 'agora-houston': '🍷', 'agora-practice': '🎨', 'downtown-hub': '🏙️', 'forest-gate': '🌲', 'sunset-temple': '⛩️', 'hermann-park': '🦆' }[room.id] || '🏛️',
       blurb: room.kind === 'home'
         ? 'Your place · store things here'
         : (room.kind === 'user-created' || room.kind === 'community')
@@ -2020,6 +2042,7 @@ function App() {
           onOpenAsgardGames={() => openLandingRoom('asgard-games', 'Asgard Games')}
           onOpenLolasDepot={() => openLandingRoom('lolas-depot', "Lola's Depot")}
           onOpenAgora={() => openLandingRoom('agora-houston', 'Agora')}
+          onOpenAgoraPractice={() => openLandingRoom('agora-practice', 'Agora Practice')}
           onOpenRiverOaks={openRiverOaksPreview}
           onOpenBarnesAndNoble={openBarnesAndNoble}
         />

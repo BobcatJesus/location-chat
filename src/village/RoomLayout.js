@@ -53,6 +53,20 @@ import {
   AGORA_NORTH_WALL_IMAGE_KEY,
   AGORA_NORTH_WALL_PANEL,
 } from './agoraNorthWall.js';
+// Agora Practice Room v1 (`sq-practice-room-v1`): the practice
+// room's whole scene is the reference illustration itself —
+// RoomLayout draws that image as the ground-floor background
+// and draws NO zone art there (see _draw's practice branch).
+import {
+  PRACTICE_ROOM_MARKER,
+  PRACTICE_ROOM_IMAGE_KEY,
+  PRACTICE_ROOM_IMAGE_PATH,
+  PRACTICE_ROOM_W,
+  PRACTICE_ROOM_H,
+  PRACTICE_WEST_DOOR_EXIT_LABEL,
+} from './layouts/agoraPractice.js';
+
+export const PRACTICE_ROOM_V1_MARKER = PRACTICE_ROOM_MARKER;
 
 const LABEL_STYLE = {
   fontSize: '8px', fontFamily: 'Courier New, monospace',
@@ -287,6 +301,17 @@ function isAgoraLayout(layout = {}) {
   return id.includes('agora') || name.includes('agora');
 }
 
+// Agora Practice Room v1 (`sq-practice-room-v1`): true only for
+// the practice room (layout id 'agora-practice'). NOTE: it also
+// matches isAgoraLayout above (its id contains 'agora'), so
+// every Agora gate in this file must check practice FIRST —
+// the practice room gets the full reference image, not the
+// live Agora's comic floor / wall panels / zone art.
+function isPracticeRoomLayout(layout = {}) {
+  const id = String(layout?.id || '').toLowerCase();
+  return id === 'agora-practice';
+}
+
 function isParkLayout(layout = {}) {
   const id = String(layout.id || '').toLowerCase();
   const name = String(layout.name || '').toLowerCase();
@@ -411,6 +436,7 @@ export class RoomLayout {
     this.destroyed = false;
     this._westWallImage = null; // Agora image panel (sq-agora-west-wall-image-v1): an Image, not graphics — drawFloor destroys it on redraw
     this._northWallImage = null; // Agora north wall image panel (sq-agora-walls-image-v2): same pattern, placed in _drawAgoraWallItems
+    this._practiceImage = null; // Agora Practice Room v1 (`sq-practice-room-v1`): the whole reference illustration as the ground-floor background — same pattern, destroyed on redraw
     this._agoraCouchIndex = 0; // Agora reskin: alternates couch colours
   }
 
@@ -445,6 +471,8 @@ export class RoomLayout {
     this._westWallImage = null;
     this._northWallImage?.destroy?.();
     this._northWallImage = null;
+    this._practiceImage?.destroy?.();
+    this._practiceImage = null;
     this.escalatorZones = [];
     this.interactZones  = [];
     this.currentZones   = [];
@@ -498,7 +526,10 @@ export class RoomLayout {
     // Agora only, drawn once with the room (no per-frame cost). The
     // outdoor Agora floor (the patio) keeps its grass: the wood floor
     // is for the indoor cafe floors only. Other rooms skip this.
-    if (this._isComicAgora()) {
+    // Practice Room v1 (`sq-practice-room-v1`): NOT the live Agora —
+    // the practice room's floor is the reference image itself (see
+    // below), so the comic floor never draws there.
+    if (this._isComicAgora() && !this._isPracticeRoom()) {
       this._agoraCouchIndex = 0;
       if (!floor.outdoor) this._drawAgoraFloor();
     }
@@ -506,8 +537,36 @@ export class RoomLayout {
     // walls, ground floor only — the dollhouse view. South and east
     // stay open. The patio (outdoor) and the upstairs never get
     // walls; other rooms never reach this gate at all.
-    if (this._isComicAgora() && this.currentFloor === 0 && !floor.outdoor) {
+    // Practice Room v1: the walls are in the reference image, not
+    // drawn — skip this too.
+    if (this._isComicAgora() && this.currentFloor === 0 && !floor.outdoor && !this._isPracticeRoom()) {
       this._drawAgoraWalls();
+    }
+
+    // Agora Practice Room v1 (`sq-practice-room-v1`): the ground
+    // floor IS the reference illustration — the whole 1280x854
+    // picture, 1:1, as the background. Placed here, on top of
+    // the carpet fill (same depth as the wall panels,
+    // DEPTH.GROUND + 1, added after the gfx object so it renders
+    // above it) and tracked in _practiceImage so drawFloor
+    // destroys it on redraw. The patio (floor 1) is the live
+    // Agora's patio and renders normally — no image there.
+    // Guarded like the wall panels: missing texture, the carpet
+    // fill shows instead — no crash, no blank room.
+    if (this._isPracticeRoom() && this.currentFloor === 0
+      && this.scene?.textures?.exists?.(PRACTICE_ROOM_IMAGE_KEY)
+      && typeof this.scene?.add?.image === 'function') {
+      this._practiceImage?.destroy?.();
+      this._practiceImage = this.scene.add.image(
+        PRACTICE_ROOM_W / 2, PRACTICE_ROOM_H / 2, PRACTICE_ROOM_IMAGE_KEY,
+      ).setOrigin(0.5, 0.5)
+        .setDisplaySize(PRACTICE_ROOM_W, PRACTICE_ROOM_H)
+        .setDepth(DEPTH.GROUND + 1);
+      // The west door's label, under the painted door on the
+      // wall — the generic 'door' floor drawing is skipped for
+      // the exit zone (a lit rectangle on the floor would be a
+      // second, fake door), same as the live Agora's west door.
+      this._lbl(PRACTICE_WEST_DOOR_EXIT_LABEL.x, PRACTICE_WEST_DOOR_EXIT_LABEL.y, '🌿 Outside', { ...SIGN_STYLE, backgroundColor: undefined, color: '#2b2b33' }, 0.5, 0);
     }
 
     // Draw all zones
@@ -521,7 +580,10 @@ export class RoomLayout {
     // layout stays exactly as the author left it. Upper floors get
     // no board (one board per room, by the entrance).
     const zonesToDraw = [...(floor.zones || [])];
-    if (this.currentFloor === 0
+    // Practice Room v1 (`sq-practice-room-v1`): no synthetic
+    // notice board — the board would be code art floating on the
+    // reference picture, and the practice room is look-only.
+    if (this.currentFloor === 0 && !this._isPracticeRoom()
       && !zonesToDraw.some((z) => z.type === 'notice_board')) {
       const fb = this.getNoticeBoardFallback();
       if (fb) {
@@ -568,6 +630,16 @@ export class RoomLayout {
   _isAgora() {
     return isAgoraLayout(this.layout)
       || String(this.scene?.roomId || '').toLowerCase() === 'agora-houston';
+  }
+
+  // Agora Practice Room v1 (`sq-practice-room-v1`): true only
+  // for the practice room — layout id 'agora-practice', or the
+  // scene's roomId. Checked BEFORE the Agora gates: the
+  // practice room is not the live Agora, even though its id
+  // contains 'agora'.
+  _isPracticeRoom() {
+    return isPracticeRoomLayout(this.layout)
+      || String(this.scene?.roomId || '').toLowerCase() === 'agora-practice';
   }
 
   // Comic gate (`sq-agora-graphic-novel-v1`): the reskin draws for
@@ -1896,6 +1968,22 @@ export class RoomLayout {
     const s = this.scene;
     const { x, y, w = 0, h = 0 } = z;
 
+    // Agora Practice Room v1 (`sq-practice-room-v1`): the room
+    // IS the reference picture (placed in drawFloor) — NO zone
+    // art is drawn here at all, or it would double the painted
+    // bar, couches, tables, tree and signs. Zones exist only as
+    // invisible registrations: the counter registers as an
+    // interact zone (so E still buys coffee), doors with a
+    // toFloor register as escalator zones (so the west door still
+    // exits to the patio). Solids are registered by drawFloor's
+    // loop, not here. Everything else (wall, boundary, entry,
+    // furniture) is the picture — draw nothing, register nothing.
+    if (this._isPracticeRoom() && this.currentFloor === 0) {
+      if (z.type === 'counter' && z.interact) this.interactZones.push(z);
+      if (z.toFloor !== undefined) this.escalatorZones.push({ x, y, w, h, toFloor: z.toFloor, type: z.type });
+      return;
+    }
+
     switch (z.type) {
 
       case 'wall':
@@ -3025,6 +3113,8 @@ export class RoomLayout {
     this._westWallImage = null;
     this._northWallImage?.destroy?.();
     this._northWallImage = null;
+    this._practiceImage?.destroy?.();
+    this._practiceImage = null;
     this.labels.forEach(l => l.destroy());
     this.labels = [];
   }
