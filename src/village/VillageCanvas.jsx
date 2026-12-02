@@ -10,6 +10,9 @@ import DecorShopPanel from './DecorShopPanel.jsx';
 // Bread Shop v1 (`sq-bread-shop-v1`): the Register-counter bread
 // panel in food-shop rooms.
 import BreadShopPanel from './BreadShopPanel.jsx';
+// Barnes & Noble Cafe v1 (`sq-barnes-noble-cafe-v1`): the cafe
+// menu in Barnes & Noble (coffee / cocoa / iced coffee, 2 coins).
+import BnCafePanel from './BnCafePanel.jsx';
 import NoticeBoardPanel from './NoticeBoardPanel.jsx';
 // Pick-Up Notes v1 (`sq-pickup-notes-v1`): the read popup for one
 // note on the floor.
@@ -436,6 +439,9 @@ export default function VillageCanvas({ room, profile, onLeave, onReturnHome, lo
   // Bread Shop v1 (`sq-bread-shop-v1`): the Register-counter bread
   // shop in a food-shop room.
   const [openBreadShop, setOpenBreadShop] = useState(false);
+  // Barnes & Noble Cafe v1 (`sq-barnes-noble-cafe-v1`): the cafe
+  // menu in Barnes & Noble.
+  const [openBnCafe, setOpenBnCafe] = useState(false);
   // Your Place v1: the storage chest panel, opened from the chest
   // in your home room (E key / click / interact button).
   const [openHomeStorage, setOpenHomeStorage] = useState(false);
@@ -574,6 +580,9 @@ export default function VillageCanvas({ room, profile, onLeave, onReturnHome, lo
     // Bread Shop v1 (`sq-bread-shop-v1`): the Register counter in
     // a food-shop room.
     shop: ['🛒', 'Buy bread'],
+    // Barnes & Noble Cafe v1 (`sq-barnes-noble-cafe-v1`): the cafe
+    // counter in Barnes & Noble.
+    'bn-cafe': ['☕', 'Café — coffee & cocoa'],
   };
   const interactMeta = INTERACT_META[interactKind] || ['✦', 'Interact'];
   const [eventClock, setEventClock] = useState(() => Date.now());
@@ -875,6 +884,9 @@ export default function VillageCanvas({ room, profile, onLeave, onReturnHome, lo
       // Bread Shop v1 (`sq-bread-shop-v1`): opens the Register
       // counter bread panel (DOM) in a food-shop room.
       onOpenBreadShop: () => setOpenBreadShop(true),
+      // Barnes & Noble Cafe v1 (`sq-barnes-noble-cafe-v1`): opens
+      // the cafe menu (DOM) in Barnes & Noble.
+      onOpenBnCafe: () => setOpenBnCafe(true),
       onOpenPlayerBadges: (info) => setOpenPlayerBadges(info),
       // Gift Giver v1 (`sq-gift-giver-v1`): a direct gift offer
       // arrived (show the Accept / Decline prompt) / the prompt
@@ -1507,6 +1519,13 @@ export default function VillageCanvas({ room, profile, onLeave, onReturnHome, lo
           getState={() => gameRef.current?.scene?.getScene('VillageScene')?.decorSystem?.getBreadShopState?.()}
           onBuyBread={(kind) => gameRef.current?.scene?.getScene('VillageScene')?.decorSystem?.buyBread?.(kind) || { ok: false, reason: 'error' }}
           onClose={() => setOpenBreadShop(false)}
+        />
+      )}
+      {openBnCafe && (
+        <BnCafePanel
+          getState={() => gameRef.current?.scene?.getScene('VillageScene')?.bnCafeSystem?.getState?.()}
+          onBuyDrink={(kind) => gameRef.current?.scene?.getScene('VillageScene')?.bnCafeSystem?.buyDrink?.(kind) || { ok: false, reason: 'error' }}
+          onClose={() => setOpenBnCafe(false)}
         />
       )}
       {openPlayerBadges && (

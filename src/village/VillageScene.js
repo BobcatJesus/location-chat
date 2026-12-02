@@ -10,6 +10,10 @@ import { SnowmanQuest } from './SnowmanQuest.js'; // Build a Snowman v1 (`sq-bui
 import { SantaHatSystem } from './SantaHatSystem.js';
 import { SantasPresentSystem } from './SantasPresentSystem.js'; // Santa's Lost Present v1.1 (`sq-santas-lost-present-v1.1`)
 import { KrampusDollSystem } from './KrampusDollSystem.js'; // Krampus Doll v1 (`sq-krampus-doll-v1`)
+// Barnes & Noble Cafe v1 (`sq-barnes-noble-cafe-v1`): a cafe inside
+// Barnes & Noble — a coffee counter where you buy coffee, cocoa,
+// or iced coffee for 2 coins, the same as the Agora bar.
+import { BnCafeSystem } from './BnCafeSystem.js';
 // Temperature System v1 (`sq-temperature-v1`): seasonal cold/warm,
 // warm drinks (cocoa, coffee) and cold drinks (beer, iced coffee).
 import { TemperatureSystem } from './TemperatureSystem.js';
@@ -782,7 +786,11 @@ export class VillageScene extends Phaser.Scene {
     // Noble only, floor 1 only; the system itself no-ops
     // everywhere else.
     this.krampusDollSystem = new KrampusDollSystem(this);
+    // Barnes & Noble Cafe v1 (`sq-barnes-noble-cafe-v1`): a cafe
+    // inside Barnes & Noble (a coffee counter, 2 coins a drink).
+    this.bnCafeSystem = new BnCafeSystem(this);
     this.krampusDollSystem.refresh();
+    this.bnCafeSystem.refresh();
     // Temperature System v1 (`sq-temperature-v1`): fall/winter you
     // are cold (shiver + "You're cold, get a warm drink"),
     // spring/summer you are warm (sweat + "You're warm, get a
@@ -1189,6 +1197,17 @@ export class VillageScene extends Phaser.Scene {
           this.onSystemNotice?.(`😈 You need 50 coins to buy the Krampus doll — you have ${kr.coins ?? 0}.`);
         } else if (kr && kr.reason === 'offline') {
           this.onSystemNotice?.('You seem to be offline — try again when you’re connected.');
+        }
+      } catch {}
+      // Barnes & Noble Cafe v1 (`sq-barnes-noble-cafe-v1`): a
+      // click on the cafe counter while standing close enough
+      // opens the drink menu. Returning here consumes the click —
+      // the counter is the thing you clicked.
+      try {
+        const cf = this.bnCafeSystem?.cafeTapAt(ptr.worldX, ptr.worldY);
+        if (cf && cf.opened) {
+          this.onOpenBnCafe?.();
+          return;
         }
       } catch {}
       // Items + inventory v1: the same click can also count toward a
@@ -1719,6 +1738,10 @@ export class VillageScene extends Phaser.Scene {
       // counter's bread panel (DOM) — the panel itself lists this
       // shop's breads and takes the coins.
       this.onOpenBreadShop?.();
+    } else if (kind === 'bn-cafe') {
+      // Barnes & Noble Cafe v1 (`sq-barnes-noble-cafe-v1`): open
+      // the cafe menu (coffee / cocoa / iced coffee, 2 coins each).
+      this.onOpenBnCafe?.();
     } else if (kind === 'krampus-register') {
       // Krampus Doll v1 (`sq-krampus-doll-v1`): buy the doll at
       // the Check Out counter (50 coins, only while carrying it).
@@ -1797,6 +1820,11 @@ export class VillageScene extends Phaser.Scene {
     // shelves, and standing at it should buy the doll, not browse
     // a shelf.
     if (this.krampusDollSystem?.nearestRegister()) return 'krampus-register';
+    // Barnes & Noble Cafe v1 (`sq-barnes-noble-cafe-v1`): the cafe
+    // counter in Barnes & Noble. Checked before the shelves — the
+    // counter sits in the open floor, and standing at it should
+    // open the menu, not browse a shelf.
+    if (this.bnCafeSystem?.nearestCafe()) return 'bn-cafe';
     if (this._nearestShopCounter() && this._shopStock().length > 0) return 'shop';
     if (this._nearestShelf()) return 'shelf';
     if (this._nearestJukebox()) return 'jukebox';
@@ -1964,6 +1992,30 @@ export class VillageScene extends Phaser.Scene {
     }
     this.socket?.emit('buy_drink', { roomId: this.roomId });
     return { ok: true };
+  }
+
+  /** Barnes & Noble Cafe v1 (`sq-barnes-noble-cafe-v1`): the drink
+   *  presentation after the cafe system has taken the 2 coins and
+   *  emitted `buy_drink` — the drink animation, the temperature
+   *  effect, and the notice. The system owns the transaction
+   *  (balance + spend + emit); this only presents it, so a panel
+   *  retry can never double-charge. Coffee gets the buzz (like the
+   *  Agora coffee); cocoa warms, iced coffee cools. */
+  onBnDrinkBought(kind) {
+    const avatar = this.player?.avatar;
+    if (avatar && typeof avatar.playDrink === 'function') avatar.playDrink();
+    this._drinkAnimUntil = this.time.now + 2600;
+    if (kind === 'coffee') {
+      this._raiseBuzz(this.socket?.id || '__local__');
+      this.onSystemNotice?.('☕ Fresh coffee! -2 coins — enjoy!');
+      this.temperatureSystem?.drinkWarm();
+    } else if (kind === 'cocoa') {
+      this.onSystemNotice?.('🍫 Hot cocoa! -2 coins — enjoy!');
+      this.temperatureSystem?.drinkWarm();
+    } else if (kind === 'iced-coffee') {
+      this.onSystemNotice?.('🧊 Iced coffee! -2 coins — enjoy!');
+      this.temperatureSystem?.drinkCool();
+    }
   }
 
   /** Instant coffee/drink buy at a bar with no bartender on shift:
@@ -4489,6 +4541,8 @@ export class VillageScene extends Phaser.Scene {
     this.snowPatches = null;
     this.krampusDollSystem?.destroy(); // Krampus Doll v1 (`sq-krampus-doll-v1`)
     this.krampusDollSystem = null;
+    this.bnCafeSystem?.destroy(); // Barnes & Noble Cafe v1 (`sq-barnes-noble-cafe-v1`)
+    this.bnCafeSystem = null;
     this.feedPrompt?.destroy();
     this.duckPrompt?.destroy();
     this.shelfPrompt?.destroy();
@@ -4548,6 +4602,10 @@ export class VillageScene extends Phaser.Scene {
     // Shared Floor Litter v1: re-resolve the room's floor litter
     // for this floor (shared litter re-draws after the switch).
     this.floorLitterSystem?.refresh();
+    // Barnes & Noble Cafe v1 (`sq-barnes-noble-cafe-v1`): the cafe
+    // is floor 1 only — re-resolve so the counter disappears
+    // upstairs and comes back downstairs.
+    this.bnCafeSystem?.refresh();
     this.questManager?.noteRoomVisit();
     this._emitFloorStatus();
     this.roomLayout.setDynamicSolids(this.customZones);
