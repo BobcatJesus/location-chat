@@ -108,8 +108,9 @@ function chainableText(x, y, text) {
 
 const recordedImages = [];
 function chainableImage(x, y, key) {
-  const o = { x, y, key, displayW: null, displayH: null, depth: null, destroyed: false };
+  const o = { x, y, key, displayW: null, displayH: null, depth: null, crop: null, destroyed: false };
   o.setOrigin = () => o;
+  o.setCrop = (cx, cy, cw, ch) => { o.crop = { x: cx, y: cy, w: cw, h: ch }; return o; };
   o.setDisplaySize = (w, h) => { o.displayW = w; o.displayH = h; return o; };
   o.setScale = () => o;
   o.setDepth = (d) => { o.depth = d; return o; };
@@ -396,7 +397,8 @@ describe('entry: picker, rooms list, open access', () => {
 describe('RoomLayout draws the picture, not code art', () => {
   it('places the full reference image once, centred, at ground depth, on the ground floor', () => {
     const { layout, images } = drawLayoutWithRecorder('agora-practice', 'Agora Practice', agoraPractice, 0);
-    expect(images).toHaveLength(1);
+    // Background + 2 table foreground overlays (sq-milo-sit-v1.3).
+    expect(images).toHaveLength(3);
     const img = images[0];
     expect(img.key).toBe(PRACTICE_ROOM_IMAGE_KEY);
     expect(img.x).toBe(352);
@@ -404,7 +406,26 @@ describe('RoomLayout draws the picture, not code art', () => {
     expect(img.displayW).toBe(704);
     expect(img.displayH).toBe(470);
     expect(img.depth).toBe(DEPTH.GROUND + 1);
+    expect(img.crop).toBeNull();
     expect(layout._practiceImage).not.toBeNull();
+  });
+
+  it('draws the two painted tables again in front, cropped from the same texture (sq-milo-sit-v1.3)', () => {
+    const { layout, images } = drawLayoutWithRecorder('agora-practice', 'Agora Practice', agoraPractice, 0);
+    const overlays = images.slice(1);
+    expect(overlays).toHaveLength(2);
+    expect(layout._practiceTableOverlays).toHaveLength(2);
+    // Upper table: rect (385,297,154,94), crop (700,540,280,171 — 94/0.55 = 170.9), depth 391.
+    expect(overlays[0].key).toBe(PRACTICE_ROOM_IMAGE_KEY);
+    expect(overlays[0].crop).toEqual({ x: 700, y: 540, w: 280, h: 171 });
+    expect(overlays[0].displayW).toBe(154);
+    expect(overlays[0].displayH).toBe(94);
+    expect(overlays[0].depth).toBe(DEPTH.ACTOR_MIN + 391);
+    // Lower table: rect (341,374,154,83), crop (620,680,280,151 — 83/0.55 = 150.9), depth 457.
+    expect(overlays[1].crop).toEqual({ x: 620, y: 680, w: 280, h: 151 });
+    expect(overlays[1].displayW).toBe(154);
+    expect(overlays[1].displayH).toBe(83);
+    expect(overlays[1].depth).toBe(DEPTH.ACTOR_MIN + 457);
   });
 
   it('registers the bar as interactable and the west door as an escalator, and nothing else', () => {

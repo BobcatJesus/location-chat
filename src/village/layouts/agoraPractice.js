@@ -252,6 +252,77 @@ const GROUND_ZONES = [
   { type: 'plant', x: s(285), y: s(400), w: s(75), h: s(35), label: 'Plant', solid: true },
 ];
 
+// Milo Sit v1.3 (`sq-milo-sit-v1.3`): TABLE FOREGROUND OVERLAYS —
+// the fix for "the sitting animation blocks the other table"
+// (screenshot `image-c2f201f9.png`). The practice room's whole
+// scene is ONE flat background image (drawn at DEPTH.GROUND + 1),
+// so nothing in it can ever occlude an avatar: a Milo seated at
+// the upper table (seat 374,382, feet at y399) draws ON TOP of
+// the lower table's painted top (rect 341..495, 374..457) — her
+// shoes land on the lower table's coffee cup, blocking the table
+// behind her. In a 3/4 dollhouse view the foreground table
+// should be IN FRONT of her legs: anything south of her (larger
+// y, closer to the viewer) occludes her.
+//
+// The fix is y-sorted foreground copies of the two painted
+// tables: each table's own rect, cropped out of the SAME
+// illustration texture and drawn again at depth
+// ACTOR_MIN + (table bottom y) — the same depth rule avatars
+// use (avatar depth = ACTOR_MIN + feet y), so whichever is
+// further south draws in front:
+//   * Lower table, bottom y457: depth 457 > the upper-table
+//     seat's feet y399, so it covers her legs below y374 (her
+//     head/torso, y272..374, stay visible above its top edge).
+//   * Upper table, bottom y391: depth 391 < the lower-table
+//     seat's feet y441, so a Milo seated at the lower table
+//     draws OVER the upper table — correct, she is in front
+//     of it.
+// The crop is the table's own zone rect in SOURCE pixels
+// (world / 0.55, ±1px rounding), drawn at the zone rect's
+// world size — a pixel-identical copy of the background, so
+// where no avatar overlaps it the overlay is invisible. No
+// new asset is needed: RoomLayout crops the practice texture
+// with Phaser's setCrop (verified in phaser 4.2.1). The
+// overlays are not interactive (no setInteractive), so clicks
+// still reach the scene's pointer handler. As a bonus, a
+// STANDING player walking behind a foreground table now gets
+// the same correct occlusion — previously they drew over it.
+// Couches get no overlay (the couch sit works as-is, and a
+// seated figure belongs ON the couch, in front of it).
+// The LIVE Agora needs no overlay: its tables are code-drawn
+// pedestals spaced ~180px apart vertically, and no seated
+// figure there overlaps any OTHER table (asserted in
+// tests/miloSitTableDepth.test.js) — a seated Milo there sits
+// SOUTH of her own table, in front of it, which is already
+// correct. Changing the live tables' single-graphics drawing
+// to y-sorted pieces would be a much bigger refactor for no
+// visible gain, so it is deliberately NOT done here.
+export const PRACTICE_TABLE_OVERLAY_MARKER = 'sq-milo-sit-v1.3';
+
+/** Foreground overlays for the practice room's painted tables.
+ *  One entry per `cafe_table` zone in GROUND_ZONES: the rect to
+ *  crop (source px), where to draw it (world px, same rect), and
+ *  the depth it draws at (its bottom y — the 3/4 sort key). */
+export function practiceTableOverlays() {
+  return GROUND_ZONES.filter((z) => z.type === 'cafe_table').map((z) => ({
+    label: z.label,
+    // Zone rect, world px.
+    rect: { x: z.x, y: z.y, w: z.w, h: z.h },
+    // Same rect in illustration source px (world / 0.55, ±1px).
+    crop: {
+      x: Math.round(z.x / PRACTICE_ROOM_SCALE),
+      y: Math.round(z.y / PRACTICE_ROOM_SCALE),
+      w: Math.round(z.w / PRACTICE_ROOM_SCALE),
+      h: Math.round(z.h / PRACTICE_ROOM_SCALE),
+    },
+    // Drawn centred on the rect, at the rect's world size.
+    centre: { x: z.x + z.w / 2, y: z.y + z.h / 2 },
+    display: { w: z.w, h: z.h },
+    // Depth sort key: the table's bottom edge, world px.
+    depthY: z.y + z.h,
+  }));
+}
+
 export const agoraPractice = {
   id: PRACTICE_ROOM_ID,
   name: PRACTICE_ROOM_NAME,
