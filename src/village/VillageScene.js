@@ -2138,9 +2138,10 @@ export class VillageScene extends Phaser.Scene {
   //
   // Sitting is for everyone now. Milo sits with her dedicated
   // sit art (public/assets/sprites/milo-sit.png, chair pose at
-  // tables). Chibis sit PERCHED — their normal sprite squashed
-  // to 72% with a little hop up onto the seat (see chibiSit.js
-  // and SpriteAvatarBase.setSitting; no new chibi art). The
+  // tables). Chibis sit PERCHED — their normal sprite at full
+  // standing size with a little hop up onto the seat (see
+  // chibiSit.js and SpriteAvatarBase.setSitting; no new chibi
+  // art). The
   // seat map itself never was Milo-specific, so _canSit no
   // longer gates on the model at all. Sitting is local state
   // (the seat, and where you sat down from) plus a broadcast
@@ -2148,7 +2149,7 @@ export class VillageScene extends Phaser.Scene {
 
   /** True when this player can sit — any avatar model. Milo
    *  used to be the only one (only she had sit art); since
-   *  Chibi Sit v1 the chibis perch with their squashed sprite,
+   *  Chibi Sit v1 the chibis perch with their normal sprite,
    *  so the gate is gone — every player near a seat can sit. */
   _canSit() {
     return Boolean(this.player);
@@ -2200,12 +2201,12 @@ export class VillageScene extends Phaser.Scene {
     // foot drop both come from the pose, so a table seat and a
     // couch seat size her the same way.
     const sitKind = seat.kind === 'table' ? 'chair' : 'couch';
-    // Chibi Sit v1 (`sq-chibi-sit-v1`): the height and the foot
-    // drop come from the POSE, and the pose depends on the
+    // Chibi Sit v1.1 (`sq-chibi-sit-v1.1`): the height and the
+    // foot drop come from the POSE, and the pose depends on the
     // model — Milo's sit-art heights (miloSitPose*) for her,
-    // the perched-squash heights (chibiSit*) for a chibi. The
-    // placement rule is the same either way: feet hang below
-    // the seat point so the butt lands ON the seat.
+    // the full-size perched heights (chibiSit*) for a chibi.
+    // The placement rule is the same either way: feet hang
+    // below the seat point so the butt lands ON the seat.
     const isMilo = String(this.avatarState?.avatarModel || '') === 'milo';
     const targetHeight = Number(this.player.avatar?._targetHeight) || MILO_PLAYER_AVATAR_TARGET_HEIGHT;
     const sitHeight = isMilo

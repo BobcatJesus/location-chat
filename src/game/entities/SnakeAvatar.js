@@ -39,7 +39,7 @@ export default class SnakeAvatar extends SpriteAvatarBase {
       this._sprite.angle *= 0.8;
       if (Math.abs(this._sprite.x) < 0.05) this._sprite.x = 0;
       if (Math.abs(this._sprite.angle) < 0.05) this._sprite.angle = 0;
-      this._sprite.y = -0.2 + (this._hopY || 0); // Chibi Sit v1 (`sq-chibi-sit-v1`): the hop up onto the seat rides on _hopY (tweened by _playSitHop) — a seated snake that is not moving still hops.
+      this._sprite.y = -0.2 + (this._hopY || 0); // Chibi Sit v1.1 (`sq-chibi-sit-v1.1`): the hop up onto the seat rides on _hopY (tweened by _playSitHop) — a seated snake that is not moving still hops.
       this._shadow.scaleX = 1;
     }
   }

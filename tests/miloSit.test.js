@@ -40,9 +40,9 @@
 //   the sit prompt, the movement lock while seated, the
 //   stand-up-on-floor-switch, and the `sitting` broadcast so
 //   other players see the pose (server relay included).
-// * Chibis can sit TOO now (Chibi Sit v1, `sq-chibi-sit-v1`):
+// * Chibis can sit TOO now (Chibi Sit v1, `sq-chibi-sit-v1.1`):
 //   the Milo-only gate is gone — a chibi perches on the seat
-//   with its squashed sprite and a little hop up. The old
+//   with its full-size sprite and a little hop up. The old
 //   "chibis cannot sit" block below is rewritten to assert the
 //   new behaviour; the depth lives in chibiSit.test.js.
 // * The west-door exit still works (the seats were placed to
@@ -312,8 +312,8 @@ describe('sitting asset: the cut-out', () => {
     // The scene actually uses the drop when sitting down — via
     // the pose helpers now (v1.2: chair and couch share the 15%
     // rule, so miloSitPoseFootDrop picks the pose's drop).
-    // Chibi Sit v1 (`sq-chibi-sit-v1`): Milo keeps the pose
-    // helpers; a chibi gets the perched-squash drop instead —
+    // Chibi Sit v1 (`sq-chibi-sit-v1.1`): Milo keeps the pose
+    // helpers; a chibi gets the full-size perched drop instead —
     // the placement line is now `seat.y + footDrop` either way.
     const scene = SRC('village', 'VillageScene.js');
     expect(scene).toContain('sq-milo-sit-v1.1');
@@ -568,13 +568,13 @@ describe('MiloAvatar: the sit pose swap', () => {
 
   it('the drink mug and drunk stars meet the seated face, not the standing one', () => {
     const base = SRC('game', 'entities', 'SpriteAvatarBase.js');
-    // Chibi Sit v1 (`sq-chibi-sit-v1`): the base _faceHeight is
-    // now the chibi rule — the perched sit height while seated
+    // Chibi Sit v1 (`sq-chibi-sit-v1.1`): the base _faceHeight is
+    // now the chibi rule — the full-size perched sit height while seated
     // — so the mug and stars meet a seated chibi's face. (The
     // 'sq-milo-sit-v1' marker moved out of the base class with
     // the Milo-only setSitting; Milo's own face rule lives in
     // MiloAvatar, checked below.)
-    expect(base).toContain('sq-chibi-sit-v1');
+    expect(base).toContain('sq-chibi-sit-v1.1');
     expect(base).toContain('_faceHeight()');
     expect(base).toContain('return this._sitting ? chibiSitDisplayHeight(this._targetHeight) : this._targetHeight;');
     expect(base).toContain('const faceY = -Math.round(this._faceHeight() * fill * 0.8);');
@@ -588,17 +588,17 @@ describe('MiloAvatar: the sit pose swap', () => {
 
 describe('chibis CAN sit now (Chibi Sit v1)', () => {
   it('the Milo-only gate is gone — _canSit no longer checks avatarModel', () => {
-    // Before Chibi Sit v1 (`sq-chibi-sit-v1`) the scene gated
+    // Before Chibi Sit v1 (`sq-chibi-sit-v1.1`) the scene gated
     // the whole interaction on avatarModel === 'milo' (only
     // Milo had sit art), and the base avatar's setSitting was
-    // a no-op. Now a chibi perches with its squashed sprite
+    // a no-op. Now a chibi perches with its full-size sprite
     // (see chibiSit.test.js for the pose), so the gate is gone:
     // any player near a seat can sit. (The 'milo' string still
     // appears in _sitDown — only to pick Milo's sit-art sizing
     // over the chibi squash — so the gate check reads the
     // _canSit body, not the whole scene.)
     const scene = SRC('village', 'VillageScene.js');
-    expect(scene).toContain('sq-chibi-sit-v1');
+    expect(scene).toContain('sq-chibi-sit-v1.1');
     expect(scene).toContain('_canSit()');
     const canSitAt = scene.indexOf('_canSit() {');
     expect(canSitAt).toBeGreaterThan(-1);
@@ -634,8 +634,8 @@ describe('VillageScene: how to sit and stand', () => {
     // v1.2 (`sq-milo-sit-v1.2`): the height/drop come from the
     // POSE helpers now (chair or couch), and the pose kind is
     // passed to setSitting — 'chair' at a table seat.
-    // Chibi Sit v1 (`sq-chibi-sit-v1`): Milo keeps the pose
-    // helpers; a chibi gets the perched-squash height/drop
+    // Chibi Sit v1 (`sq-chibi-sit-v1.1`): Milo keeps the pose
+    // helpers; a chibi gets the full-size perched height/drop
     // instead (chibiSitDisplayHeight / chibiSitFootDrop) — the
     // placement rule is the same, feet below the seat point.
     expect(scene).toContain('const footDrop = isMilo');

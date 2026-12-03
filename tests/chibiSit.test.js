@@ -1,24 +1,24 @@
 // chibiSit.test.js — SITTING for the eight chibi avatars
-// (Chibi Sit v1, `sq-chibi-sit-v1`).
+// (Chibi Sit v1.1, `sq-chibi-sit-v1.1`).
 //
 // The user asked: "Let the CHIBI avatars sit on seats too —
 // jump up on them cutely. One on the couch, one on the
 // chairs." The v1 answer, no new art needed:
 //
 // * POSE: a seated chibi reuses its normal standing sprite,
-//   PERCHED — squashed to 72% of its standing height and
-//   widened 6% (a squash-and-stretch sit), perched on the
-//   couch or chair with its feet dangling just below the seat
-//   point. No per-model sit art exists; the squashed sprite IS
-//   the pose. A proper sit pose (tucked legs, tail curled, ears
-//   down) would need new art — stated here, not blocking.
+//   PERCHED at FULL standing size — no squash (v1.1: v1
+//   squashed to 72% and the user said there was no need, they
+//   already fit the furniture at full size). Feet dangle just
+//   below the seat point. No per-model sit art exists; the
+//   full-size sprite IS the pose. A proper sit pose (tucked
+//   legs, tail curled, ears down) would need new art — stated
+//   here, not blocking.
 // * HOP: sitting reads as a little jump up onto the seat —
 //   the sprite bounces 12px up and back down over ~260ms
 //   (130ms each way) when the sit starts. Snappy, not a float.
-// * SIZE: fit the seat, like the Milo sit v1.1 couch-fit fix —
-//   but a chibi is already small, so the seated height is just
-//   the standing height squashed, never scaled UP to the couch:
-//   46px for the 64px Bunny/OG, 29px for the 40px Wisp/Gator.
+// * SIZE: no shrink (v1.1) — seated height IS the standing
+//   height: 64px for the 64px Bunny/OG, 40px for the 40px
+//   Wisp/Gator. Chibis already fit the furniture at full size.
 // * SEATS: the same 10 seats as Milo — both couches AND the
 //   tables/chairs, in the live Agora and the practice room.
 //   Same flow: walk up, "Sit [E]" prompt, E or click/tap the
@@ -89,13 +89,14 @@ const CHIBI_CLASS_FILES = {
   wisp: 'WispAvatar.js', gator: 'GatorAvatar.js',
 };
 
-describe('chibi sit sizing: the perched squash', () => {
-  it('has the marker and the squash constants', () => {
-    expect(CHIBI_SIT_MARKER).toBe('sq-chibi-sit-v1');
-    // Squashed to 72% of standing height, widened 6% — the
-    // squash reads as a squash, not a shrink.
-    expect(CHIBI_SIT_SQUASH_Y).toBe(0.72);
-    expect(CHIBI_SIT_WIDEN_X).toBe(1.06);
+describe('chibi sit sizing: full standing size, no squash', () => {
+  it('has the marker and the no-shrink constants', () => {
+    expect(CHIBI_SIT_MARKER).toBe('sq-chibi-sit-v1.1');
+    // v1.1: no squash, no widen — seated size is the standing
+    // size. The constants stay at 1 so the scale call in
+    // SpriteAvatarBase keeps working unchanged.
+    expect(CHIBI_SIT_SQUASH_Y).toBe(1);
+    expect(CHIBI_SIT_WIDEN_X).toBe(1);
     // Feet dangle 12% of the sit height below the seat point.
     expect(CHIBI_SIT_FOOT_DROP_FRACTION).toBe(0.12);
     // The hop: 12px up and back, 130ms each way (~260ms total).
@@ -114,26 +115,25 @@ describe('chibi sit sizing: the perched squash', () => {
     expect(Object.keys(CHIBI_STANDING_HEIGHTS)).toHaveLength(8);
   });
 
-  it('seated height is the standing height squashed: 46 tallest, 29 smallest', () => {
-    expect(chibiSitDisplayHeight(64)).toBe(46); // OG Demon, Bunny
-    expect(chibiSitDisplayHeight(51)).toBe(37); // Bat
-    expect(chibiSitDisplayHeight(43)).toBe(31); // Turtle, Snake, Sheep
-    expect(chibiSitDisplayHeight(40)).toBe(29); // Wisp, Gator
+  it('seated height IS the standing height: 64 tallest, 40 smallest — no shrink', () => {
+    expect(chibiSitDisplayHeight(64)).toBe(64); // OG Demon, Bunny
+    expect(chibiSitDisplayHeight(51)).toBe(51); // Bat
+    expect(chibiSitDisplayHeight(43)).toBe(43); // Turtle, Snake, Sheep
+    expect(chibiSitDisplayHeight(40)).toBe(40); // Wisp, Gator
     expect(chibiSitDisplayHeight(0)).toBe(0);
-    // Seated is SHORTER than standing (legs tucked away), still
-    // clearly a chibi, not a speck — and never scaled UP.
+    // Seated equals standing for every model — the v1 shrink
+    // is gone. Still never scaled UP.
     for (const h of Object.values(CHIBI_STANDING_HEIGHTS)) {
       const sit = chibiSitDisplayHeight(h);
-      expect(sit).toBeLessThan(h);
-      expect(sit).toBeGreaterThanOrEqual(29);
+      expect(sit).toBe(h);
     }
   });
 
-  it('feet dangle 12% of the sit height below the seat point: 3-6px', () => {
-    expect(chibiSitFootDrop(46)).toBe(6);
-    expect(chibiSitFootDrop(37)).toBe(4);
-    expect(chibiSitFootDrop(31)).toBe(4);
-    expect(chibiSitFootDrop(29)).toBe(3);
+  it('feet dangle 12% of the sit height below the seat point: 5-8px at full size', () => {
+    expect(chibiSitFootDrop(64)).toBe(8);
+    expect(chibiSitFootDrop(51)).toBe(6);
+    expect(chibiSitFootDrop(43)).toBe(5);
+    expect(chibiSitFootDrop(40)).toBe(5);
     expect(chibiSitFootDrop(0)).toBe(0);
   });
 });
@@ -150,30 +150,32 @@ describe('chibi sit fit: on the couch, in both rooms', () => {
       const drop = chibiSitFootDrop(sit);
       const headTop = 370 + drop - sit;
       const feet = 370 + drop;
-      // Head within 10px of the couch-back top either way —
-      // nestled IN the couch, never towering over it (Milo's
-      // v1 bug was 74px above the back) and never sunk out of
-      // sight below it.
-      expect(Math.abs(headTop - 340)).toBeLessThanOrEqual(10);
+      // v1.1, full size: the head sits ABOVE the couch-back
+      // top (a perched chibi, not sunk into the sofa) — 5-26px
+      // above it — and below the seat-point line is never
+      // reached, so it is never invisible.
+      expect(headTop).toBeLessThan(340);
+      expect(headTop).toBeGreaterThanOrEqual(310);
       // Feet on the floor in front of the couch front, not on
       // the seat and not through the floor.
       expect(feet).toBeGreaterThan(370);
       expect(feet).toBeLessThanOrEqual(400);
       // And the figure is a visible fraction of the couch, not
-      // a speck: 0.48-0.77x the 60px couch height.
-      expect(sit / liveCouch.h).toBeGreaterThanOrEqual(0.48);
-      expect(sit / liveCouch.h).toBeLessThanOrEqual(0.77);
+      // a speck: 0.66-1.07x the 60px couch height.
+      expect(sit / liveCouch.h).toBeGreaterThanOrEqual(0.66);
+      expect(sit / liveCouch.h).toBeLessThanOrEqual(1.07);
     }
   });
 
   it('fits the practice couch: nestled in the sofa, head above the seat, feet on the floor', () => {
     // Practice couch zone (11,245,176x107): back top y245, seat
     // centre y298, bottom y352. The chibi is the same size as
-    // the chibi walking around the room — its head sits below
-    // the back-top line, inside the couch (the avatar draws
-    // over the flat painted image, so it still reads as sitting
-    // in the middle of the sofa), but above the seat point, so
-    // it is never sunk below the seat or invisible.
+    // the chibi walking around the room — its head sits at or
+    // just above the back-top line, inside the couch (the
+    // avatar draws over the flat painted image, so it still
+    // reads as sitting in the middle of the sofa), but above
+    // the seat point, so it is never sunk below the seat or
+    // invisible.
     const practiceCouch = agoraPractice.floors[0].zones.find((z) => z.type === 'couch');
     expect(practiceCouch.h).toBe(107);
     for (const h of Object.values(CHIBI_STANDING_HEIGHTS)) {
@@ -181,11 +183,11 @@ describe('chibi sit fit: on the couch, in both rooms', () => {
       const drop = chibiSitFootDrop(sit);
       const headTop = 298 + drop - sit;
       const feet = 298 + drop;
-      expect(headTop).toBeGreaterThan(245);
+      expect(headTop).toBeGreaterThanOrEqual(240);
       expect(headTop).toBeLessThan(298);
       expect(feet).toBeGreaterThan(298);
       expect(feet).toBeLessThanOrEqual(352);
-      expect(sit).toBeGreaterThanOrEqual(29);
+      expect(sit).toBeGreaterThanOrEqual(40);
     }
   });
 
@@ -226,7 +228,7 @@ describe('chibi sit fit: at the tables / chairs', () => {
       for (const h of Object.values(CHIBI_STANDING_HEIGHTS)) {
         const sit = chibiSitDisplayHeight(h);
         const drop = chibiSitFootDrop(sit);
-        expect(sit).toBeLessThan(60); // smaller than the table
+        expect(sit).toBeLessThanOrEqual(64); // full standing size, at most the table's 60px + a little
         const feetD = Math.hypot(seat.x - table.x, seat.y + drop - table.y);
         expect(feetD).toBeGreaterThan(30); // feet outside the table circle
       }
@@ -277,9 +279,9 @@ describe('chibi sit coverage: all 10 seats, both rooms', () => {
 });
 
 describe('SpriteAvatarBase: the perched pose + the hop', () => {
-  it('setSitting is real now — squashed sprite while seated, standing sprite on stand-up', () => {
+  it('setSitting is real now — full-size sprite while seated, standing sprite on stand-up', () => {
     const base = SRC('game', 'entities', 'SpriteAvatarBase.js');
-    expect(base).toContain('sq-chibi-sit-v1');
+    expect(base).toContain('sq-chibi-sit-v1.1');
     expect(base).toContain('setSitting(sitting, kind, opts = {})');
     // The kind sticks while seated ('chair' at a table seat,
     // 'couch' anywhere else), like Milo's.
@@ -290,15 +292,16 @@ describe('SpriteAvatarBase: the perched pose + the hop', () => {
     expect(base).not.toContain('setSitting(_sitting)');
   });
 
-  it('the seated sprite is the normal front frame, squashed 72% and widened 6%', () => {
+  it('the seated sprite is the normal front frame, full size — no squash, no widen', () => {
     const base = SRC('game', 'entities', 'SpriteAvatarBase.js');
     // _applyTexture — re-applied every tick, so the pose sticks
     // while seated — swaps the scale, not the texture: no sit
-    // art exists for chibis, the squashed sprite IS the pose.
+    // art exists for chibis, the full-size sprite IS the pose.
+    // v1.1: the scale factors are both 1, so seated == standing.
     expect(base).toContain('if (this._sitting) {');
     expect(base).toContain('this._sprite.setScale(this._baseScale * CHIBI_SIT_WIDEN_X, this._baseScale * CHIBI_SIT_SQUASH_Y);');
-    expect(base).toContain('CHIBI_SIT_SQUASH_Y');
-    expect(base).toContain('CHIBI_SIT_WIDEN_X');
+    expect(CHIBI_SIT_SQUASH_Y).toBe(1);
+    expect(CHIBI_SIT_WIDEN_X).toBe(1);
     // Standing still uses the plain base scale.
     expect(base).toContain('this._sprite.setScale(this._baseScale);');
   });
@@ -328,14 +331,15 @@ describe('SpriteAvatarBase: the perched pose + the hop', () => {
     // its stopped branch used to hard-set sprite.y = -0.2,
     // which would have swallowed the hop. It carries _hopY now.
     const snake = SRC('game', 'entities', 'SnakeAvatar.js');
-    expect(snake).toContain('sq-chibi-sit-v1');
+    expect(snake).toContain('sq-chibi-sit-v1.1');
     expect(snake).toContain('this._sprite.y = -0.2 + (this._hopY || 0);');
   });
 
   it('the label parks above the seated head and the face follows the pose', () => {
     const base = SRC('game', 'entities', 'SpriteAvatarBase.js');
-    // Label: sit height + 8 while seated (the standing 42px
-    // would land on a 46px seated chibi's head).
+    // Label: sit height + 8 while seated — the sit height
+    // is the standing height now, so the label sits above a
+    // full-size seated chibi's head.
     expect(base).toContain('if (this._sitting) return Math.round(chibiSitDisplayHeight(this._targetHeight) * scale + 8);');
     // Face: the drink mug and drunk stars meet the seated face,
     // not the standing one.
@@ -347,7 +351,7 @@ describe('SpriteAvatarBase: the perched pose + the hop', () => {
 describe('VillageScene: how a chibi sits and stands', () => {
   it('the sit gate is gone — _canSit allows any avatar', () => {
     const scene = SRC('village', 'VillageScene.js');
-    expect(scene).toContain('sq-chibi-sit-v1');
+    expect(scene).toContain('sq-chibi-sit-v1.1');
     expect(scene).toContain('this._chibiSitMarker = CHIBI_SIT_MARKER;');
     const canSitAt = scene.indexOf('_canSit() {');
     expect(canSitAt).toBeGreaterThan(-1);
@@ -425,7 +429,7 @@ describe('VillageScene: how a chibi sits and stands', () => {
     const socket = SERVER('socket.js');
     expect(socket).toContain("socket.on('send_move', ({ roomId, x, y, direction, sitting }) => {");
     expect(socket).toContain('rooms[roomId][socket.id].sitting = sitting === true;');
-    expect(socket).not.toContain('sq-chibi-sit-v1');
+    expect(socket).not.toContain('sq-chibi-sit-v1.1');
   });
 });
 
@@ -465,7 +469,7 @@ describe('Milo sitting is unchanged', () => {
       'village/VillageScene.js',
       'village/seats.js',
     ]) {
-      expect(SRC(...file.split('/'))).toContain('sq-chibi-sit-v1');
+      expect(SRC(...file.split('/'))).toContain('sq-chibi-sit-v1.1');
     }
   });
 });

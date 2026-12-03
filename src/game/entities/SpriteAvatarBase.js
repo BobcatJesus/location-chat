@@ -117,14 +117,17 @@ export default class SpriteAvatarBase extends Phaser.GameObjects.Container {
   _applyTexture(direction, frameIdx) {
     const key = this._resolveTexture(direction, frameIdx);
     this._sprite.setTexture(key);
-    // Chibi Sit v1 (`sq-chibi-sit-v1`): while seated the sprite
-    // is the normal front frame, squashed to 72% of standing
-    // height and widened 6% — the perched sit pose (no sit art
-    // exists for chibis). MiloAvatar overrides this whole method
-    // with its sit-art swap, so this branch only ever runs for
-    // chibis. The base tick() re-applies the texture every
-    // frame, so the override here — not a one-time setScale in
-    // setSitting — is what keeps the pose stuck while seated.
+    // Chibi Sit v1.1 (`sq-chibi-sit-v1.1`): while seated the
+    // sprite is the normal front frame at FULL standing size —
+    // no squash (v1 squashed to 72% x 1.06 wide and the user
+    // said there was no need, chibis already fit the furniture).
+    // CHIBI_SIT_SQUASH_Y / WIDEN_X are both 1 now, so the scale
+    // below is the plain base scale either way. MiloAvatar
+    // overrides this whole method with its sit-art swap, so
+    // this branch only ever runs for chibis. The base tick()
+    // re-applies the texture every frame, so the scale here —
+    // not a one-time setScale in setSitting — is what keeps
+    // the pose stuck while seated.
     if (this._sitting) {
       this._sprite.setScale(this._baseScale * CHIBI_SIT_WIDEN_X, this._baseScale * CHIBI_SIT_SQUASH_Y);
       return;
@@ -138,12 +141,11 @@ export default class SpriteAvatarBase extends Phaser.GameObjects.Container {
 
   _getLabelYOffset() {
     const scale = this._getVisualScale();
-    // Chibi Sit v1 (`sq-chibi-sit-v1`): while seated the label
-    // parks above the SEATED head (sit height + 8), or it would
-    // sit a standing head-height above a perched chibi — and for
-    // the tallest chibis (46px seated) the standing 42px offset
-    // would land the label on the head. MiloAvatar overrides
-    // this with its own pose-height rule.
+    // Chibi Sit v1.1 (`sq-chibi-sit-v1.1`): while seated the
+    // label parks above the SEATED head (sit height + 8) — the
+    // sit height is the standing height now, so this is the
+    // standing head + 8. MiloAvatar overrides this with its own
+    // pose-height rule.
     if (this._sitting) return Math.round(chibiSitDisplayHeight(this._targetHeight) * scale + 8);
     return 42 + (scale - 1) * 28;
   }
@@ -414,11 +416,12 @@ export default class SpriteAvatarBase extends Phaser.GameObjects.Container {
     tryCreatePhoto(texKey);
   }
 
-  // Chibi Sit v1 (`sq-chibi-sit-v1`): sitting is a pose swap,
-  // and chibis sit PERCHED — the normal front sprite, squashed
-  // to 72% of standing height (see _applyTexture), with a
-  // little hop up onto the seat the first time they sit down.
-  // No sit art exists for chibis; the squashed sprite IS the
+  // Chibi Sit v1.1 (`sq-chibi-sit-v1.1`): sitting is a pose
+  // swap, and chibis sit PERCHED — the normal front sprite at
+  // FULL standing size (v1 squashed it to 72%; removed — the
+  // user said chibis already fit the furniture), with a little
+  // hop up onto the seat the first time they sit down.
+  // No sit art exists for chibis; the full-size sprite IS the
   // pose (a proper per-model sit pose would need new art — see
   // chibiSit.js). MiloAvatar overrides this with its sit-art
   // swap and no hop, so Milo sitting is unchanged. Standing up

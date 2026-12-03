@@ -1,5 +1,5 @@
 // seats.js — where you can SIT in Side Quest
-// (Milo Sit v1, `sq-milo-sit-v1`; Chibi Sit v1, `sq-chibi-sit-v1`).
+// (Milo Sit v1, `sq-milo-sit-v1`; Chibi Sit v1.1, `sq-chibi-sit-v1.1`).
 //
 // Per-room seat map: one entry per seat, with the exact spot the
 // seated avatar stands on (x, y) and how close the player must be
@@ -40,8 +40,9 @@
 // anymore: sitting needs a seated pose, and only Milo has one
 // (public/assets/sprites/milo-sit.png). The eight chibi animals
 // have no sit art — so since Chibi Sit v1 (`sq-chibi-sit-v1`)
-// a chibi "sits" PERCHED: its normal sprite squashed to 72%
-// of standing height, with a little hop up onto the seat (see
+// a chibi "sits" PERCHED: its normal sprite at full standing
+// height (v1.1 — v1 squashed it to 72% and the user said there
+// was no need), with a little hop up onto the seat (see
 // src/game/entities/chibiSit.js and SpriteAvatarBase.setSitting).
 // The scene no longer gates sitting on avatarModel at all, and
 // nothing about the seat map itself ever was Milo-specific: the
