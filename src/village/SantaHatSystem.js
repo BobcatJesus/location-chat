@@ -291,11 +291,10 @@ export class SantaHatSystem {
       if (!paidOwners) {
         paid[owner] = true;
         try { localStorage.setItem('sidequest-hat-paid', JSON.stringify(paid)); } catch {}
-        try {
-          import('./CoinWallet.js')
-            .then((m) => m.earnCoins(HAT_REWARD_COINS, 'hat-place'))
-            .catch(() => {});
-        } catch {}
+        // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+        // the +3 first placement is paid by the SERVER now
+        // (hat_place, ledger key `hat-place:<userId>`, once ever)
+        // and arrives as coins_state — no local earn here.
         this._setHatNotice(`🎅 The cat is wearing the Santa hat! +${HAT_REWARD_COINS} coins.`);
       } else if (prev.status !== 'onCat' || placedConfirmed) {
         this._setHatNotice('🎅 The cat is wearing the Santa hat!');

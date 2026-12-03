@@ -91,6 +91,13 @@ import {
 } from './celebration.js';
 import { HUNGRY_CAT_QUEST_ID } from './catHunger.js';
 
+// Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+// quest rewards are paid server-side now (see _completeQuest),
+// and progress seeds once via quest_sync (see
+// syncQuestsToServer). Referenced here so the marker survives
+// minification in the built bundle.
+export const QUEST_PERSIST_MARKER_V1 = 'sq-persistence-coins-quests-badges-pocket-v1';
+
 const QUESTS_PREFIX = 'location-chat-quests';
 
 // How long the quest banner stays up before fading (ms). It also
@@ -599,6 +606,37 @@ export class QuestManager {
     }
   }
 
+  /**
+   * Send my saved quest progress to the server (on connect,
+   * `sq-persistence-coins-quests-badges-pocket-v1`): the server
+   * seeds ONLY the quests it has no row for — a first-join
+   * migration for players mid-quest in 2D localStorage — and
+   * never lowers a count or un-completes a quest afterwards.
+   * After seeding, the server is the authority and the client
+   * takes the higher of local / server on every quest_state.
+   */
+  syncQuestsToServer() {
+    try {
+      const socket = this.scene?.socket;
+      if (!socket?.connected) return false;
+      const quests = Object.entries(this.saved || {}).map(([questId, entry]) => ({
+        questId,
+        count: Number(entry?.count) || 0,
+        completed: Boolean(entry?.completed),
+        completedAt: Number(entry?.completedAt) || null,
+        extra: {
+          step: Number(entry?.step) || 0,
+          ...(Array.isArray(entry?.beers) ? { beers: [...entry.beers] } : {}),
+          ...(Array.isArray(entry?.rooms) ? { rooms: [...entry.rooms] } : {}),
+        },
+      }));
+      socket.emit('quest_sync', { roomId: this.scene?.roomId, quests });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   // ---- badge/quest celebration v1 (`sq-badge-celebration-v1`) ----
 
   /** Show the celebration popup for a newly earned badge or a newly
@@ -792,21 +830,17 @@ export class QuestManager {
     }
     this.saved[quest.id] = entry;
     saveSaved(this.saved);
-    // Reward: coins from the local wallet (same as duck-pet coins).
-    // Paid exactly once: this is the only path that sets completed
-    // from false to true, and recordEvent / applyServerState both
-    // bail out once completed is true.
+    // Reward: paid by the SERVER now
+    // (`sq-persistence-coins-quests-badges-pocket-v1`) — the
+    // quest_progress handler pays quest.rewardCoins once (coin
+    // ledger key `quest:<questId>`) and answers quest_state /
+    // quest_completed with the reward, so a completion can never
+    // pay twice and the reward follows the player across
+    // clients. The client no longer earns locally here.
     // Onboarding v1 (`sq-onboarding-v1`): First Steps pays NO extra
     // coins — the normal +1 pet coin IS the reward. Skip the wallet
     // call entirely (earnCoins(0) would be a no-op write) and leave
     // coins out of the toast, so it never reads "+0 coins".
-    if (quest.rewardCoins > 0) {
-      try {
-        import('./CoinWallet.js')
-          .then((m) => m.earnCoins(quest.rewardCoins, `quest-${quest.id}`))
-          .catch(() => {});
-      } catch {}
-    }
     const toastText = quest.rewardCoins > 0
       ? `🎉 Quest complete! ${quest.emoji} ${quest.title} — +${quest.rewardCoins} coins`
       : `🎉 Quest complete! ${quest.emoji} ${quest.title}`;

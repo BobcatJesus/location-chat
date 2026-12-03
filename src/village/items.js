@@ -44,7 +44,12 @@
 //     profile; ground litter respawns each time you enter the room.
 //
 // Storage is PER PROFILE (same scoping as CoinWallet) and client-side
-// only (localStorage). No server change in v1.
+// only (localStorage) — until the persistence kit below. Pocket
+// contents are now server-synced too (see the persistence
+// section at the end of the storage block).
+
+// sq-persistence-coins-quests-badges-pocket-v1 — marker for the v1 landing check.
+export const INVENTORY_PERSIST_MARKER_V1 = 'sq-persistence-coins-quests-badges-pocket-v1';
 
 import { getCoins, spendCoins, earnCoins } from './CoinWallet.js';
 import { DECOR_KINDS } from './decorState.js';
@@ -336,7 +341,7 @@ function foundKey() {
 }
 
 function emptyInventory() {
-  return { items: [], hasBag: false };
+  return { items: [], hasBag: false, rev: 0 };
 }
 
 export function getInventory() {
@@ -344,19 +349,66 @@ export function getInventory() {
     const raw = _get(inventoryKey());
     const parsed = raw ? JSON.parse(raw) : null;
     if (!parsed || !Array.isArray(parsed.items)) return emptyInventory();
-    return { items: parsed.items, hasBag: Boolean(parsed.hasBag) };
+    return {
+      items: parsed.items,
+      hasBag: Boolean(parsed.hasBag),
+      rev: Math.max(0, Math.floor(Number(parsed.rev) || 0)),
+    };
   } catch {
     return emptyInventory();
   }
 }
 
-function saveInventory(inv) {
+// Pocket sync listener (persistence v1): VillageScene registers a
+// callback that emits inventory_sync to the server. It fires only
+// for LOCAL mutations (saveInventory with bump:true) — never for
+// applying a server state, or the sync would ping-pong forever.
+let _inventoryListener = null;
+export function onInventoryChange(cb) {
+  _inventoryListener = typeof cb === 'function' ? cb : null;
+}
+
+function saveInventory(inv, opts = {}) {
+  const bump = opts.bump !== false;
   try {
-    _set(inventoryKey(), JSON.stringify({
+    const prev = getInventory();
+    const rev = bump
+      ? Math.max(Number(prev.rev) || 0, Number(inv?.rev) || 0) + 1
+      : Math.max(0, Math.floor(Number(inv?.rev) || 0));
+    const next = {
       items: Array.isArray(inv?.items) ? inv.items : [],
       hasBag: Boolean(inv?.hasBag),
-    }));
+      rev,
+    };
+    _set(inventoryKey(), JSON.stringify(next));
+    if (bump) {
+      try { _inventoryListener?.(getInventoryState()); } catch {}
+    }
+    return next;
   } catch {}
+  return inv;
+}
+
+/** The pocket as the server sync sees it (plain data). */
+export function getInventoryForSync() {
+  const inv = getInventory();
+  return { items: inv.items, hasBag: inv.hasBag, rev: inv.rev };
+}
+
+/**
+ * Apply the server's inventory state (inventory_state). The
+ * server is the authority — but only forward in time: a state
+ * whose rev is BEHIND the local rev is a stale in-flight ack
+ * and is ignored, so it can never clobber a newer local
+ * mutation. Returns { applied, rev }.
+ */
+export function applyInventoryState(payload = {}) {
+  const inv = getInventory();
+  const rev = Math.max(0, Math.floor(Number(payload?.rev) || 0));
+  if (rev < inv.rev) return { applied: false, rev: inv.rev };
+  const items = Array.isArray(payload?.items) ? payload.items : [];
+  saveInventory({ items, hasBag: Boolean(payload?.hasBag), rev }, { bump: false });
+  return { applied: true, rev };
 }
 
 /** Test/support hook: replace the whole inventory (used by tests). */
@@ -453,6 +505,9 @@ export function getInventoryState() {
     count: inv.items.length,
     capacity: capacity(inv),
     hasBag: inv.hasBag,
+    // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // the revision the server sync guards on.
+    rev: inv.rev,
     coins: getCoins(),
     bagPrice: BAG_PRICE_COINS,
     flyerCost: FLYER_CREATE_COST,

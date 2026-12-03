@@ -351,12 +351,11 @@ export class ChristmasLightsQuest {
       if (owed <= 0) return;
       paid[owner] = newPaid;
       savePaidLightCounts(paid);
-      const coins = owed * LIGHTS_REWARD_COINS;
-      try {
-        import('./CoinWallet.js')
-          .then((m) => m.earnCoins(coins, 'christmas-lights'))
-          .catch(() => {});
-      } catch {}
+      // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+      // the +5 per counted hang (owed * LIGHTS_REWARD_COINS) is paid
+      // by the SERVER now (light_hang pays per hang, ledger key
+      // `light-hang:<roomId>:<count>`) and arrives as coins_state.
+      void owed;
     } catch {}
   }
 

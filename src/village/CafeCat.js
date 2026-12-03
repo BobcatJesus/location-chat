@@ -343,10 +343,12 @@ export class CafeCat {
         onComplete: () => heart.destroy(),
       });
     } catch {}
-    // 1 coin, credited locally.
-    try {
-      import('./CoinWallet.js').then((m) => m.earnCoins(PET_COIN_REWARD, 'cat-pet')).catch(() => {});
-    } catch {}
+    // 1 coin, credited by the SERVER
+    // (`sq-persistence-coins-quests-badges-pocket-v1`): the
+    // pet_cat handler pays +1 per accepted pet (ledger key
+    // `pet:<petId>`) and answers coins_state, so a pet can never
+    // pay twice and the coin follows the player across clients.
+    // The client no longer earns locally here.
     // Quest hook (Cat Cuddles + the Bartender's Errand): a successful
     // LOCAL pet counts. Remote pets go through onRemotePet, not here,
     // so nobody else's petting fills your quest.
@@ -357,8 +359,12 @@ export class CafeCat {
     // Hungry Cat v1: a treat also tells the server it was food (fed),
     // so the server can complete the hungry-cat quest for the first
     // feeder in this window. A hand pet sends fed: false.
+    // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // every pet carries a unique petId — the server pays the +1
+    // under ledger key `pet:<petId>`, so a re-sent pet can never
+    // pay twice.
     if (local) {
-      try { this.scene.socket?.emit('pet_cat', { roomId: this.scene.roomId, fed: Boolean(opts?.fed) }); } catch {}
+      try { this.scene.socket?.emit('pet_cat', { roomId: this.scene.roomId, fed: Boolean(opts?.fed), petId: `pet-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}` }); } catch {}
     }
     return true;
   }

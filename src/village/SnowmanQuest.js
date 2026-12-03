@@ -204,12 +204,11 @@ export class SnowmanQuest {
       if (owed <= 0) return;
       paid[owner] = newPaid;
       savePaidSnowCounts(paid);
-      const coins = owed * SNOW_REWARD_COINS;
-      try {
-        import('./CoinWallet.js')
-          .then((m) => m.earnCoins(coins, 'build-a-snowman'))
-          .catch(() => {});
-      } catch {}
+      // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+      // the +5 per counted add (owed * SNOW_REWARD_COINS) is paid by
+      // the SERVER now (snow_add pays per add, ledger key
+      // `snow-add:<roomId>:<count>`) and arrives as coins_state.
+      void owed;
     } catch {}
   }
 

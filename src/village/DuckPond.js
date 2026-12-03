@@ -291,6 +291,10 @@ export class DuckPond {
     const now = Date.now();
     if (duck.petCooldown && now < duck.petCooldown) return;
     duck.petCooldown = now + PET_COOLDOWN_MS;
+    // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // capture this BEFORE the roaming conversion below (a petted
+    // roaming duck becomes a pond duck on the spot).
+    const wasRoaming = Boolean(duck.roaming);
     playQuack();
     // Quest hook: a pet counts as a duck interaction — but only for
     // roaming ducks. Pond ducks neither add to nor subtract from it.
@@ -328,9 +332,18 @@ export class DuckPond {
         onComplete: () => heart.destroy(),
       });
     } catch {}
-    // 1 coin, credited locally.
+    // 1 coin, credited by the SERVER
+    // (`sq-persistence-coins-quests-badges-pocket-v1`): pet_duck
+    // pays +1 per accepted pet (ledger key `pet:<petId>`) and
+    // answers coins_state, so a pet can never pay twice — pond
+    // ducks and roaming ducks alike. The client no longer earns
+    // locally here.
     try {
-      import('./CoinWallet.js').then((m) => m.earnCoins(PET_COIN_REWARD, 'duck-pet')).catch(() => {});
+      this.scene.socket?.emit('pet_duck', {
+        roomId: this.scene.roomId,
+        roaming: wasRoaming,
+        petId: `pet-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`,
+      });
     } catch {}
   }
 

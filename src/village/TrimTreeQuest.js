@@ -284,12 +284,12 @@ export class TrimTreeQuest {
       if (!changed) return;
       paid[owner] = mine;
       savePaidTreeCounts(paid);
-      const coins = totalOwed * TREE_REWARD_COINS;
-      try {
-        import('./CoinWallet.js')
-          .then((m) => m.earnCoins(coins, 'trim-tree'))
-          .catch(() => {});
-      } catch {}
+      // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+      // the +5 per counted hang (totalOwed * TREE_REWARD_COINS) is
+      // paid by the SERVER now (tree_hang pays per hang, ledger key
+      // `tree-hang:<roomId>:<tree>:<count>`) and arrives as
+      // coins_state — no local earn here any more.
+      void totalOwed;
     } catch {}
   }
 

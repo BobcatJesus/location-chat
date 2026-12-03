@@ -24,6 +24,7 @@ import { addVenueEvent, formatVenueEventsForPrompt, getVenueEvents } from '../li
 import {
   PUZZLE_MARKER,
   PUZZLE_RESET_MS,
+  PUZZLE_REWARD_COINS,
   createPuzzleState,
   collectPiece,
   placePiece,
@@ -31,24 +32,28 @@ import {
 } from '../src/village/puzzleState.js';
 import {
   TREE_MARKER_V1,
+  TREE_REWARD_COINS,
   createTreeState,
   hangOrnament,
   serializeTreeState,
 } from '../src/village/treeState.js';
 import {
   LIGHTS_MARKER_V1,
+  LIGHTS_REWARD_COINS,
   createLightState,
   hangLight,
   serializeLightState,
 } from '../src/village/lightState.js';
 import {
   SNOW_MARKER_V1,
+  SNOW_REWARD_COINS,
   createSnowState,
   addSnowball,
   serializeSnowState,
 } from '../src/village/snowState.js';
 import {
   HAT_MARKER_V1,
+  HAT_REWARD_COINS,
   createHatState,
   findHat,
   placeHat,
@@ -67,6 +72,7 @@ import {
 import {
   PRESENT_ID,
   PRESENT_MARKER,
+  PRESENT_REWARD_COINS,
   createPresentState,
   chicagoDateString,
   findPresent,
@@ -233,6 +239,58 @@ import {
   saveBag,
   mergeBagState,
 } from './bagPersist.js';
+// Coins / quests / badges / pocket persistence
+// (`sq-persistence-coins-quests-badges-pocket-v1`): the server
+// becomes the authority on the four pieces that used to live in
+// localStorage or memory only — coins (player_coins + the
+// exactly-once ledger), quest progress (quest_progress),
+// badges (player_badges, seed-once then server-authoritative),
+// and pocket/bag contents (player_inventory, revision-guarded).
+// Same pattern as the other *Persist pieces: one module per
+// piece, pool passed in, no-op without a pool.
+import {
+  COINS_PERSIST_MARKER,
+  PLAYER_COINS_TABLE_SQL,
+  PLAYER_COIN_LEDGER_TABLE_SQL,
+  DAILY_BONUS_COINS,
+  NEW_PLACE_BONUS_COINS,
+  clampCoins,
+  todayStringUTC,
+  normalizeCoinState,
+  applyDailyBonusPure,
+  applyPlaceVisitPure,
+  loadCoins,
+  saveCoins,
+  seedCoins,
+  recordLedgerEntry,
+  loadLedgerKeys,
+} from './coinPersist.js';
+import {
+  QUEST_PERSIST_MARKER,
+  QUEST_PROGRESS_TABLE_SQL,
+  normalizeQuestEntry,
+  mergeQuestEntries,
+  loadQuestProgress,
+  saveQuestProgress,
+  seedQuestProgress,
+} from './questPersist.js';
+import {
+  BADGE_PERSIST_MARKER,
+  PLAYER_BADGES_TABLE_SQL,
+  normalizeBadgeEnvelope,
+  applyBadgesSync,
+  loadBadges,
+  saveBadges,
+} from './badgePersist.js';
+import {
+  INVENTORY_PERSIST_MARKER,
+  PLAYER_INVENTORY_TABLE_SQL,
+  sanitizeInventoryItems,
+  normalizeInventoryState,
+  applyInventorySync,
+  loadInventory,
+  saveInventory,
+} from './inventoryPersist.js';
 // Krampus Doll v1 (`sq-krampus-doll-v1`): one Krampus doll hidden
 // in the toy section of Barnes & Noble, one per player — found,
 // carried to the Check Out counter, bought for 50 coins. The
@@ -664,6 +722,23 @@ async function initDb() {
   // which is excluded), not room state.
   await pool.query(PLAYER_BAGS_TABLE_SQL);
   console.log('✅ Postgres player_bags table ready');
+  // Coins / quests / badges / pocket persistence
+  // (`sq-persistence-coins-quests-badges-pocket-v1`): four new
+  // per-player tables. All four are per-player state (like mail
+  // and the bag flag) — the Dec 19 deliberate reset clears
+  // persisted ROOM state only and EXCLUDES all of these by
+  // default. The markers are referenced here so the kit string
+  // survives in the built server bundle.
+  const PERSIST_MARKER_V1 = COINS_PERSIST_MARKER || QUEST_PERSIST_MARKER || BADGE_PERSIST_MARKER || INVENTORY_PERSIST_MARKER;
+  await pool.query(PLAYER_COINS_TABLE_SQL);
+  await pool.query(PLAYER_COIN_LEDGER_TABLE_SQL);
+  console.log(`✅ Postgres player_coins + player_coin_ledger tables ready (${PERSIST_MARKER_V1})`);
+  await pool.query(QUEST_PROGRESS_TABLE_SQL);
+  console.log('✅ Postgres quest_progress table ready');
+  await pool.query(PLAYER_BADGES_TABLE_SQL);
+  console.log('✅ Postgres player_badges table ready');
+  await pool.query(PLAYER_INVENTORY_TABLE_SQL);
+  console.log('✅ Postgres player_inventory table ready');
   await authService.init();
 }
 
@@ -962,12 +1037,16 @@ function awardBadge(userId, questId, completedAt) {
 // (the server never recorded WHEN the quest finished). Returns true
 // if anything was added. Called from join_room, badges_sync and
 // get_badges, so the recovery happens on every path that reads a
-// player's badges.
+// player's badges. Persistence v1
+// (`sq-persistence-coins-quests-badges-pocket-v1`): the backfill
+// now reads the PERSISTED quest progress too, not just the
+// in-memory questState — so it works across restarts.
 function backfillBadgesFromQuests(userId) {
   let changed = false;
   for (const { questId } of backfilledBadgesFromQuestState(questState, userId)) {
     if (awardBadge(userId, questId, null)) changed = true;
   }
+  if (backfillBadgesFromPersistedQuests(userId)) changed = true;
   return changed;
 }
 function badgesArrayFor(userId) {
@@ -977,16 +1056,26 @@ function badgesArrayFor(userId) {
 // Merge a client's badge record into the server store. Accepts a map
 // ({ questId: completedAt }), an array of { questId, completedAt },
 // or an array of plain ids. Earliest timestamp wins per quest.
+// Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+// the merge is now seed-once — after the pre-kit local record has
+// been adopted (badgesSeeded), the server is the authority and a
+// client claim is IGNORED, so a stale client can never resurrect
+// a badge. Ids on the sticky removed list are never adopted,
+// seeded or not. The caller persists when this returns true.
 function mergeClientBadges(userId, badges) {
+  if (badgesSeeded[userId] === true) return false;
+  const removed = removedBadgesFor(userId);
   const list = Array.isArray(badges)
     ? badges
     : (badges && typeof badges === 'object' ? Object.entries(badges) : []);
   let changed = false;
   for (const entry of list) {
     const id = typeof entry === 'string' ? entry : (Array.isArray(entry) ? entry[0] : entry?.questId);
+    if (typeof id !== 'string' || removed.has(id)) continue;
     const at = Array.isArray(entry) ? entry[1] : entry?.completedAt;
     if (awardBadge(userId, id, at)) changed = true;
   }
+  if (changed) badgesSeeded[userId] = true;
   return changed;
 }
 function socketIdForUser(userId) {
@@ -1192,6 +1281,281 @@ async function syncBagForPlayer(userId, claimedHasBag) {
     }
   }
   return finalBag;
+}
+
+// ---- COINS / QUESTS / BADGES / POCKET — persistence core ----
+// (`sq-persistence-coins-quests-badges-pocket-v1`). Same shape as
+// the mail/cat helpers above: an in-memory mirror per player, a
+// lazy load from Postgres the first time the player is touched
+// (concurrent touches share one in-flight load), and a
+// write-through save on every mutation. A failed save warns and
+// the live broadcast still goes out — the in-memory state is the
+// live truth; the next mutation retries the save. With no pool
+// everything stays in-memory only, exactly as before, and the
+// idempotency key sets below still guard the process lifetime.
+
+// --- coins ---
+const coinState = {}; // userId -> { coins, lastCheckin, visitedPlaces }
+const coinsLoaded = new Set();
+const coinLoadPromises = {};
+const coinLedgerKeys = {}; // userId -> Set(idemKey) applied this process
+function coinsFor(userId) {
+  if (!coinState[userId]) coinState[userId] = { coins: 0, lastCheckin: null, visitedPlaces: [] };
+  return coinState[userId];
+}
+function ledgerKeysFor(userId) {
+  if (!coinLedgerKeys[userId]) coinLedgerKeys[userId] = new Set();
+  return coinLedgerKeys[userId];
+}
+async function persistCoins(userId) {
+  try {
+    await saveCoins(pool, userId, coinsFor(userId));
+  } catch (e) {
+    console.warn('⚠️ coins persist failed:', e && e.message);
+  }
+}
+// Load a player's coins (row + ledger keys), seeding from the
+// client's 2D localStorage claim ONCE when there is no row, and
+// paying the daily +10 when today has not paid yet. Never throws:
+// a DB failure leaves a zero wallet, exactly as before.
+async function ensureCoinsLoaded(userId, seedClaim) {
+  if (coinsLoaded.has(userId)) return coinsFor(userId);
+  if (!coinLoadPromises[userId]) {
+    coinLoadPromises[userId] = (async () => {
+      const state = coinsFor(userId);
+      try {
+        let loaded = await loadCoins(pool, userId);
+        if (!loaded && seedClaim && Number(seedClaim.coins) > 0) {
+          loaded = await seedCoins(pool, userId, seedClaim.coins, seedClaim.lastCheckin || null);
+        }
+        if (loaded) {
+          state.coins = loaded.coins;
+          state.lastCheckin = loaded.lastCheckin;
+          state.visitedPlaces = loaded.visitedPlaces;
+        }
+        for (const key of await loadLedgerKeys(pool, userId)) ledgerKeysFor(userId).add(key);
+        // Daily bonus: pays once per day per player, on the
+        // server — the client no longer pays it locally while
+        // synced, so two clients cannot pay the same day twice.
+        const today = todayStringUTC();
+        const bonused = applyDailyBonusPure(state, today);
+        if (bonused) {
+          const key = `daily:${today}`;
+          let recorded = true;
+          if (pool) {
+            try {
+              recorded = await recordLedgerEntry(pool, userId, key, DAILY_BONUS_COINS, 'daily-bonus');
+            } catch (e) {
+              console.warn('⚠️ daily bonus ledger failed:', e && e.message);
+              recorded = true; // in-memory truth, like the other pieces
+            }
+          }
+          if (recorded) {
+            ledgerKeysFor(userId).add(key);
+            state.coins = bonused.coins;
+            state.lastCheckin = bonused.lastCheckin;
+            persistCoins(userId);
+          }
+        }
+      } catch (e) {
+        console.warn('⚠️ coins load failed:', e && e.message);
+      }
+      coinsLoaded.add(userId);
+      return state;
+    })();
+  }
+  return coinLoadPromises[userId];
+}
+// Pay coins from the server, exactly once per idempotency key.
+// Returns { ok, already, coins }. A re-sent event replays the
+// same key and gets already:true with no second payment. A DB
+// failure warns and the payment still lands in-memory (the
+// live truth, like the other persist pieces).
+async function serverEarnCoins(userId, amount, reason, idemKey) {
+  await ensureCoinsLoaded(userId);
+  const key = String(idemKey || '').trim();
+  const state = coinsFor(userId);
+  if (key && ledgerKeysFor(userId).has(key)) {
+    return { ok: true, already: true, coins: state.coins };
+  }
+  const delta = Math.max(1, Math.floor(Number(amount) || 0));
+  if (key && pool) {
+    let recorded = true;
+    try {
+      recorded = await recordLedgerEntry(pool, userId, key, delta, reason);
+    } catch (e) {
+      console.warn('⚠️ coin ledger failed:', e && e.message);
+      recorded = true;
+    }
+    if (!recorded) {
+      ledgerKeysFor(userId).add(key);
+      return { ok: true, already: true, coins: state.coins };
+    }
+  }
+  if (key) ledgerKeysFor(userId).add(key);
+  state.coins = clampCoins(state.coins + delta);
+  persistCoins(userId);
+  return { ok: true, already: false, coins: state.coins };
+}
+// Charge coins from the server, exactly once per idempotency
+// key. Returns { ok, already, coins, reason? } —
+// 'not-enough-coins' when the server balance is short (the
+// caller refuses and the client never spent, or refunds its
+// provisional mirror). A failed charge records nothing, so a
+// later retry after earning can still succeed.
+async function serverSpendCoins(userId, amount, reason, idemKey) {
+  await ensureCoinsLoaded(userId);
+  const key = String(idemKey || '').trim();
+  const state = coinsFor(userId);
+  if (key && ledgerKeysFor(userId).has(key)) {
+    return { ok: true, already: true, coins: state.coins };
+  }
+  const cost = Math.max(1, Math.floor(Number(amount) || 0));
+  if (state.coins < cost) {
+    return { ok: false, reason: 'not-enough-coins', coins: state.coins };
+  }
+  if (key && pool) {
+    let recorded = true;
+    try {
+      recorded = await recordLedgerEntry(pool, userId, key, -cost, reason);
+    } catch (e) {
+      console.warn('⚠️ coin ledger failed:', e && e.message);
+      recorded = true;
+    }
+    if (!recorded) {
+      ledgerKeysFor(userId).add(key);
+      return { ok: true, already: true, coins: state.coins };
+    }
+  }
+  if (key) ledgerKeysFor(userId).add(key);
+  state.coins = Math.max(0, state.coins - cost);
+  persistCoins(userId);
+  return { ok: true, already: false, coins: state.coins };
+}
+function emitCoinsState(socket, userId) {
+  try {
+    socket.emit('coins_state', { coins: coinsFor(userId).coins });
+  } catch {}
+}
+
+// --- quest progress ---
+const questProgress = {}; // userId -> { [questId]: { count, completed, completedAt, extra } }
+const questsLoaded = new Set();
+const questLoadPromises = {};
+function questsFor(userId) {
+  if (!questProgress[userId]) questProgress[userId] = {};
+  return questProgress[userId];
+}
+async function persistQuest(userId, questId) {
+  try {
+    await saveQuestProgress(pool, userId, questId, questsFor(userId)[questId]);
+  } catch (e) {
+    console.warn('⚠️ quest persist failed:', e && e.message);
+  }
+}
+async function ensureQuestsLoaded(userId) {
+  if (questsLoaded.has(userId)) return questsFor(userId);
+  if (!questLoadPromises[userId]) {
+    questLoadPromises[userId] = (async () => {
+      try {
+        const loaded = await loadQuestProgress(pool, userId);
+        const map = questsFor(userId);
+        for (const [questId, entry] of Object.entries(loaded)) {
+          map[questId] = map[questId] ? mergeQuestEntries(map[questId], entry) : entry;
+        }
+      } catch (e) {
+        console.warn('⚠️ quest load failed:', e && e.message);
+      }
+      questsLoaded.add(userId);
+      return questsFor(userId);
+    })();
+  }
+  return questLoadPromises[userId];
+}
+
+// --- badges ---
+const badgesLoaded = new Set();
+const badgeLoadPromises = {};
+const badgesSeeded = {}; // userId -> bool (true once the pre-kit local record was adopted)
+const badgesRemoved = {}; // userId -> Set(questId) never adoptable from a client claim again
+function removedBadgesFor(userId) {
+  if (!badgesRemoved[userId]) badgesRemoved[userId] = new Set();
+  return badgesRemoved[userId];
+}
+async function persistBadgesFor(userId) {
+  try {
+    await saveBadges(pool, userId, {
+      badges: userBadges[userId] || {},
+      seeded: badgesSeeded[userId] === true,
+      removed: [...removedBadgesFor(userId)],
+    });
+  } catch (e) {
+    console.warn('⚠️ badges persist failed:', e && e.message);
+  }
+}
+// Load a player's stored badge envelope into the in-memory
+// mirror. Never throws: a missing row leaves an empty,
+// unseeded mirror (the next badges_sync adopts the client's
+// local record once).
+async function ensureBadgesLoaded(userId) {
+  if (badgesLoaded.has(userId)) return badgeMapFor(userId);
+  if (!badgeLoadPromises[userId]) {
+    badgeLoadPromises[userId] = (async () => {
+      try {
+        const env = await loadBadges(pool, userId);
+        userBadges[userId] = { ...(env.badges || {}) };
+        badgesSeeded[userId] = Boolean(env.seeded);
+        for (const id of env.removed || []) removedBadgesFor(userId).add(id);
+      } catch (e) {
+        console.warn('⚠️ badges load failed:', e && e.message);
+      }
+      badgesLoaded.add(userId);
+      return badgeMapFor(userId);
+    })();
+  }
+  return badgeLoadPromises[userId];
+}
+// Backfill from the PERSISTED quest progress too (not just the
+// in-memory questState, which only knows completions since the
+// last restart). Returns true when anything was added.
+function backfillBadgesFromPersistedQuests(userId) {
+  let changed = false;
+  const map = questsFor(userId);
+  for (const [questId, entry] of Object.entries(map)) {
+    if (!entry?.completed) continue;
+    if (!BADGE_QUEST_IDS.has(questId)) continue;
+    if (awardBadge(userId, questId, entry.completedAt || null)) changed = true;
+  }
+  return changed;
+}
+
+// --- pocket / bag contents ---
+const playerInventory = {}; // userId -> { items, hasBag, rev } | null (no row yet)
+const inventoryLoaded = new Set();
+const inventoryLoadPromises = {};
+async function persistInventoryFor(userId) {
+  try {
+    const state = playerInventory[userId];
+    if (state) await saveInventory(pool, userId, state);
+  } catch (e) {
+    console.warn('⚠️ inventory persist failed:', e && e.message);
+  }
+}
+async function ensureInventoryLoaded(userId) {
+  if (inventoryLoaded.has(userId)) return playerInventory[userId] || null;
+  if (!inventoryLoadPromises[userId]) {
+    inventoryLoadPromises[userId] = (async () => {
+      try {
+        const loaded = await loadInventory(pool, userId);
+        if (loaded) playerInventory[userId] = loaded;
+      } catch (e) {
+        console.warn('⚠️ inventory load failed:', e && e.message);
+      }
+      inventoryLoaded.add(userId);
+      return playerInventory[userId] || null;
+    })();
+  }
+  return inventoryLoadPromises[userId];
 }
 async function userIdForMailCode(code) {
   if (!pool) return null;
@@ -2816,11 +3180,22 @@ io.on('connection', (socket) => {
     // their badges on join. Bag Persistence v1 (`sq-bag-persist-v1`):
     // hasBag IS in the whitelist now — the one-liner landed in this
     // kit, so other players see the bag on the avatar.
-    mergeClientBadges(userId, user?.badges);
+    // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // load the persisted player state FIRST (coins, quests, badges,
+    // inventory) — a restart must not wipe it, and the badge merge
+    // below is seed-once: it adopts the join payload only while the
+    // player is unseeded. The backfill then recovers completions
+    // from the persisted quest progress, and the merged record is
+    // written back.
+    await ensureCoinsLoaded(userId);
+    await ensureQuestsLoaded(userId);
+    await ensureBadgesLoaded(userId);
+    await ensureInventoryLoaded(userId);
+    if (mergeClientBadges(userId, user?.badges)) persistBadgesFor(userId);
     // Quest badges v1.1 backfill: also award badges from the
     // server's own quest-progress store, for completions the
     // client's local record lost.
-    backfillBadgesFromQuests(userId);
+    if (backfillBadgesFromQuests(userId)) persistBadgesFor(userId);
     playerState.badges = badgesArrayFor(userId);
 
     rooms[roomId][socket.id] = playerState;
@@ -2855,6 +3230,21 @@ io.on('connection', (socket) => {
     // and before the room_state emit — never throws, so a DB
     // failure falls back to the client's claim.
     playerState.hasBag = await syncBagForPlayer(userId, user?.hasBag);
+
+    // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // the persisted pocket can also say the player has a bag
+    // (bought on another device, where player_bags was never
+    // told). OR it in, and record it in player_bags so the two
+    // flag stores never disagree again.
+    try {
+      const storedInv = playerInventory[userId];
+      if (storedInv?.hasBag && !playerState.hasBag) {
+        playerState.hasBag = true;
+        await saveBag(pool, userId, true);
+      }
+    } catch (e) {
+      console.warn('⚠️ inventory bag merge failed:', e && e.message);
+    }
 
     // A new player walking in wakes a sleeping cafe cat back up.
     // Cat State Persistence v1 (`sq-cat-persist-v1`): load the
@@ -3001,7 +3391,7 @@ io.on('connection', (socket) => {
 
   // PET THE CAFE CAT (shared Agora interaction — petting is counted
   // per room; 3 pets puts the cat to sleep in a sunbeam for everyone)
-  socket.on('pet_cat', async ({ roomId, fed } = {}) => {
+  socket.on('pet_cat', async ({ roomId, fed, petId } = {}) => {
     if (!roomId || roomId !== 'agora-houston') return;
     if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
     const userId = socketUserMap[socket.id] || socket.id;
@@ -3018,6 +3408,16 @@ io.on('connection', (socket) => {
     if (state.pets >= CATS_PETS_TO_SLEEP) state.asleep = true;
     socket.to(roomId).emit('cat_petted', { pets: state.pets, by: socket.id });
     io.to(roomId).emit('cat_state', { pets: state.pets, asleep: state.asleep });
+    // Coins persistence (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // every accepted pet pays +1, once per petId (the client
+    // no longer earns locally). An old client that sends no
+    // petId keeps its local +1 — the server cannot key the
+    // payment, so it does not pay at all rather than risk a
+    // double-pay.
+    if (petId) {
+      const pay = await serverEarnCoins(userId, 1, 'cat-pet', `pet:${String(petId).slice(0, 120)}`);
+      if (!pay.already) emitCoinsState(socket, userId);
+    }
     // Hungry Cat v1 (`sq-hungry-cat-v1`): a FOOD treat (fed: true —
     // only the ItemsSystem treat path sends it; a hand pet never
     // does) on a hungry cat completes the quest for the FIRST
@@ -3025,8 +3425,8 @@ io.on('connection', (socket) => {
     // way; only the quest is gated. The server is authoritative
     // for first-feeder + window; the client asserts it had food
     // (same client-asserted model as quest_progress — the +3 coins
-    // are paid client-side on the confirmation below, bounded to
-    // one completion per window per feeder).
+    // are paid SERVER-side on the completion below, once per
+    // window per feeder, ledger key `hungry-cat:<windowId>`).
     if (fed) {
       const res = feedCatHunger(hungerRoom(roomId), { now: new Date(), userId, windows: HUNGER_WINDOWS });
       catHunger[roomId] = res.state;
@@ -3039,10 +3439,17 @@ io.on('connection', (socket) => {
           windowId: res.state.windowId,
           rewardCoins: HUNGRY_CAT_REWARD_COINS,
         });
+        // Coins persistence (`sq-persistence-coins-quests-badges-pocket-v1`):
+        // the +3 is paid by the SERVER now, once per hunger
+        // window (ledger key `hungry-cat:<windowId>`) — the
+        // client no longer earns locally on the confirmation.
+        const hungryPay = await serverEarnCoins(userId, HUNGRY_CAT_REWARD_COINS, 'hungry-cat', `hungry-cat:${String(res.state.windowId || '')}`);
+        if (!hungryPay.already) emitCoinsState(socket, userId);
         // Quest badges v1: the badge is once ever (awardBadge is
         // idempotent) — coins come every window, the badge only
         // the first time.
         if (awardBadge(userId, HUNGRY_CAT_QUEST_ID, Date.now())) {
+          persistBadgesFor(userId);
           io.to(roomId).emit('player_badges', { socketId: socket.id, userId, badges: badgesArrayFor(userId) });
         }
         const fedByName = rooms[roomId]?.[socket.id]?.name || null;
@@ -3057,6 +3464,25 @@ io.on('connection', (socket) => {
     // every mutation — the pet above, and the feed (fedBy) when
     // one landed. Fire-and-forget: persistCat warns, never throws.
     persistCat(roomId);
+  });
+
+  // PET A DUCK (Coins persistence,
+  // `sq-persistence-coins-quests-badges-pocket-v1`): every
+  // accepted duck pet pays +1, once per petId — pond ducks and
+  // roaming ducks alike. The quest hook is separate
+  // (quest_progress 'duck-fed', roaming only); this handler is
+  // only the coin. An old client that sends no petId keeps its
+  // local +1 — the server cannot key the payment, so it does
+  // not pay at all rather than risk a double-pay.
+  socket.on('pet_duck', async ({ roomId, roaming, petId } = {}) => {
+    if (!roomId) return;
+    if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
+    const userId = socketUserMap[socket.id] || socket.id;
+    const rate = checkRateLimit(userId);
+    if (!rate.allowed) return;
+    if (!petId) return;
+    const pay = await serverEarnCoins(userId, 1, roaming ? 'duck-pet-roaming' : 'duck-pet', `pet:${String(petId).slice(0, 120)}`);
+    if (!pay.already) emitCoinsState(socket, userId);
   });
 
   socket.on('get_cat', async ({ roomId } = {}) => {
@@ -3084,44 +3510,138 @@ io.on('connection', (socket) => {
 
   // QUEST PROGRESS (Quest Wrapper v1 — one quest event from a player:
   // counts toward their own progress AND the room's shared total)
-  socket.on('quest_progress', ({ roomId, questId } = {}) => {
+  // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+  // progress is saved to Postgres on every event, so a restart
+  // restores counts and completions — and the reward is paid by
+  // the SERVER, once (ledger key `quest:<questId>`), with the
+  // reward on the quest_state / quest_completed answers. The
+  // client no longer earns locally on completion.
+  socket.on('quest_progress', async ({ roomId, questId } = {}) => {
     if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
     const userId = socketUserMap[socket.id] || socket.id;
     const rate = checkRateLimit(userId);
     if (!rate.allowed) return;
     const def = QUEST_DEFS[questId];
     if (!def) return;
+    await ensureQuestsLoaded(userId);
     if (!questState[roomId]) questState[roomId] = {};
     if (!questState[roomId][questId]) questState[roomId][questId] = { shared: 0, users: {} };
     const q = questState[roomId][questId];
     if (!q.users[userId]) q.users[userId] = { count: 0, completed: false };
     const mine = q.users[userId];
-    if (mine.completed) return;
+    // Merge the persisted count in (a restart wipes the
+    // in-memory one; the stored one is the floor).
+    const stored = questsFor(userId)[questId];
+    if (stored) {
+      mine.count = Math.max(mine.count, Number(stored.count) || 0);
+      if (stored.completed) mine.completed = true;
+    }
+    if (mine.completed) {
+      socket.emit('quest_state', { questId, count: mine.count, shared: q.shared, completed: true, rewardCoins: def.rewardCoins, rewardPaid: true });
+      return;
+    }
     mine.count += 1;
     q.shared += 1;
-    socket.emit('quest_state', { questId, count: mine.count, shared: q.shared, completed: mine.count >= def.target });
-    if (mine.count >= def.target) {
-      mine.completed = true;
-      io.to(roomId).emit('quest_completed', { questId, userId, shared: q.shared });
+    const completed = mine.count >= def.target;
+    if (completed) mine.completed = true;
+    // Persist the new count (and the completion) before paying,
+    // so a crash between the two can never pay without a record.
+    const entry = questsFor(userId)[questId] || { count: 0, completed: false, completedAt: null, extra: {} };
+    entry.count = Math.min(mine.count, def.target);
+    entry.completed = mine.completed;
+    if (completed && !entry.completedAt) entry.completedAt = Date.now();
+    questsFor(userId)[questId] = entry;
+    persistQuest(userId, questId);
+    let rewardPaid = false;
+    if (completed && def.rewardCoins > 0) {
+      const pay = await serverEarnCoins(userId, def.rewardCoins, `quest-${questId}`, `quest:${questId}`);
+      rewardPaid = !pay.already;
+      if (!pay.already) emitCoinsState(socket, userId);
+    }
+    socket.emit('quest_state', { questId, count: mine.count, shared: q.shared, completed, rewardCoins: def.rewardCoins, rewardPaid });
+    if (completed) {
+      io.to(roomId).emit('quest_completed', { questId, userId, shared: q.shared, rewardCoins: def.rewardCoins });
       // Quest badges v1: finishing a quest earns its badge, once
       // ever — tell the room so other players see it on this
       // player's avatar right away.
       if (awardBadge(userId, questId, Date.now())) {
+        persistBadgesFor(userId);
         io.to(roomId).emit('player_badges', { socketId: socket.id, userId, badges: badgesArrayFor(userId) });
+      }
+    }
+  });
+
+  // QUEST SYNC (persistence v1): the client sends its saved
+  // quest record once on join — the first-join migration for
+  // players mid-quest in 2D localStorage. The server seeds
+  // ONLY the quests it has no row for (validated against
+  // QUEST_DEFS); a later sync never lowers a count or
+  // un-completes a quest. After seeding, the server is the
+  // authority and the client takes the higher of local /
+  // server on every quest_state.
+  socket.on('quest_sync', async ({ roomId, quests } = {}) => {
+    const userId = socketUserMap[socket.id] || socket.id;
+    const rate = checkRateLimit(userId);
+    if (!rate.allowed) return;
+    await ensureQuestsLoaded(userId);
+    const claimed = {};
+    for (const entry of Array.isArray(quests) ? quests : []) {
+      const questId = String(entry?.questId || '').trim();
+      if (!questId || !QUEST_DEFS[questId]) continue;
+      claimed[questId] = {
+        count: Math.max(0, Math.floor(Number(entry?.count) || 0)),
+        completed: Boolean(entry?.completed),
+        completedAt: Number(entry?.completedAt) || null,
+        extra: entry?.extra && typeof entry.extra === 'object' ? entry.extra : {},
+      };
+    }
+    if (Object.keys(claimed).length === 0) return;
+    const seeded = await seedQuestProgress(pool, userId, claimed);
+    if (seeded.length > 0) {
+      const loaded = await loadQuestProgress(pool, userId);
+      const map = questsFor(userId);
+      for (const questId of seeded) {
+        if (loaded[questId]) map[questId] = loaded[questId];
+      }
+      for (const questId of seeded) {
+        const entry = map[questId];
+        if (!entry) continue;
+        socket.emit('quest_state', {
+          questId,
+          count: entry.count,
+          shared: questState[roomId]?.[questId]?.shared || 0,
+          completed: entry.completed,
+          rewardCoins: QUEST_DEFS[questId].rewardCoins,
+          rewardPaid: entry.completed,
+        });
       }
     }
   });
 
   // QUEST STATE (your progress + the room's shared total, sent when
   // you join — one message per quest the room has any progress on)
-  socket.on('get_quest_state', ({ roomId } = {}) => {
+  // Persistence v1: the persisted progress joins in, so a quest
+  // you were mid-way through before a restart still shows its
+  // count even when this room's in-memory state has no entry
+  // for it yet.
+  socket.on('get_quest_state', async ({ roomId } = {}) => {
     if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
     const userId = socketUserMap[socket.id] || socket.id;
+    await ensureQuestsLoaded(userId);
     const room = questState[roomId] || {};
+    const seen = new Set();
     for (const questId of Object.keys(room)) {
       const q = room[questId];
       const mine = q.users[userId] || { count: 0, completed: false };
-      socket.emit('quest_state', { questId, count: mine.count, shared: q.shared, completed: mine.completed });
+      const stored = questsFor(userId)[questId];
+      const count = Math.max(mine.count, stored ? Number(stored.count) || 0 : 0);
+      const completed = Boolean(mine.completed || stored?.completed);
+      seen.add(questId);
+      socket.emit('quest_state', { questId, count, shared: q.shared, completed, rewardCoins: QUEST_DEFS[questId]?.rewardCoins || 0, rewardPaid: completed });
+    }
+    for (const [questId, stored] of Object.entries(questsFor(userId))) {
+      if (seen.has(questId) || !QUEST_DEFS[questId]) continue;
+      socket.emit('quest_state', { questId, count: Number(stored.count) || 0, shared: 0, completed: Boolean(stored.completed), rewardCoins: QUEST_DEFS[questId].rewardCoins, rewardPaid: Boolean(stored.completed) });
     }
   });
 
@@ -3131,15 +3651,25 @@ io.on('connection', (socket) => {
   // after a server restart wiped the in-memory store. The server
   // merges the record, replies with the merged record (badges_state),
   // and tells the room so other players see the badges.
-  socket.on('badges_sync', ({ roomId, badges } = {}) => {
+  // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+  // the record is now saved to Postgres, and the merge is
+  // seed-once: after the pre-kit record has been adopted, the
+  // server is the authority and a client claim is ignored — a
+  // stale client can never resurrect a removed badge. The
+  // backfill from persisted quest progress still runs, so
+  // completions the client's storage lost still come back.
+  socket.on('badges_sync', async ({ roomId, badges } = {}) => {
     const userId = socketUserMap[socket.id] || socket.id;
     const rate = checkRateLimit(userId);
     if (!rate.allowed) return;
-    mergeClientBadges(userId, badges);
+    await ensureBadgesLoaded(userId);
+    await ensureQuestsLoaded(userId);
+    let changed = mergeClientBadges(userId, badges);
     // Quest badges v1.1 backfill: also award badges from the
     // server's own quest-progress store, for completions the
     // client's local record lost.
-    backfillBadgesFromQuests(userId);
+    if (backfillBadgesFromQuests(userId)) changed = true;
+    if (changed) persistBadgesFor(userId);
     socket.emit('badges_state', { userId, badges: badgesArrayFor(userId) });
     if (roomId && rooms[roomId]?.[socket.id]) {
       io.to(roomId).emit('player_badges', { socketId: socket.id, userId, badges: badgesArrayFor(userId) });
@@ -3149,12 +3679,14 @@ io.on('connection', (socket) => {
   // QUEST BADGES: ask for one player's badge record (by userId —
   // sockets change on reconnect). Used when opening their badges
   // panel, so it shows their freshest list.
-  socket.on('get_badges', ({ userId } = {}) => {
+  socket.on('get_badges', async ({ userId } = {}) => {
     const target = userId || socketUserMap[socket.id] || socket.id;
+    await ensureBadgesLoaded(target);
+    await ensureQuestsLoaded(target);
     // Quest badges v1.1 backfill: award from the server's own
     // quest-progress store before replying, so a player's panel
     // shows their recovered badges too.
-    backfillBadgesFromQuests(target);
+    if (backfillBadgesFromQuests(target)) persistBadgesFor(target);
     socket.emit('badges_state', { userId: target, badges: badgesArrayFor(target) });
   });
 
@@ -3321,10 +3853,22 @@ io.on('connection', (socket) => {
         round: room.state.round,
         contributors: [...room.state.contributors],
       });
+      // Coins persistence (`sq-persistence-coins-quests-badges-pocket-v1`):
+      // every contributor earns +5 once per round (ledger key
+      // `puzzle:<roomId>:<round>`) — the client no longer earns
+      // locally on the completion toast.
+      for (const contributorId of [...room.state.contributors]) {
+        const pay = await serverEarnCoins(contributorId, PUZZLE_REWARD_COINS, 'group-puzzle', `puzzle:${roomId}:${room.state.round}`);
+        if (!pay.already) {
+          const sid = socketIdForUser(contributorId);
+          if (sid) io.to(sid).emit('coins_state', { coins: pay.coins });
+        }
+      }
       // Quest badges v1: every contributor earns the Group Puzzle
       // badge, once ever — tell the room about each of them.
       for (const contributorId of [...room.state.contributors]) {
         if (awardBadge(contributorId, 'group-puzzle', Date.now())) {
+          persistBadgesFor(contributorId);
           const sid = socketIdForUser(contributorId);
           if (sid) {
             io.to(roomId).emit('player_badges', { socketId: sid, userId: contributorId, badges: badgesArrayFor(contributorId) });
@@ -3373,6 +3917,16 @@ io.on('connection', (socket) => {
     if (!res.ok) return;
     io.to(roomId).emit('tree_state', serializeTreeState(room.state));
     persistTree(roomId);
+    // Coins persistence (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // +5 per COUNTED hang (ledger key
+    // `tree-hang:<roomId>:<tree>:<count>`, where count is this
+    // player's new total on this tree) — the client no longer
+    // earns locally per hang.
+    {
+      const myCount = Number(room.state.trees?.[res.tree - 1]?.hungBy?.[userId]) || 0;
+      const pay = await serverEarnCoins(userId, TREE_REWARD_COINS, 'trim-tree', `tree-hang:${roomId}:${res.tree}:${myCount}`);
+      if (!pay.already) emitCoinsState(socket, userId);
+    }
     if (res.treeFinished) {
       io.to(roomId).emit('tree_completed', {
         tree: res.tree,
@@ -3382,6 +3936,7 @@ io.on('connection', (socket) => {
       // the Tree badge, once ever — tell the room about each of them.
       for (const contributorId of [...res.contributors]) {
         if (awardBadge(contributorId, 'trim-tree', Date.now())) {
+          persistBadgesFor(contributorId);
           const sid = socketIdForUser(contributorId);
           if (sid) {
             io.to(roomId).emit('player_badges', { socketId: sid, userId: contributorId, badges: badgesArrayFor(contributorId) });
@@ -3436,6 +3991,16 @@ io.on('connection', (socket) => {
     if (!res.ok) return;
     io.to(roomId).emit('lights_state', serializeLightState(room.state));
     persistLight(roomId);
+    // Coins persistence (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // +5 per COUNTED hang (ledger key
+    // `light-hang:<roomId>:<count>`, where count is this
+    // player's new total) — the client no longer earns locally
+    // per hang.
+    {
+      const myCount = Number(room.state.hungBy?.[userId]) || 0;
+      const pay = await serverEarnCoins(userId, LIGHTS_REWARD_COINS, 'christmas-lights', `light-hang:${roomId}:${myCount}`);
+      if (!pay.already) emitCoinsState(socket, userId);
+    }
     if (res.finished) {
       io.to(roomId).emit('lights_completed', {
         contributors: [...res.contributors],
@@ -3445,6 +4010,7 @@ io.on('connection', (socket) => {
       // each of them.
       for (const contributorId of [...res.contributors]) {
         if (awardBadge(contributorId, 'christmas-lights', Date.now())) {
+          persistBadgesFor(contributorId);
           const sid = socketIdForUser(contributorId);
           if (sid) {
             io.to(roomId).emit('player_badges', { socketId: sid, userId: contributorId, badges: badgesArrayFor(contributorId) });
@@ -3490,6 +4056,15 @@ io.on('connection', (socket) => {
     if (!res.ok) return;
     io.to(roomId).emit('snow_state', serializeSnowState(room.state));
     persistSnow(roomId);
+    // Coins persistence (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // +5 per COUNTED add (ledger key
+    // `snow-add:<roomId>:<count>`, where count is this player's
+    // new total) — the client no longer earns locally per add.
+    {
+      const myCount = Number(room.state.hungBy?.[userId]) || 0;
+      const pay = await serverEarnCoins(userId, SNOW_REWARD_COINS, 'build-a-snowman', `snow-add:${roomId}:${myCount}`);
+      if (!pay.already) emitCoinsState(socket, userId);
+    }
     if (res.finished) {
       io.to(roomId).emit('snow_completed', {
         contributors: [...res.contributors],
@@ -3499,6 +4074,7 @@ io.on('connection', (socket) => {
       // each of them.
       for (const contributorId of [...res.contributors]) {
         if (awardBadge(contributorId, 'build-a-snowman', Date.now())) {
+          persistBadgesFor(contributorId);
           const sid = socketIdForUser(contributorId);
           if (sid) {
             io.to(roomId).emit('player_badges', { socketId: sid, userId: contributorId, badges: badgesArrayFor(contributorId) });
@@ -3554,6 +4130,12 @@ io.on('connection', (socket) => {
     if (!res.ok) return;
     await persistHat(roomId, room.state);
     io.to(roomId).emit('hat_state', serializeHatState(room.state));
+    // Coins persistence (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // +3 for the FIRST placement ever (ledger key
+    // `hat-place:<userId>`, once ever) — the client no longer
+    // earns locally on placing the hat.
+    const hatPay = await serverEarnCoins(userId, HAT_REWARD_COINS, 'hat-place', `hat-place:${userId}`);
+    if (!hatPay.already) emitCoinsState(socket, userId);
   });
 
   // SANTA HAT PICKUP: anyone picks the hat up off the ground. The
@@ -3662,18 +4244,148 @@ io.on('connection', (socket) => {
     socket.emit('hat_state', serializeHatState(hatRoom(roomId).state));
   });
 
+  // COINS (persistence v1, `sq-persistence-coins-quests-badges-pocket-v1`):
+  // the server is the authority on the balance. get_coins is the
+  // join-burst call: the client sends its 2D localStorage balance
+  // (seedBalanceForSync) and the server seeds the row ONCE from
+  // it — an existing row is never overwritten, so a player with
+  // 200 coins on 2D still has 200 after this kit. The daily +10
+  // is paid here, server-side, once per day. The answer is
+  // coins_state, which the client applies as the truth.
+  socket.on('get_coins', async ({ roomId, coins, lastCheckin } = {}) => {
+    if (!roomId) return;
+    if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
+    const userId = socketUserMap[socket.id] || socket.id;
+    const before = coinsLoaded.has(userId) ? coinsFor(userId).coins : null;
+    await ensureCoinsLoaded(userId, { coins: Number(coins) || 0, lastCheckin: lastCheckin || null });
+    const state = coinsFor(userId);
+    socket.emit('coins_state', {
+      coins: state.coins,
+      seeded: before === null && Number(coins) > 0,
+      dailyBonus: state.lastCheckin === todayStringUTC() ? DAILY_BONUS_COINS : 0,
+    });
+  });
+
+  // COINS — first visit to a new place pays +5, once per place
+  // per player (ledger key `place:<placeId>`). The client asks
+  // here instead of awarding locally; an already-paid place
+  // just answers the current balance.
+  socket.on('place_visit', async ({ placeId } = {}) => {
+    const userId = socketUserMap[socket.id] || socket.id;
+    const place = String(placeId || '').trim();
+    if (!place) return;
+    await ensureCoinsLoaded(userId);
+    const state = coinsFor(userId);
+    if (state.visitedPlaces.includes(place)) {
+      emitCoinsState(socket, userId);
+      return;
+    }
+    const pay = await serverEarnCoins(userId, NEW_PLACE_BONUS_COINS, 'new-place', `place:${place}`);
+    if (pay.ok && !state.visitedPlaces.includes(place)) {
+      // Record the visit even when the ledger says the key was
+      // already paid (a crash between the ledger write and this
+      // save must not leave the place payable forever).
+      state.visitedPlaces = [...state.visitedPlaces, place];
+      persistCoins(userId);
+    }
+    emitCoinsState(socket, userId);
+  });
+
+  // COINS — a spend report from the client's outbox (shop buys
+  // in items.js: bag, decorations, bread, wrapping paper, note
+  // paper, flyers). The spend already moved the client's mirror;
+  // this records it server-side, once per purchaseId, and
+  // answers coins_spend_result so the client can drop the
+  // report. A re-sent report replays the same key and is acked
+  // without charging again. When the server balance is short
+  // (the client and server diverged — e.g. a spend made before
+  // this kit seeded), the report is refused and the coins_state
+  // that rides along corrects the client's mirror to the server
+  // balance.
+  socket.on('coins_spend', async ({ purchaseId, amount, reason } = {}) => {
+    const userId = socketUserMap[socket.id] || socket.id;
+    const key = String(purchaseId || '').trim();
+    const cost = Math.max(1, Math.floor(Number(amount) || 0));
+    if (!key || cost <= 0) return;
+    const res = await serverSpendCoins(userId, cost, reason || 'shop-spend', `spend:${key}`);
+    socket.emit('coins_spend_result', { purchaseId: key, ok: res.ok, coins: res.coins, reason: res.reason || null });
+    emitCoinsState(socket, userId);
+  });
+
+  // POCKET / BAG (persistence v1,
+  // `sq-persistence-coins-quests-badges-pocket-v1`): the
+  // joining player asks for their own pocket record. The join
+  // burst sends get_inventory with the local pocket as the seed
+  // claim; the server seeds the row ONCE from it and answers
+  // inventory_state. Afterwards the server is the authority
+  // (see inventory_sync) and the client applies the server
+  // state. The hasBag flag is OR-merged with player_bags, so a
+  // bag recorded either way shows up both ways.
+  socket.on('get_inventory', async ({ roomId, items, hasBag, rev } = {}) => {
+    if (!roomId) return;
+    if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
+    const userId = socketUserMap[socket.id] || socket.id;
+    const stored = await ensureInventoryLoaded(userId);
+    if (!stored) {
+      const claim = { items: Array.isArray(items) ? items : [], hasBag: Boolean(hasBag), rev: Number(rev) || 0 };
+      const seeded = applyInventorySync(null, claim);
+      playerInventory[userId] = seeded.state;
+      persistInventoryFor(userId);
+      if (seeded.state.hasBag) {
+        try { await saveBag(pool, userId, true); } catch {}
+        if (rooms[roomId][socket.id]) rooms[roomId][socket.id].hasBag = true;
+      }
+      socket.emit('inventory_state', { ...seeded.state });
+      return;
+    }
+    const mergedBag = Boolean(stored.hasBag || hasBag);
+    if (mergedBag && !stored.hasBag) {
+      stored.hasBag = true;
+      persistInventoryFor(userId);
+      try { await saveBag(pool, userId, true); } catch {}
+      if (rooms[roomId][socket.id]) rooms[roomId][socket.id].hasBag = true;
+    }
+    socket.emit('inventory_state', { ...stored });
+  });
+
+  // POCKET SYNC: the client sends its pocket after a local
+  // mutation (debounced in VillageScene). The revision guard
+  // decides: a claim whose rev is behind the stored rev is a
+  // stale device — it is rejected and the stored state is sent
+  // back instead of overwritten. An accepted claim becomes the
+  // stored state (last-writer-wins on a tie, by arrival) and
+  // is echoed back with the stored rev.
+  socket.on('inventory_sync', async ({ roomId, items, hasBag, rev } = {}) => {
+    if (!roomId) return;
+    if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
+    const userId = socketUserMap[socket.id] || socket.id;
+    const stored = await ensureInventoryLoaded(userId);
+    const claim = { items: Array.isArray(items) ? items : [], hasBag: Boolean(hasBag), rev: Number(rev) || 0 };
+    const res = applyInventorySync(stored, claim);
+    if (res.accepted) {
+      playerInventory[userId] = res.state;
+      persistInventoryFor(userId);
+      if (res.state.hasBag) {
+        try { await saveBag(pool, userId, true); } catch {}
+        if (rooms[roomId][socket.id]) rooms[roomId][socket.id].hasBag = true;
+      }
+    }
+    socket.emit('inventory_state', { ...res.state });
+  });
+
   // SANTA'S LOST PRESENT (Santa's Lost Present v1.1,
   // `sq-santas-lost-present-v1.1`): one present hidden under
   // Table 4 in Agora, one find per player per Chicago day. The
   // client counts 3 search clicks at the spot, then asks here —
   // the server decides whether it is really today (one find per
   // player per day) and awards the badge, once ever. The +5 coins
-  // are paid client-side on the present_state confirm (the
-  // lights v1.2 pattern), NOT here. A refusal answers the
+  // are paid SERVER-side here now (persistence v1,
+  // `sq-persistence-coins-quests-badges-pocket-v1`, ledger key
+  // `present:<userId>:<today>`), once per day. A refusal answers the
   // requester directly (present_result) so the client can show
   // the notice; a success broadcasts the room state so everyone
   // sees the find.
-  socket.on('present_find', ({ roomId } = {}) => {
+  socket.on('present_find', async ({ roomId } = {}) => {
     if (!roomId || roomId !== 'agora-houston') return;
     if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
     const userId = socketUserMap[socket.id] || socket.id;
@@ -3687,10 +4399,17 @@ io.on('connection', (socket) => {
       return;
     }
     io.to(roomId).emit('present_state', serializePresentState(room.state, today));
+    // Coins persistence (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // the +5 daily find is paid by the SERVER now, once per
+    // player per day (ledger key `present:<userId>:<today>`) —
+    // the client no longer earns locally on the confirm.
+    const presentPay = await serverEarnCoins(userId, PRESENT_REWARD_COINS, 'santas-lost-present', `present:${userId}:${today}`);
+    if (!presentPay.already) emitCoinsState(socket, userId);
     // Quest badges v1: the badge is once ever (awardBadge is
     // idempotent) — coins come every daily find, the badge only
     // the first time.
     if (awardBadge(userId, PRESENT_ID, Date.now())) {
+      persistBadgesFor(userId);
       io.to(roomId).emit('player_badges', { socketId: socket.id, userId, badges: badgesArrayFor(userId) });
     }
   });
@@ -3707,14 +4426,14 @@ io.on('connection', (socket) => {
   // KRAMPUS DOLL (Krampus Doll v1, `sq-krampus-doll-v1`): one
   // doll hidden in the toy section of Barnes & Noble, one per
   // player — found, carried to the Check Out counter, bought for
-  // 50 coins. Finding it pays NOTHING (the 50 is the PRICE, paid
-  // client-side at the buy click, like a bar drink); the server
-  // records only the ownership transitions, persisted to
+  // 50 coins. Finding it pays NOTHING (the 50 is the PRICE, now
+  // charged SERVER-side in krampus_buy, persistence v1); the
+  // server records the ownership transitions, persisted to
   // Postgres. The state is per-player, so the answers go to the
   // requester only — there is no room broadcast. A refusal
   // answers the requester directly (krampus_find_result /
-  // krampus_buy_result) so the client can show the notice and
-  // refund the 50 coins.
+  // krampus_buy_result) so the client can show the notice; a
+  // refusal costs nothing on either side.
   socket.on('krampus_find', async ({ roomId } = {}) => {
     if (!roomId || roomId !== KRAMPUS_ROOM_ID) return;
     if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
@@ -3731,10 +4450,16 @@ io.on('connection', (socket) => {
     socket.emit('krampus_state', { status: 'carried' });
   });
 
-  // KRAMPUS DOLL BUY: carried -> owned. The server does NOT check
-  // the coin balance (coins live client-side); it checks only
-  // that the player is carrying the doll. The client spends the
-  // 50 before emitting and refunds it on a refusal.
+  // KRAMPUS DOLL BUY: carried -> owned. Persistence v1
+  // (`sq-persistence-coins-quests-badges-pocket-v1`): the server
+  // NOW checks — and charges — the 50 coins (ledger key
+  // `krampus-buy`, once ever; the carried->owned transition
+  // guards it too). The client no longer spends before emitting:
+  // it pre-checks the balance for the fast refusal, and the
+  // server's not-enough-coins answer is the truth. A refusal
+  // costs nothing on either side. Charge-first ordering: the
+  // doll is only marked owned after the charge lands, so a
+  // short balance can never leave an unpaid owned doll.
   socket.on('krampus_buy', async ({ roomId } = {}) => {
     if (!roomId || roomId !== KRAMPUS_ROOM_ID) return;
     if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
@@ -3742,13 +4467,34 @@ io.on('connection', (socket) => {
     const rate = checkRateLimit(userId);
     if (!rate.allowed) return;
     await ensureKrampusLoaded(userId);
+    const status = krampusStatusFor(userId);
+    if (status === 'owned') {
+      socket.emit('krampus_buy_result', { ok: false, reason: 'already-owned' });
+      return;
+    }
+    if (status !== 'carried') {
+      socket.emit('krampus_buy_result', { ok: false, reason: 'not-carrying' });
+      return;
+    }
+    const charge = await serverSpendCoins(userId, 50, 'krampus-doll', 'krampus-buy');
+    if (!charge.ok) {
+      socket.emit('krampus_buy_result', { ok: false, reason: 'not-enough-coins', coins: charge.coins });
+      emitCoinsState(socket, userId);
+      return;
+    }
     const res = markKrampusOwned(krampusPlayers, userId);
-    if (!res.ok) {
+    if (!res.ok && res.reason !== 'already-owned') {
+      // Charged but the doll moved (dropped between the check
+      // and the mark): refund the 50 under its own ledger key.
+      await serverEarnCoins(userId, 50, 'krampus-refund', `krampus-refund:${Date.now()}`);
       socket.emit('krampus_buy_result', { ok: false, reason: res.reason });
+      emitCoinsState(socket, userId);
       return;
     }
     await persistKrampus(userId, 'owned');
     socket.emit('krampus_state', { status: 'owned' });
+    socket.emit('krampus_buy_result', { ok: true, coins: charge.coins });
+    emitCoinsState(socket, userId);
   });
 
   // KRAMPUS DOLL DROP: a CARRIED doll goes back to the toy
@@ -5178,8 +5924,9 @@ io.on('connection', (socket) => {
     socket.emit('time_phase', currentTimePhase());
   });
 
-  // BUY DRINK (bar counter treat — buyer pays from their local wallet;
-  // the room just sees the toast, rate-limited like duck feeding)
+  // BUY DRINK (bar counter treat — 2 coins, charged by the server
+  // in buy_drink below, once per purchaseId; water is free;
+  // rate-limited like duck feeding)
   // A player ordered a drink at the bar: everyone else's bartender
   // queues the serve so the whole room sees it happen in order.
   socket.on('order_drink', ({ roomId, beer } = {}) => {
@@ -5188,11 +5935,30 @@ io.on('connection', (socket) => {
     socket.to(roomId).emit('drink_ordered', { socketId: socket.id, beer: label });
   });
 
-  socket.on('buy_drink', ({ roomId } = {}) => {
+  socket.on('buy_drink', async ({ roomId, kind, purchaseId } = {}) => {
     if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
     const userId = socketUserMap[socket.id] || socket.id;
     const rate = checkRateLimit(userId);
     if (!rate.allowed) return;
+    // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // a drink costs 2 coins, charged by the SERVER — once per
+    // purchaseId. Water is free. A client that sends no
+    // purchaseId (old client) keeps the old behaviour: the room
+    // sees the drink, no server charge (its local spend stands).
+    // A short server balance refuses with drink_result, and the
+    // coins_state that rides along corrects the client's mirror.
+    const isWater = String(kind || '').toLowerCase() === 'water';
+    const key = String(purchaseId || '').trim();
+    if (!isWater && key) {
+      const charge = await serverSpendCoins(userId, 2, 'bar-drink', `drink:${key.slice(0, 120)}`);
+      if (!charge.ok) {
+        socket.emit('drink_result', { purchaseId: key, ok: false, reason: 'not-enough-coins', coins: charge.coins });
+        emitCoinsState(socket, userId);
+        return;
+      }
+      socket.emit('drink_result', { purchaseId: key, ok: true, coins: charge.coins });
+      emitCoinsState(socket, userId);
+    }
     socket.to(roomId).emit('player_drank', { socketId: socket.id });
   });
 
@@ -5292,6 +6058,21 @@ io.on('connection', (socket) => {
       createdAt: Date.now(),
       youtubeVideoId: youtubeVideoId || null,
     };
+    // Coins persistence (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // a YouTube request costs 3 coins, charged by the SERVER —
+    // once per song id (ledger key `jukebox:<songId>`). The
+    // charge lands BEFORE the song queues, so a short balance
+    // refuses with song_error and the song never plays for free.
+    // Title-only requests are free and skip the charge. The
+    // client no longer spends locally on song_added.
+    if (youtubeVideoId) {
+      const charge = await serverSpendCoins(userId, 3, 'jukebox-youtube', `jukebox:${song.id}`);
+      if (!charge.ok) {
+        socket.emit('song_error', { message: `Not enough coins — a YouTube request costs 3 🪙 (you have ${charge.coins}).` });
+        emitCoinsState(socket, userId);
+        return;
+      }
+    }
     st.queue.push(song);
     await saveJukeboxSong(roomId, song);
     if (!st.nowPlaying || st.nowPlaying.id === DEFAULT_JUKEBOX_SONG.id) {
@@ -5301,7 +6082,8 @@ io.on('connection', (socket) => {
     } else {
       broadcastJukebox(roomId);
     }
-    socket.emit('song_added', { roomId, song: { id: song.id, title: song.title, artist: song.artist } });
+    socket.emit('song_added', { roomId, song: { id: song.id, title: song.title, artist: song.artist }, coins: coinsFor(userId).coins });
+    if (youtubeVideoId) emitCoinsState(socket, userId);
   });
 
   socket.on('youtube_ended', ({ roomId, songId }) => {
@@ -5675,7 +6457,12 @@ app.post('/api/layout-submissions/:id/approve', async (req, res) => {
     const rec = await reviewLayoutSubmission(req.params.id, true, actorId);
     if (!rec) return res.status(404).json({ error: 'Submission not found or already reviewed.' });
     console.log(`✅ Layout approved for ${rec.roomId} by ${actorId}`);
-    res.json({ ok: true, submission: rec });
+    // Coins persistence (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // the +5 review bonus is paid by the SERVER now, once per
+    // submission (ledger key `layout-approved:<id>`) — the
+    // ModQueue panel no longer earns locally.
+    const bonus = await serverEarnCoins(actorId, 5, 'layout-approved', `layout-approved:${req.params.id}`);
+    res.json({ ok: true, submission: rec, coins: bonus.coins });
   } catch (err) {
     console.warn('layout approve failed:', err && err.message);
     res.status(500).json({ error: 'Could not approve.' });

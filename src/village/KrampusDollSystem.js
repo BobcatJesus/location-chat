@@ -183,8 +183,15 @@ export class KrampusDollSystem {
     } catch {}
   }
 
+  // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+  // the 50 coins are charged by the SERVER now (krampus_buy,
+  // ledger key `krampus-buy`, once ever — the carried→owned
+  // transition guards it). The client never spends or refunds
+  // locally any more: a refused buy costs nothing, a confirmed
+  // buy arrives as coins_state. _refundCoins is kept as a
+  // no-op so the older call sites below read unchanged.
   _refundCoins() {
-    try { this.wallet?.earnCoins?.(KRAMPUS_PRICE_COINS, 'krampus-refund'); } catch {}
+    return;
   }
 
   /**
@@ -209,8 +216,10 @@ export class KrampusDollSystem {
     // Pending-purchase marker reconcile (the reload-mid-purchase
     // path): only on the first load of a fresh page, when the
     // marker was already set at construction. A server 'owned'
-    // means the purchase landed (keep the spend); 'carried' or
-    // 'hidden' means it did not (refund the 50).
+    // means the purchase landed (the server charged the 50);
+    // 'carried' or 'hidden' means it did not (nothing was ever
+    // charged — the server charges in krampus_buy, not at the
+    // click — so there is nothing to refund).
     if (this._markerAtLoad) {
       this._markerAtLoad = false;
       const pending = loadKrampusPending();
@@ -221,8 +230,7 @@ export class KrampusDollSystem {
         if (status === 'owned') {
           try { this.scene?.onSystemNotice?.('😈 The Krampus doll is yours — your purchase went through!'); } catch {}
         } else {
-          this._refundCoins();
-          try { this.scene?.onSystemNotice?.('😈 Your last purchase didn\'t go through — your 50 coins are back.'); } catch {}
+          try { this.scene?.onSystemNotice?.('😈 Your last purchase didn\'t go through — nothing was charged. Try again.'); } catch {}
         }
       }
     }
@@ -235,8 +243,8 @@ export class KrampusDollSystem {
       this._onMyFindConfirmed();
     }
     if (this._pendingBuy && status === 'owned') {
-      // My buy, confirmed by the server. The 50 coins were
-      // already spent at the click — no second spend.
+      // My buy, confirmed by the server. The server charged the
+      // 50 — no second spend, no refund.
       this._pendingBuy = false;
       this._buyTimedOut = false;
       this._clearBuyTimer();
@@ -244,12 +252,11 @@ export class KrampusDollSystem {
       this._onMyBuyConfirmed();
     } else if (this._pendingBuy && this._buyTimedOut && (status === 'carried' || status === 'hidden')) {
       // The buy timed out and the server says it did not land —
-      // refund the 50 and let them try again.
+      // nothing was charged, so just let them try again.
       this._pendingBuy = false;
       this._buyTimedOut = false;
       this._clearPendingMarker();
-      this._refundCoins();
-      try { this.scene?.onSystemNotice?.('😈 The purchase didn\'t go through — your 50 coins are back. Try again.'); } catch {}
+      try { this.scene?.onSystemNotice?.('😈 The purchase didn\'t go through — nothing was charged. Try again.'); } catch {}
     }
     if (this._pendingDrop) {
       if (status === 'hidden') {
@@ -287,8 +294,9 @@ export class KrampusDollSystem {
     }
   }
 
-  /** The server refused my buy. The 50 coins spent at the click
-   *  are refunded — a refused buy costs nothing. */
+  /** The server refused my buy. Nothing was charged — the
+   *  server charges in krampus_buy, not at the click — so a
+   *  refused buy costs nothing. */
   onBuyResult(payload = {}) {
     if (!payload || payload.ok) return;
     if (!this._pendingBuy) return;
@@ -316,8 +324,8 @@ export class KrampusDollSystem {
   }
 
   /** My buy, confirmed: the pocket doll flips to OWNED (remove +
-   *  re-grant, so the blurb flips to "Yours"). The 50 coins were
-   *  already spent at the click — no second spend, no refund. */
+   *  re-grant, so the blurb flips to "Yours"). The server charged
+   *  the 50 — no second spend, no refund. */
   _onMyBuyConfirmed() {
     try {
       removeItem(KRAMPUS_DOLL_ITEM_ID);
@@ -338,9 +346,9 @@ export class KrampusDollSystem {
   }
 
   /** A pending buy got no krampus_state confirm in time. The
-   *  coins stay spent until the state decides: the re-request
-   *  below answers it (owned = confirm, carried/hidden =
-   *  refund). Never wait forever. */
+   *  coins were never spent at the click (the server charges in
+   *  krampus_buy) — the re-request below answers it (owned =
+   *  confirm, carried/hidden = not charged). Never wait forever. */
   _onBuyTimeout() {
     this._buyTimer = null;
     if (!this._pendingBuy) return;
@@ -488,11 +496,10 @@ export class KrampusDollSystem {
 
   /**
    * Buy the doll at the register: 50 coins, only while carrying
-   * it and standing at the Check Out counter. Coins are checked
-   * and spent client-side FIRST (the bar drink pattern), then the
-   * server is asked to record the purchase — a refusal refunds
-   * the 50, so a refused buy costs nothing. Returns { ok,
-   * buying?, reason?, coins? } — 'not-carrying' /
+   * it and standing at the Check Out counter. Persistence v1:
+   * the balance is only PRE-checked here (fast refusal); the
+   * 50 are charged by the SERVER in krampus_buy, and a refusal
+   * costs nothing. Returns { ok, buying?, reason?, coins? } — 'not-carrying' /
    * 'not-near-register' / 'not-enough-coins' (with the balance) /
    * 'offline' / 'not-joined'. The E key and the counter tap both
    * call this; the notices for the refusal live in the scene, so
@@ -514,16 +521,13 @@ export class KrampusDollSystem {
       return { ok: false, reason: 'error' };
     }
     if (coins < KRAMPUS_PRICE_COINS) return { ok: false, reason: 'not-enough-coins', coins };
-    let spent = false;
-    try {
-      spent = wallet.spendCoins(KRAMPUS_PRICE_COINS);
-    } catch {
-      spent = false;
-    }
-    if (!spent) return { ok: false, reason: 'not-enough-coins', coins };
-    // The 50 coins are spent. Mark the spend as pending (the
-    // reload reconcile): cleared on the server's confirm, or the
-    // coins are refunded on a refusal.
+    // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // the 50 coins are NOT spent here any more — the server
+    // charges them in krampus_buy (and refuses with
+    // not-enough-coins when the server balance is short). The
+    // balance check above is only the fast pre-check; the
+    // server's answer is the truth. Mark the buy as pending
+    // (the reload reconcile): cleared on the server's confirm.
     try {
       const pending = loadKrampusPending();
       pending[currentOwner()] = true;
@@ -539,7 +543,6 @@ export class KrampusDollSystem {
       this._clearBuyTimer();
       this._pendingBuy = false;
       this._clearPendingMarker();
-      this._refundCoins();
       return { ok: false, reason: 'error' };
     }
     return { ok: true, buying: true };

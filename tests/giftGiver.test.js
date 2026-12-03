@@ -107,7 +107,7 @@ describe('gift giver: quest def and badge wiring', () => {
 // --- counting on the quest loop --------------------------------------------
 
 describe('gift giver: counting', () => {
-  it('counts 3 gifts, then completes once with badge + 5 coins', async () => {
+  it('counts 3 gifts, then completes once with badge (the +5 is server-paid)', async () => {
     const { scene } = capturingScene();
     const qm = new QuestManager(scene);
     qm.domHud = true;
@@ -120,9 +120,13 @@ describe('gift giver: counting', () => {
     expect(qm.getCompletions().map((b) => b.questId)).toContain('gift-giver');
     // A fourth gift after completion counts nothing and pays nothing.
     qm.recordGlobalEvent('gift-given');
-    // Completion pays via a dynamic CoinWallet import — await it.
+    // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // completion no longer pays locally — the
+    // +5 is paid by the server (quest_progress, ledger key
+    // `quest:gift-giver`) and arrives as coins_state. The local
+    // balance stays at the fresh-stub daily 10.
     await new Promise((r) => setTimeout(r, 50));
-    expect(getCoins()).toBe(15); // fresh stub: 10 daily + 5 quest, once
+    expect(getCoins()).toBe(10);
   });
 
   it('mailed gifts count on the send confirm', () => {

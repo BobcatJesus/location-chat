@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { earnCoins } from './CoinWallet.js';
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'https://location-chat-production.up.railway.app';
 
@@ -115,11 +114,16 @@ export default function ModQueuePanel({ onClose, actorId }) {
         if (!r.ok) throw new Error('review failed');
         return r.json();
       })
-      .then(() => {
+      .then((data) => {
         if (approveIt) {
-          // Award coins to the reviewer for moderating
-          earnCoins(APPROVAL_BONUS, 'layout-approved');
-          setMessage(`✅ Approved "${item.roomName || item.roomId}" — +${APPROVAL_BONUS} coins for reviewing.`);
+          // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+          // the +5 review bonus is paid by the SERVER now (the
+          // approve endpoint, ledger key
+          // `layout-approved:<submissionId>`, once ever) — the
+          // panel just shows the server's balance when it comes
+          // back. No local earn here any more.
+          const balance = Number(data?.coins);
+          setMessage(`✅ Approved "${item.roomName || item.roomId}" — +${APPROVAL_BONUS} coins for reviewing.${Number.isFinite(balance) ? ` (Balance: ${balance} 🪙)` : ''}`);
         } else {
           setMessage('❌ Submission rejected and removed.');
         }

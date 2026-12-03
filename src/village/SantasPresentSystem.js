@@ -235,11 +235,10 @@ export class SantasPresentSystem {
     if (owed > 0) {
       paid[owner] = newPaid;
       savePaidPresentDates(paid);
-      try {
-        import('./CoinWallet.js')
-          .then((m) => m.earnCoins(PRESENT_REWARD_COINS, 'santas-lost-present'))
-          .catch(() => {});
-      } catch {}
+      // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+      // the +5 daily find is paid by the SERVER now (present_find,
+      // ledger key `present:<userId>:<today>`) and arrives as
+      // coins_state — no local earn here any more.
       try { this.scene?.onSystemNotice?.(`🎁 You found Santa's lost present! +${PRESENT_REWARD_COINS} coins.`); } catch {}
     } else {
       try { this.scene?.onSystemNotice?.('🎁 You found Santa\'s lost present!'); } catch {}

@@ -68,7 +68,7 @@ import { FloorLitterSystem } from './FloorLitterSystem.js';
 // 🚨 LITTERBUG! label rides above the litterer.
 import { LITTERBUG_LABEL_MS } from './litterbugState.js';
 import { HomeStorageSystem } from './HomeStorageSystem.js';
-import { hasBag as inventoryHasBag, setHasBagFromServer, INVENTORY_FULL_MESSAGE, getInventory, findFoodItem, spendFoodCharge, NO_FOOD_MESSAGE } from './items.js';
+import { hasBag as inventoryHasBag, setHasBagFromServer, INVENTORY_FULL_MESSAGE, getInventory, findFoodItem, spendFoodCharge, NO_FOOD_MESSAGE, getInventoryForSync, applyInventoryState, onInventoryChange } from './items.js';
 // Bread Shop v1 (`sq-bread-shop-v1`): the stock table — one
 // function keyed by shop type — decides whether this room sells
 // bread at all, and which kinds.
@@ -718,9 +718,18 @@ export class VillageScene extends Phaser.Scene {
     // Pick and draw layout
     this.layout = this.explicitLayout || pickLayout(this.roomId, this.roomName, this.amenityTag, this.shopTag, this.roomShape, this.roomData);
     console.log('[VillageScene] room:', this.roomId, '| name:', this.roomName, '| layout:', this.layout.id);
-    // Award coins for first visit to a new place
+    // Award coins for first visit to a new place.
+    // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // the +5 is paid by the SERVER now (place_visit, ledger key
+    // `place:<placeId>`, once ever per place) — the local award
+    // below only runs while offline, so a visit can never pay
+    // twice. The server also answers coins_state.
     try {
-      import('./CoinWallet.js').then((m) => m.awardNewPlaceVisit(this.roomId)).catch(() => {});
+      if (this.socket?.connected) {
+        this.socket.emit('place_visit', { placeId: this.roomId });
+      } else {
+        import('./CoinWallet.js').then((m) => m.awardNewPlaceVisit(this.roomId)).catch(() => {});
+      }
     } catch {}
     this.roomLayout = new RoomLayout(this, this.layout);
     this.currentFloor = 0;
@@ -2353,7 +2362,13 @@ export class VillageScene extends Phaser.Scene {
       this._drinkBrokeUntil = this.time.now + 1300;
       return { ok: false, reason: 'not-enough-coins' };
     }
-    if (!wallet.spendCoins(wallet.BAR_DRINK_COST)) {
+    // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // the local spend is only the provisional mirror — the server
+    // charges the same 2 coins in buy_drink, once per purchaseId.
+    // report:false so this spend is NOT also queued as a
+    // coins_spend report (that would charge twice).
+    const purchaseId = wallet.nextPurchaseId?.() || `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+    if (!wallet.spendCoins(wallet.BAR_DRINK_COST, { report: false, reason: 'bar-drink', purchaseId })) {
       this._drinkBrokeUntil = this.time.now + 1300;
       return { ok: false, reason: 'not-enough-coins' };
     }
@@ -2367,7 +2382,7 @@ export class VillageScene extends Phaser.Scene {
       this.onSystemNotice?.('🧊 Iced coffee! -2 coins — enjoy!');
       this.temperatureSystem?.drinkCool();
     }
-    this.socket?.emit('buy_drink', { roomId: this.roomId });
+    this.socket?.emit('buy_drink', { roomId: this.roomId, kind, purchaseId });
     return { ok: true };
   }
 
@@ -2414,7 +2429,13 @@ export class VillageScene extends Phaser.Scene {
       return { ok: false, reason: 'not-enough-coins' };
     }
     // No bartender on shift here: instant buy, as before.
-    if (!wallet.spendCoins(wallet.BAR_DRINK_COST)) {
+    // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // the local spend is only the provisional mirror — the server
+    // charges the same 2 coins in buy_drink, once per purchaseId
+    // (report:false so this spend is NOT also queued as a
+    // coins_spend report).
+    const purchaseId = wallet.nextPurchaseId?.() || `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+    if (!wallet.spendCoins(wallet.BAR_DRINK_COST, { report: false, reason: 'bar-drink', purchaseId })) {
       this._drinkBrokeUntil = this.time.now + 1300;
       return { ok: false, reason: 'not-enough-coins' };
     }
@@ -2443,7 +2464,7 @@ export class VillageScene extends Phaser.Scene {
     // warm drink — it warms you for 30 minutes in the cold season
     // (a no-op in the warm season; the system decides).
     this.temperatureSystem?.drinkWarm();
-    this.socket?.emit('buy_drink', { roomId: this.roomId });
+    this.socket?.emit('buy_drink', { roomId: this.roomId, kind: 'coffee', purchaseId });
     return { ok: true };
   }
 
@@ -2947,9 +2968,13 @@ export class VillageScene extends Phaser.Scene {
       return;
     }
     if (isMine && serve.beer !== 'Water') {
-      import('./CoinWallet.js')
-        .then((wallet) => { wallet.spendCoins(wallet.BAR_DRINK_COST); })
-        .catch(() => {});
+      // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+      // the 2 coins are charged by the SERVER in buy_drink, once
+      // per purchaseId — the local spend is gone, so a served beer
+      // can never double-charge. The server answers coins_state.
+      try {
+        this.socket?.emit('buy_drink', { roomId: this.roomId, kind: serve.beer, purchaseId: `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}` });
+      } catch {}
     }
     if (isMine) {
       this.onChatMessage({
@@ -3092,6 +3117,27 @@ export class VillageScene extends Phaser.Scene {
   _connectSocket() {
     const socket = io(SOCKET_SERVER_URL, { transports: ['websocket'] });
     this.socket = socket;
+    // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // every local pocket mutation syncs to the server (debounced
+    // 500ms, so a flurry of picks is one emit). The server is the
+    // authority from the first sync on — see inventory_sync in
+    // server/socket.js. The timer is cleared in shutdown().
+    this._inventorySyncTimer = null;
+    this._inventorySyncDirty = false;
+    this._inventorySyncLastAt = 0;
+    try {
+      onInventoryChange(() => {
+        this._inventorySyncDirty = true;
+        if (this._inventorySyncTimer) return;
+        this._inventorySyncTimer = setTimeout(() => {
+          this._inventorySyncTimer = null;
+          if (!this.socket?.connected) return;
+          this._inventorySyncDirty = false;
+          this._inventorySyncLastAt = Date.now();
+          try { this.socket.emit('inventory_sync', { roomId: this.roomId, ...getInventoryForSync() }); } catch {}
+        }, 500);
+      });
+    } catch {}
     // Decoration Shop v1.1 (`sq-dec-shop-v1-1`): true once the server
     // has confirmed this socket's room join (first room_state after
     // connecting). DecorSystem gates decor_place / decor_remove on
@@ -3180,6 +3226,24 @@ export class VillageScene extends Phaser.Scene {
       // can merge — a bag bought on another device (or lost from
       // this browser's localStorage) comes back from the account.
       socket.emit('get_bag', { roomId: this.roomId, hasBag: (() => { try { return inventoryHasBag(); } catch { return false; } })() });
+      // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+      // coins / quests / pocket join the burst. get_coins carries
+      // the local balance so the server can seed the row ONCE
+      // (an existing row is never overwritten); quest_sync seeds
+      // only the quests the server has never seen; get_inventory
+      // carries the local pocket so the server can seed the row
+      // once. Afterwards the server is the authority for all
+      // three, and coins_state / quest_state / inventory_state
+      // are the truth. Queued spend reports flush here too, so a
+      // shop buy made while offline is recorded on reconnect.
+      try {
+        import('./CoinWallet.js').then((m) => {
+          try { socket.emit('get_coins', { roomId: this.roomId, ...m.seedBalanceForSync() }); } catch {}
+          try { m.flushCoinReports(socket); } catch {}
+        }).catch(() => {});
+      } catch {}
+      try { this.questManager?.syncQuestsToServer?.(); } catch {}
+      try { socket.emit('get_inventory', { roomId: this.roomId, ...getInventoryForSync() }); } catch {}
       socket.emit('get_quest_state', { roomId: this.roomId });
       socket.emit('get_puzzle', { roomId: this.roomId });
       // Fetch fix v1 (`sq-fetch-fix-v1`): re-request the Christmas
@@ -3484,13 +3548,14 @@ export class VillageScene extends Phaser.Scene {
     // this window — +3 coins ON TOP of the usual +1 pet coin (the
     // treat already paid that), the badge once ever, and the quest
     // toast. The quest is repeatable: this fires again at the next
-    // window. Coins are paid here, on the server's word — never
-    // optimistically, or a second feeder could pay themself.
+    // window. Persistence v1
+    // (`sq-persistence-coins-quests-badges-pocket-v1`): the +3 is
+    // paid by the SERVER now (pet_cat fed branch, ledger key
+    // `hungry-cat:<windowId>`) and arrives as coins_state — the
+    // client no longer earns locally here, or a second feeder
+    // could pay themself.
     socket.on('hungry_cat_completed', (payload = {}) => {
       const coins = Number(payload.rewardCoins) || 3;
-      try {
-        import('./CoinWallet.js').then((m) => m.earnCoins(coins, 'quest-hungry-cat')).catch(() => {});
-      } catch {}
       try { this.questManager?.recordHungryCatCompletion?.(); } catch {}
       try { this.questManager?.showToast?.(`🎉 Quest complete! 🐱 Feed the Hungry Cat — +${coins} coins`); } catch {}
     });
@@ -3499,6 +3564,41 @@ export class VillageScene extends Phaser.Scene {
     // we join and whenever it changes.
     socket.on('quest_state', (payload = {}) => {
       this.questManager?.applyServerState(payload);
+    });
+
+    // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // the server's coin balance is the truth — apply it to the
+    // wallet mirror (the HUD polls getCoins, so the number on
+    // screen follows within its poll).
+    socket.on('coins_state', (payload = {}) => {
+      try {
+        import('./CoinWallet.js').then((m) => { try { m.applyCoinsState(payload); } catch {} }).catch(() => {});
+      } catch {}
+    });
+
+    // One of my queued spend reports landed: drop it from the
+    // outbox so it is never sent again.
+    socket.on('coins_spend_result', (payload = {}) => {
+      try {
+        import('./CoinWallet.js').then((m) => { try { m.ackCoinReport(payload?.purchaseId); } catch {} }).catch(() => {});
+      } catch {}
+    });
+
+    // A drink charge was refused server-side (the server balance
+    // was short): say so. The local mirror is corrected by the
+    // coins_state that rides along with the refusal.
+    socket.on('drink_result', (payload = {}) => {
+      if (payload && payload.ok === false && payload.reason === 'not-enough-coins') {
+        this.onSystemNotice?.(`You need 2 coins for a drink — you have ${Number(payload.coins) || 0}.`);
+      }
+    });
+
+    // The server's pocket for me (join, or the answer to an
+    // inventory_sync). The server wins on rev — a stale ack
+    // never clobbers a newer local mutation (see
+    // applyInventoryState in items.js).
+    socket.on('inventory_state', (payload = {}) => {
+      try { applyInventoryState(payload); } catch {}
     });
 
     // Somebody in the room finished a quest.
@@ -4385,6 +4485,20 @@ export class VillageScene extends Phaser.Scene {
     const now = Date.now();
     const hasRemotePlayers = this.remotePlayers.size > 0;
 
+    // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // flush queued coin spend reports (a shop buy made while
+    // offline is recorded now) and, when the pocket changed
+    // since the last flush, re-sync it. Both are cheap and
+    // idempotent on the server.
+    try {
+      import('./CoinWallet.js').then((m) => { try { m.flushCoinReports(socket); } catch {} }).catch(() => {});
+    } catch {}
+    if (this._inventorySyncDirty && now - (this._inventorySyncLastAt || 0) >= 5000) {
+      this._inventorySyncDirty = false;
+      this._inventorySyncLastAt = now;
+      try { socket.emit('inventory_sync', { roomId: this.roomId, ...getInventoryForSync() }); } catch {}
+    }
+
     const presenceEveryMs = hasRemotePlayers ? PRESENCE_SYNC_HEALTHY_MS : PRESENCE_SYNC_MS;
     const decorEveryMs = hasRemotePlayers ? DECOR_SYNC_HEALTHY_MS : DECOR_SYNC_MS;
 
@@ -5258,6 +5372,14 @@ export class VillageScene extends Phaser.Scene {
       clearInterval(this._fallbackSyncTimer);
       this._fallbackSyncTimer = null;
     }
+    // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // drop the pending pocket-sync timer and the listener, so a
+    // dead scene never emits inventory_sync.
+    if (this._inventorySyncTimer) {
+      clearTimeout(this._inventorySyncTimer);
+      this._inventorySyncTimer = null;
+    }
+    try { onInventoryChange(null); } catch {}
     this.remotePlayers.forEach(a => a.destroy());
     this.remotePlayers.clear();
     this.duckPond?.destroy();

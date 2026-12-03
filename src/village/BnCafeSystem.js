@@ -155,11 +155,17 @@ export class BnCafeSystem {
    * system owns the transaction (the bar-drink pattern): the
    * wallet is checked and spent FIRST, then the server is told
    * via the existing `buy_drink` event (the room sees the player
-   * drink — the server does not hold coin balances; coins live
-   * client-side, the same trust boundary as the Agora coffee).
-   * The scene only presents the drink (onBnDrinkBought: the
-   * animation + temperature effect + notice), so a panel retry
-   * can never double-charge. Returns { ok, reason?, coins? } —
+   * drink). Persistence v1
+   * (`sq-persistence-coins-quests-badges-pocket-v1`): the local
+   * spend is only the provisional mirror — the server charges
+   * the same 2 coins in buy_drink, once per purchaseId, and
+   * answers coins_state. spendCoins is called with
+   * report:false so the spend is NOT also queued as a
+   * coins_spend report (that would charge twice); the
+   * purchaseId rides on buy_drink instead. The scene only
+   * presents the drink (onBnDrinkBought: the animation +
+   * temperature effect + notice), so a panel retry can never
+   * double-charge. Returns { ok, reason?, coins? } —
    * 'not-available' / 'bad-kind' / 'cooldown' / 'offline' /
    * 'not-joined' / 'not-enough-coins' (with the balance) /
    * 'error'. Too few coins refuses with the balance and nothing
@@ -180,9 +186,10 @@ export class BnCafeSystem {
       return { ok: false, reason: 'error' };
     }
     if (coins < BN_CAFE_PRICE_COINS) return { ok: false, reason: 'not-enough-coins', coins };
+    const purchaseId = wallet.nextPurchaseId?.() || `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
     let spent = false;
     try {
-      spent = wallet.spendCoins(BN_CAFE_PRICE_COINS);
+      spent = wallet.spendCoins(BN_CAFE_PRICE_COINS, { report: false, reason: 'bn-cafe-drink', purchaseId });
     } catch {
       spent = false;
     }
@@ -193,7 +200,7 @@ export class BnCafeSystem {
     // loop decrements it).
     try { this.scene._drinkCooldownMs = BN_CAFE_COOLDOWN_MS; } catch {}
     try {
-      this.scene.socket.emit('buy_drink', { roomId: this.scene.roomId });
+      this.scene.socket.emit('buy_drink', { roomId: this.scene.roomId, kind, purchaseId });
     } catch {
       this._cooldownUntil = 0;
       try { this.wallet?.earnCoins?.(BN_CAFE_PRICE_COINS, 'bn-cafe-refund'); } catch {}

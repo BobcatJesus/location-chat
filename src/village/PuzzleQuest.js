@@ -299,11 +299,11 @@ export class PuzzleQuest {
       // so a double broadcast can't pay twice.
       paid[owner] = [...paidRounds, state.round].slice(-10);
       try { localStorage.setItem('sidequest-puzzle-paid', JSON.stringify(paid)); } catch {}
-      try {
-        import('./CoinWallet.js')
-          .then((m) => m.earnCoins(PUZZLE_REWARD_COINS, `puzzle-${state.round}`))
-          .catch(() => {});
-      } catch {}
+      // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+      // the +5 is paid by the SERVER now (puzzle_place pays every
+      // contributor once per round, ledger key
+      // `puzzle:<roomId>:<round>`) and arrives as coins_state — no
+      // local earn here any more, or the reward would pay twice.
       this.scene?.questManager?.showToast?.(
         `🎉 The cat puzzle is complete! +${PUZZLE_REWARD_COINS} coins — a new puzzle starts in a minute.`,
       );

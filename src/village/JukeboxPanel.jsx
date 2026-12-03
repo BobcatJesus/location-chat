@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { getCoins, spendCoins, JUKEBOX_YOUTUBE_REQUEST_COST } from './CoinWallet.js';
+import { getCoins, JUKEBOX_YOUTUBE_REQUEST_COST } from './CoinWallet.js';
 import { isYouTubeBlocked } from './YouTubePlayer.js';
 
 // JukeboxPanel — YouTube is the jukebox. Paste a link and it plays for the
@@ -53,10 +53,17 @@ export default function JukeboxPanel({ roomId, onClose, getSocket, canManageVenu
       setLoaded(true);
       setCoins(getCoins());
     };
-    const onSongAdded = () => {
+    const onSongAdded = ({ coins: serverCoins } = {}) => {
       if (pendingYouTubeChargeRef.current) {
         pendingYouTubeChargeRef.current = false;
-        if (spendCoins(JUKEBOX_YOUTUBE_REQUEST_COST)) setCoins(getCoins());
+        // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+        // the 3-coin YouTube charge is made by the SERVER now
+        // (add_song, ledger key `jukebox:<songId>`) — the charge
+        // lands with the song, so a refused add never costs
+        // anything and a re-sent add never charges twice. The
+        // server's balance rides along; no local spend here.
+        if (Number.isFinite(Number(serverCoins))) setCoins(Number(serverCoins));
+        else setCoins(getCoins());
       }
       setShowTitleForm(false);
       setTitle('');

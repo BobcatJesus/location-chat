@@ -511,8 +511,12 @@ describe('register — the real Check Out counter (barrier extension)', () => {
     expect(sys.nearestRegister()).not.toBeNull();
     const res = sys.attemptBuy();
     expect(res).toMatchObject({ ok: true, buying: true });
-    expect(wallet.balance()).toBe(50);
-    expect(wallet.calls.spend).toEqual([KRAMPUS_PRICE_COINS]);
+    // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // the client no longer spends the 50
+    // locally — the server charges it in krampus_buy. The local
+    // balance stays 100 until the server's coins_state arrives.
+    expect(wallet.balance()).toBe(100);
+    expect(wallet.calls.spend).toEqual([]);
     expect(emitted.filter(([ev]) => ev === 'krampus_buy')).toHaveLength(1);
     sys.applyState({ status: 'owned' });
     expect(getItem(KRAMPUS_DOLL_ITEM_ID).krampusStatus).toBe('owned');
@@ -560,7 +564,7 @@ describe('register — the real Check Out counter (barrier extension)', () => {
     scene.player.gx = 300;
     scene.player.gy = 730;
     expect(sys.registerTapAt(150, 647)).toMatchObject({ ok: true, buying: true });
-    expect(wallet.balance()).toBe(50);
+    expect(wallet.balance()).toBe(100);
     expect(emitted.filter(([ev]) => ev === 'krampus_buy')).toHaveLength(1);
     sys.destroy();
   });
@@ -601,7 +605,7 @@ describe('register — the real Check Out counter (barrier extension)', () => {
     scene.player.gy = 730;
     expect(sys.nearestRegister()).not.toBeNull();
     expect(sys.attemptBuy()).toMatchObject({ ok: true, buying: true });
-    expect(wallet.balance()).toBe(50);
+    expect(wallet.balance()).toBe(100);
     expect(emitted.filter(([ev]) => ev === 'krampus_buy')).toHaveLength(1);
     sys.applyState({ status: 'owned' });
     expect(getItem(KRAMPUS_DOLL_ITEM_ID).krampusStatus).toBe('owned');
@@ -837,7 +841,7 @@ describe('buying — 50 coins at the register, only while carrying', () => {
     expect(sys.nearestRegister()).not.toBeNull();
   }
 
-  it('buying charges exactly 50 coins and only with 50+ coins', () => {
+  it('buying asks the server to charge 50 coins, and only with 50+ coins', () => {
     const { scene, emitted } = fakeScene();
     const wallet = fakeWallet(100);
     const sys = makeSystem(scene, wallet);
@@ -845,13 +849,17 @@ describe('buying — 50 coins at the register, only while carrying', () => {
     nearRegister(sys, scene);
     const res = sys.attemptBuy();
     expect(res).toMatchObject({ ok: true, buying: true });
-    expect(wallet.balance()).toBe(50);
-    expect(wallet.calls.spend).toEqual([KRAMPUS_PRICE_COINS]);
+    // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // the 50 is charged by the server in
+    // krampus_buy (ledger key `krampus-buy`) — the client never
+    // spends locally, so the balance stays 100 here.
+    expect(wallet.balance()).toBe(100);
+    expect(wallet.calls.spend).toEqual([]);
     expect(emitted.filter(([ev]) => ev === 'krampus_buy')).toHaveLength(1);
     // The server confirms: the doll flips to OWNED, no second spend.
     sys.applyState({ status: 'owned' });
-    expect(wallet.balance()).toBe(50);
-    expect(wallet.calls.spend).toEqual([KRAMPUS_PRICE_COINS]);
+    expect(wallet.balance()).toBe(100);
+    expect(wallet.calls.spend).toEqual([]);
     expect(getItem(KRAMPUS_DOLL_ITEM_ID).krampusStatus).toBe('owned');
     sys.destroy();
   });
@@ -873,7 +881,7 @@ describe('buying — 50 coins at the register, only while carrying', () => {
     sys.destroy();
   });
 
-  it('a server refusal refunds the 50 coins', () => {
+  it('a server refusal costs nothing — nothing was ever charged', () => {
     const { scene } = fakeScene();
     const wallet = fakeWallet(100);
     const sys = makeSystem(scene, wallet);
@@ -881,10 +889,15 @@ describe('buying — 50 coins at the register, only while carrying', () => {
     scene.player.gx = 300;
     scene.player.gy = 730;
     expect(sys.attemptBuy()).toMatchObject({ ok: true, buying: true });
-    expect(wallet.balance()).toBe(50);
+    // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // the client never spent, so a refusal
+    // refunds nothing — the balance never moved and no earn
+    // fires. (The old flow pre-spent the 50 and refunded it.)
+    expect(wallet.balance()).toBe(100);
     sys.onBuyResult({ ok: false, reason: 'not-carrying' });
     expect(wallet.balance()).toBe(100);
-    expect(wallet.calls.earn).toEqual([KRAMPUS_PRICE_COINS]);
+    expect(wallet.calls.earn).toEqual([]);
+    expect(wallet.calls.spend).toEqual([]);
     expect(sys.isCarrying).toBe(true);
     sys.destroy();
   });
@@ -901,7 +914,7 @@ describe('buying — 50 coins at the register, only while carrying', () => {
     emitted.length = 0;
     expect(sys.attemptBuy()).toMatchObject({ ok: false, reason: 'not-carrying' });
     expect(emitted.filter(([ev]) => ev === 'krampus_buy')).toHaveLength(0);
-    expect(wallet.balance()).toBe(50);
+    expect(wallet.balance()).toBe(100);
     sys.destroy();
   });
 
@@ -932,7 +945,7 @@ describe('buying — 50 coins at the register, only while carrying', () => {
     scene.player.gy = 730;
     expect(sys.registerTapAt(800, 400)).toMatchObject({ ok: false, reason: 'no-spot' });
     expect(sys.registerTapAt(150, 647)).toMatchObject({ ok: true, buying: true });
-    expect(wallet.balance()).toBe(50);
+    expect(wallet.balance()).toBe(100);
     expect(emitted.filter(([ev]) => ev === 'krampus_buy')).toHaveLength(1);
     sys.destroy();
   });

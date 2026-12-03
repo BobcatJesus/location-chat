@@ -22,8 +22,11 @@
 // loaded the localStorage yet). There is no removal feature; the
 // flag is only ever set true, never cleared.
 //
-// Only the hasBag flag is persisted — NOT the pocket items. The
-// items stay localStorage-only, same as before.
+// Only the hasBag flag is persisted HERE — the pocket items
+// live in player_inventory now (server/inventoryPersist.js,
+// `sq-persistence-coins-quests-badges-pocket-v1`), and the two
+// flag stores are OR-merged on join (see syncBagForPlayer /
+// get_inventory in server/socket.js).
 
 // sq-bag-persist-v1 — marker for the v1 landing check.
 export const BAG_PERSIST_MARKER = 'sq-bag-persist-v1';

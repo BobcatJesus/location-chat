@@ -445,7 +445,11 @@ describe('buying a drink', () => {
     expect(res).toEqual({ ok: true });
     expect(wallet.balance()).toBe(8);
     expect(wallet.calls.spend).toEqual([2]);
-    expect(emitted).toEqual([['buy_drink', { roomId: KRAMPUS_ROOM_ID }]]);
+    // Persistence v1 (`sq-persistence-coins-quests-badges-pocket-v1`):
+    // buy_drink carries the kind + purchaseId so
+    // the server can charge the 2 coins once (ledger key
+    // `drink:<purchaseId>`); the local spend is only the mirror.
+    expect(emitted).toEqual([['buy_drink', { roomId: KRAMPUS_ROOM_ID, kind: 'coffee', purchaseId: expect.any(String) }]]);
     expect(drank).toEqual(['coffee']);
   });
 
@@ -453,7 +457,7 @@ describe('buying a drink', () => {
     expect(sys.buyDrink('cocoa')).toEqual({ ok: true });
     expect(wallet.balance()).toBe(8);
     expect(wallet.calls.spend).toEqual([2]);
-    expect(emitted).toEqual([['buy_drink', { roomId: KRAMPUS_ROOM_ID }]]);
+    expect(emitted).toEqual([['buy_drink', { roomId: KRAMPUS_ROOM_ID, kind: 'cocoa', purchaseId: expect.any(String) }]]);
     expect(drank).toEqual(['cocoa']);
   });
 
