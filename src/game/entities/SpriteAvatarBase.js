@@ -1,4 +1,11 @@
 import Phaser from 'phaser';
+import {
+  CHIBI_SIT_SQUASH_Y,
+  CHIBI_SIT_WIDEN_X,
+  CHIBI_SIT_HOP_HEIGHT,
+  CHIBI_SIT_HOP_MS,
+  chibiSitDisplayHeight,
+} from './chibiSit.js';
 
 const PHOTO_BASE_SIZE = 32;
 const PHOTO_BASE_RADIUS = PHOTO_BASE_SIZE / 2;
@@ -59,6 +66,15 @@ export default class SpriteAvatarBase extends Phaser.GameObjects.Container {
     this._stars = null;
     this._stepFrame = 0;
     this._bodyScale = BODY_TYPE_SCALE[bodyType] || BODY_TYPE_SCALE.standard;
+    // Chibi Sit v1 (`sq-chibi-sit-v1`): seated state. MiloAvatar
+    // keeps its own _sitting/_sitKind (it overrides setSitting
+    // and _applyTexture), but the base fields must exist first —
+    // the scene reads avatar._sitting for the seated visual
+    // scale, and the base tick() adds _hopY to the sprite.
+    this._sitting = false;
+    this._sitKind = 'couch';
+    this._hopY = 0;
+    this._hopTween = null;
 
     this._shadow = scene.add.ellipse(0, 3, 34, 12, shadowColor, 0.22);
     this.add(this._shadow);
@@ -101,6 +117,18 @@ export default class SpriteAvatarBase extends Phaser.GameObjects.Container {
   _applyTexture(direction, frameIdx) {
     const key = this._resolveTexture(direction, frameIdx);
     this._sprite.setTexture(key);
+    // Chibi Sit v1 (`sq-chibi-sit-v1`): while seated the sprite
+    // is the normal front frame, squashed to 72% of standing
+    // height and widened 6% — the perched sit pose (no sit art
+    // exists for chibis). MiloAvatar overrides this whole method
+    // with its sit-art swap, so this branch only ever runs for
+    // chibis. The base tick() re-applies the texture every
+    // frame, so the override here — not a one-time setScale in
+    // setSitting — is what keeps the pose stuck while seated.
+    if (this._sitting) {
+      this._sprite.setScale(this._baseScale * CHIBI_SIT_WIDEN_X, this._baseScale * CHIBI_SIT_SQUASH_Y);
+      return;
+    }
     this._sprite.setScale(this._baseScale);
   }
 
@@ -110,6 +138,13 @@ export default class SpriteAvatarBase extends Phaser.GameObjects.Container {
 
   _getLabelYOffset() {
     const scale = this._getVisualScale();
+    // Chibi Sit v1 (`sq-chibi-sit-v1`): while seated the label
+    // parks above the SEATED head (sit height + 8), or it would
+    // sit a standing head-height above a perched chibi — and for
+    // the tallest chibis (46px seated) the standing 42px offset
+    // would land the label on the head. MiloAvatar overrides
+    // this with its own pose-height rule.
+    if (this._sitting) return Math.round(chibiSitDisplayHeight(this._targetHeight) * scale + 8);
     return 42 + (scale - 1) * 28;
   }
 
@@ -210,7 +245,12 @@ export default class SpriteAvatarBase extends Phaser.GameObjects.Container {
     this._applyTexture(this._dir, frame);
 
     const bob = this._moving ? (this._stepFrame ? -1.1 : -0.3) : -0.2;
-    this._sprite.y = bob;
+    // Chibi Sit v1 (`sq-chibi-sit-v1`): the hop up onto the seat
+    // rides here — _hopY is tweened by _playSitHop and added to
+    // the walk bob, so the hop survives the per-frame texture
+    // re-apply (a tween on sprite.y itself would be overwritten
+    // on the next tick).
+    this._sprite.y = bob + (this._hopY || 0);
 
     if (this._stars && (this._drunkLevel <= 0.66 || this._drinking)) for (const st of this._stars) st.setVisible(false);
     if (this._drunkLevel > 0.01 && !this._drinking) {
@@ -374,23 +414,76 @@ export default class SpriteAvatarBase extends Phaser.GameObjects.Container {
     tryCreatePhoto(texKey);
   }
 
-  // Milo Sit v1 (`sq-milo-sit-v1`): sitting is a pose swap, and
-  // only Milo has a seated pose — the base implementation is a
-  // no-op, so a chibi (or a remote chibi) simply never sits. The
-  // scene gates the whole interaction on avatarModel === 'milo'
-  // before it ever calls this; MiloAvatar overrides it for real.
+  // Chibi Sit v1 (`sq-chibi-sit-v1`): sitting is a pose swap,
+  // and chibis sit PERCHED — the normal front sprite, squashed
+  // to 72% of standing height (see _applyTexture), with a
+  // little hop up onto the seat the first time they sit down.
+  // No sit art exists for chibis; the squashed sprite IS the
+  // pose (a proper per-model sit pose would need new art — see
+  // chibiSit.js). MiloAvatar overrides this with its sit-art
+  // swap and no hop, so Milo sitting is unchanged. Standing up
+  // re-applies the standing frame at once, at the same spot, so
+  // there is no pop to a wrong frame. The `kind` sticks while
+  // seated ('chair' at a table seat, 'couch' anywhere else) so
+  // a re-applied texture keeps the right pose; `opts.hop`
+  // defaults on — the scene never passes it, the hop guard
+  // below (only when newly seated) keeps repeats hop-free.
   // Returns this, like the other avatar setters.
-  setSitting(_sitting) {
+  setSitting(sitting, kind, opts = {}) {
+    const wasSitting = this._sitting;
+    this._sitting = Boolean(sitting);
+    if (this._sitting && (kind === 'chair' || kind === 'couch')) {
+      this._sitKind = kind;
+    }
+    if (this._sitting) {
+      this._applyTexture('front', 0);
+      if (!wasSitting && opts?.hop !== false) this._playSitHop();
+    } else {
+      this._endHop();
+      this._applyTexture(this._dir, this._moving ? this._stepFrame : 0);
+    }
+    this.syncLabel();
     return this;
   }
 
+  // The hop up onto the seat: the sprite bounces 12px up and
+  // back down over ~260ms (130ms each way, yoyo). It tweens
+  // _hopY on the avatar itself — tick() adds it to the sprite
+  // — because a tween on sprite.y would be overwritten by the
+  // next tick. Only the local sit-down hops: a remote chibi
+  // arriving seated (room_state / spawn) was already sitting
+  // when it appeared, so its first setSitting(true) hops once
+  // too — a little "hello hop" — and every later
+  // setSitting(true) while already seated is hop-free.
+  _playSitHop() {
+    this._endHop();
+    try {
+      if (!this.scene?.tweens?.add) return;
+      this._hopTween = this.scene.tweens.add({
+        targets: this,
+        _hopY: -CHIBI_SIT_HOP_HEIGHT,
+        duration: CHIBI_SIT_HOP_MS,
+        yoyo: true,
+        ease: 'Quad.easeOut',
+        onComplete: () => { this._hopY = 0; this._hopTween = null; },
+      });
+    } catch { this._hopY = 0; this._hopTween = null; }
+  }
+
+  _endHop() {
+    try { this._hopTween?.stop?.(); } catch {}
+    this._hopTween = null;
+    this._hopY = 0;
+  }
+
   // The height the face sits at — the standing target height, or
-  // the seated display height for a sitting Milo (MiloAvatar
-  // overrides this). The drink mug/glass and the drunk stars hang
-  // off the face, so they follow the pose instead of floating at
-  // standing height over a seated figure.
+  // the seated display height for a sitting chibi (MiloAvatar
+  // overrides this with her sit-pose height). The drink mug/glass
+  // and the drunk stars hang off the face, so they follow the
+  // pose instead of floating at standing height over a seated
+  // figure.
   _faceHeight() {
-    return this._targetHeight;
+    return this._sitting ? chibiSitDisplayHeight(this._targetHeight) : this._targetHeight;
   }
 
   // Drunkenness, 0 (sober) to 1 (fully wobbly). The scene owns the
@@ -578,6 +671,7 @@ export default class SpriteAvatarBase extends Phaser.GameObjects.Container {
 
   destroy(fromScene) {
     this._endDrink();
+    this._endHop();
     this._label?.destroy();
     this._photoRing?.destroy();
     this._photo?.destroy();

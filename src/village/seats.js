@@ -1,5 +1,5 @@
 // seats.js — where you can SIT in Side Quest
-// (Milo Sit v1, `sq-milo-sit-v1`).
+// (Milo Sit v1, `sq-milo-sit-v1`; Chibi Sit v1, `sq-chibi-sit-v1`).
 //
 // Per-room seat map: one entry per seat, with the exact spot the
 // seated avatar stands on (x, y) and how close the player must be
@@ -8,9 +8,10 @@
 // stand-up spot (you return to where you sat down from).
 //
 // SCOPE — Agora ground floor + practice room ground floor only,
-// Milo human avatar only (see the notes below). The upstairs,
-// patio and Lola's have no seats yet: adding them is a data-only
-// change (more entries in SEATS), no scene change.
+// every avatar model (Milo sits with her sit art, chibis perch
+// — see the notes below). The upstairs, patio and Lola's have
+// no seats yet: adding them is a data-only change (more entries
+// in SEATS), no scene change.
 //
 // WHERE THE SEATS COME FROM (measured from the layouts):
 // * Agora ground (src/village/layouts/agora.js, 1200x700,
@@ -35,14 +36,16 @@
 //   boundary, so Table 1 sits on its WEST side and Table 2 on its
 //   EAST side — the only open floor next to each.
 //
-// WHY MILO ONLY: sitting needs a seated pose, and only Milo has
-// one (public/assets/sprites/milo-sit.png). The eight chibi
-// animals have no sit art — a chibi "sitting" would need a
-// per-model squashed pose or new art, so the scene gates sitting
-// on avatarModel === 'milo' and chibis simply never see a seat
-// prompt. Nothing about the seat map itself is Milo-specific:
-// if a chibi ever gets sit art, the gate is the only thing to
-// change.
+// WHY MILO USED TO BE THE ONLY SITTER — and why she isn't
+// anymore: sitting needs a seated pose, and only Milo has one
+// (public/assets/sprites/milo-sit.png). The eight chibi animals
+// have no sit art — so since Chibi Sit v1 (`sq-chibi-sit-v1`)
+// a chibi "sits" PERCHED: its normal sprite squashed to 72%
+// of standing height, with a little hop up onto the seat (see
+// src/game/entities/chibiSit.js and SpriteAvatarBase.setSitting).
+// The scene no longer gates sitting on avatarModel at all, and
+// nothing about the seat map itself ever was Milo-specific: the
+// same 10 seats serve Milo's sit art and the chibis' perch.
 //
 // No Phaser here — pure data + geometry, so the tests can drive
 // it directly.

@@ -50,6 +50,13 @@ import {
   miloSitPoseDisplayHeight,
   miloSitPoseFootDrop,
 } from './miloState.js';
+// Chibi Sit v1 (`sq-chibi-sit-v1`): chibi sit sizing — the
+// perched squash height and foot drop, for _sitDown below.
+import {
+  CHIBI_SIT_MARKER,
+  chibiSitDisplayHeight,
+  chibiSitFootDrop,
+} from '../game/entities/chibiSit.js';
 import { ItemsSystem } from './ItemsSystem.js';
 import { NoticeBoardSystem } from './NoticeBoardSystem.js';
 import { NoteSystem } from './NoteSystem.js';
@@ -1036,6 +1043,9 @@ export class VillageScene extends Phaser.Scene {
     // scene (not just in a comment) so it survives minification
     // into the built bundle, like the layout markers.
     this._sitMarker = MILO_SIT_MARKER;
+    // Chibi Sit v1 (`sq-chibi-sit-v1`): same idea — the marker
+    // lives on the scene so it survives minification.
+    this._chibiSitMarker = CHIBI_SIT_MARKER;
     this._seated = null;
     this._lastSentSitting = false;
     this.drinkPrompt = this.add.text(0, 0, '🍺 Order a drink · 2 coins [E]', {
@@ -2124,18 +2134,24 @@ export class VillageScene extends Phaser.Scene {
     return best ? { label: best.label } : null;
   }
 
-  // ---- Milo Sit v1 (`sq-milo-sit-v1`) -------------------------------
+  // ---- Milo Sit v1 (`sq-milo-sit-v1`) + Chibi Sit v1 (`sq-chibi-sit-v1`) ----
   //
-  // Sitting is Milo-only: only the human avatar has a seated pose
-  // (public/assets/sprites/milo-sit.png). Chibis have no sit art,
-  // so _canSit is false for them and no seat prompt or kind ever
-  // fires — they walk past the couches like always. Sitting is
-  // local state (the seat, and where you sat down from) plus a
-  // broadcast flag, so other players see the pose too.
+  // Sitting is for everyone now. Milo sits with her dedicated
+  // sit art (public/assets/sprites/milo-sit.png, chair pose at
+  // tables). Chibis sit PERCHED — their normal sprite squashed
+  // to 72% with a little hop up onto the seat (see chibiSit.js
+  // and SpriteAvatarBase.setSitting; no new chibi art). The
+  // seat map itself never was Milo-specific, so _canSit no
+  // longer gates on the model at all. Sitting is local state
+  // (the seat, and where you sat down from) plus a broadcast
+  // flag, so other players see the pose too.
 
-  /** True when this player can sit — a Milo human avatar. */
+  /** True when this player can sit — any avatar model. Milo
+   *  used to be the only one (only she had sit art); since
+   *  Chibi Sit v1 the chibis perch with their squashed sprite,
+   *  so the gate is gone — every player near a seat can sit. */
   _canSit() {
-    return String(this.avatarState?.avatarModel || '') === 'milo';
+    return Boolean(this.player);
   }
 
   /** The seat I am standing next to, or null. */
@@ -2184,9 +2200,22 @@ export class VillageScene extends Phaser.Scene {
     // foot drop both come from the pose, so a table seat and a
     // couch seat size her the same way.
     const sitKind = seat.kind === 'table' ? 'chair' : 'couch';
-    const sitHeight = miloSitPoseDisplayHeight(Number(this.player.avatar?._targetHeight) || MILO_PLAYER_AVATAR_TARGET_HEIGHT, sitKind);
+    // Chibi Sit v1 (`sq-chibi-sit-v1`): the height and the foot
+    // drop come from the POSE, and the pose depends on the
+    // model — Milo's sit-art heights (miloSitPose*) for her,
+    // the perched-squash heights (chibiSit*) for a chibi. The
+    // placement rule is the same either way: feet hang below
+    // the seat point so the butt lands ON the seat.
+    const isMilo = String(this.avatarState?.avatarModel || '') === 'milo';
+    const targetHeight = Number(this.player.avatar?._targetHeight) || MILO_PLAYER_AVATAR_TARGET_HEIGHT;
+    const sitHeight = isMilo
+      ? miloSitPoseDisplayHeight(targetHeight, sitKind)
+      : chibiSitDisplayHeight(targetHeight);
+    const footDrop = isMilo
+      ? miloSitPoseFootDrop(sitHeight, sitKind)
+      : chibiSitFootDrop(sitHeight);
     this.player.gx = seat.x;
-    this.player.gy = seat.y + miloSitPoseFootDrop(sitHeight, sitKind);
+    this.player.gy = seat.y + footDrop;
     this.target = null;
     this.player.avatar?.setSitting?.(true, sitKind);
     // Seated avatars draw at visual scale 1 (see
@@ -3245,8 +3274,9 @@ export class VillageScene extends Phaser.Scene {
             }
           }
           // Milo Sit v1 (`sq-milo-sit-v1`): room_state also carries
-          // the pose, so a Milo who was already seated when you
-          // joined still reads as seated.
+          // the pose, so a player who was already seated when you
+          // joined still reads as seated — Milo in her sit pose,
+          // a chibi perched (Chibi Sit v1, `sq-chibi-sit-v1`).
           // Milo Sit v1.2 (`sq-milo-sit-v1.2`): the pose kind comes
           // from the seat they sit on (chair at a table).
           if (player.sitting !== undefined) {
@@ -3316,7 +3346,10 @@ export class VillageScene extends Phaser.Scene {
         remotePlayer.gy = nextPoint.y;
         // Milo Sit v1 (`sq-milo-sit-v1`): a seated remote Milo
         // shows the sit pose; a standing one shows the standing
-        // sprite. Chibis ignore it (base setSitting is a no-op).
+        // sprite. Chibi Sit v1 (`sq-chibi-sit-v1`): a seated
+        // remote chibi shows the perched pose (and hops up onto
+        // the seat the first time it sits) — same `sitting`
+        // flag, no protocol change.
         // Milo Sit v1.2 (`sq-milo-sit-v1.2`): the pose kind comes
         // from the seat they sit on (chair at a table).
         if (sitting !== undefined) {
@@ -4801,13 +4834,14 @@ export class VillageScene extends Phaser.Scene {
       this.krampusPrompt.setAlpha(0);
     }
 
-    // Milo Sit v1 (`sq-milo-sit-v1`): "Sit [E]" near a seat (Milo
-    // avatar only — chibis never get the kind, so they never see
-    // this), "Stand up [E]" while seated. The kind above is the
-    // whole condition: 'sit' / 'stand' fire exactly when sitting
-    // is the E action, so no other-prompt condition is needed
-    // here — and the bar / jukebox / shelf / shop prompts above
-    // yield to it via their interactKind guard.
+    // Milo Sit v1 (`sq-milo-sit-v1`): "Sit [E]" near a seat,
+    // "Stand up [E]" while seated — the same wording for Milo
+    // and for chibis (a chibi hops up onto the seat instead of
+    // swapping to sit art, but the prompt is the same). The kind
+    // above is the whole condition: 'sit' / 'stand' fire exactly
+    // when sitting is the E action, so no other-prompt condition
+    // is needed here — and the bar / jukebox / shelf / shop
+    // prompts above yield to it via their interactKind guard.
     if (interactKind === 'stand') {
       this.sitPrompt.setText(noE('🪑 Stand up [E]')).setPosition(this.player.gx, this.player.gy - 60).setAlpha(1);
     } else if (interactKind === 'sit') {
