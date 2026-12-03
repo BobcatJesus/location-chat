@@ -140,30 +140,37 @@ describe('chibi sit sizing: full standing size, no squash', () => {
 
 describe('chibi sit fit: on the couch, in both rooms', () => {
   it('fits the live couch: head at the couch back, feet on the floor in front', () => {
-    // Live couch zone (240,340,200x60): back top y340, seat
-    // centre y370, bottom y400. Head top = seat + drop - sit
+    // Live couch zone (230,330,220x100): back top y330, seat
+    // centre y380, bottom y430. Head top = seat + drop - sit
     // height; feet = seat + drop.
     const liveCouch = agora.floors[0].zones.find((z) => z.type === 'couch');
-    expect(liveCouch.h).toBe(60);
+    expect(liveCouch.h).toBe(100);
     for (const h of Object.values(CHIBI_STANDING_HEIGHTS)) {
       const sit = chibiSitDisplayHeight(h);
       const drop = chibiSitFootDrop(sit);
-      const headTop = 370 + drop - sit;
-      const feet = 370 + drop;
-      // v1.1, full size: the head sits ABOVE the couch-back
-      // top (a perched chibi, not sunk into the sofa) — 5-26px
-      // above it — and below the seat-point line is never
-      // reached, so it is never invisible.
-      expect(headTop).toBeLessThan(340);
-      expect(headTop).toBeGreaterThanOrEqual(310);
+      const headTop = 380 + drop - sit;
+      const feet = 380 + drop;
+      // Furniture Human Scale v1 (`sq-furniture-human-scale-v1`):
+      // the couch is human-scale now, so a tiny chibi sits
+      // LOWER relative to the back than it did on the 60px
+      // couch — the smallest chibis' heads sit below the
+      // back-top line (324-345 across models). That is correct,
+      // not sunk: avatars draw over ground graphics, so the
+      // whole chibi stays visible, reading as a tiny animal on
+      // a big human couch. What must never happen is the head
+      // dropping to the seat point itself (invisible) — so the
+      // head stays above the seat line, 324-345.
+      expect(headTop).toBeLessThan(380);
+      expect(headTop).toBeGreaterThanOrEqual(320);
       // Feet on the floor in front of the couch front, not on
       // the seat and not through the floor.
-      expect(feet).toBeGreaterThan(370);
-      expect(feet).toBeLessThanOrEqual(400);
+      expect(feet).toBeGreaterThan(380);
+      expect(feet).toBeLessThanOrEqual(430);
       // And the figure is a visible fraction of the couch, not
-      // a speck: 0.66-1.07x the 60px couch height.
-      expect(sit / liveCouch.h).toBeGreaterThanOrEqual(0.66);
-      expect(sit / liveCouch.h).toBeLessThanOrEqual(1.07);
+      // a speck: 0.40-0.64x the 100px couch height — a tiny
+      // animal on a big human couch, which is the point.
+      expect(sit / liveCouch.h).toBeGreaterThanOrEqual(0.4);
+      expect(sit / liveCouch.h).toBeLessThanOrEqual(0.64);
     }
   });
 
@@ -193,9 +200,10 @@ describe('chibi sit fit: on the couch, in both rooms', () => {
 
   it('fits the mustard chair too — same geometry as the teal couch', () => {
     // Both rooms' second couch is the mustard chair, same size
-    // as the teal one, seat 90-101px below it — the same fit.
+    // as the teal one, seat 120px below it in the live Agora —
+    // the same fit.
     const liveMustard = seatsForRoom('agora-houston', 0).find((s) => s.id === 'agora-couch-mustard');
-    expect([liveMustard.x, liveMustard.y]).toEqual([340, 460]);
+    expect([liveMustard.x, liveMustard.y]).toEqual([340, 500]);
     const practiceMustard = seatsForRoom('agora-practice', 0).find((s) => s.id === 'practice-couch-mustard');
     expect([practiceMustard.x, practiceMustard.y]).toEqual([104, 399]);
     for (const seat of [liveMustard, practiceMustard]) {
@@ -451,12 +459,12 @@ describe('Milo sitting is unchanged', () => {
     expect(milo).not.toContain('chibiSit');
   });
 
-  it('her sizes are untouched: 80 live, 110 practice, both poses', () => {
+  it('her sizes are the head-matched ones: 104/119 live, 110 practice', () => {
     expect(MILO_SIT_MARKER).toBe('sq-milo-sit-v1');
-    expect(miloSitDisplayHeight(120)).toBe(80);
+    expect(miloSitDisplayHeight(120)).toBe(104);
     expect(miloSitDisplayHeight(244)).toBe(110);
-    expect(miloSitPoseDisplayHeight(120, 'chair')).toBe(80);
-    expect(miloSitPoseDisplayHeight(120, 'couch')).toBe(80);
+    expect(miloSitPoseDisplayHeight(120, 'chair')).toBe(119);
+    expect(miloSitPoseDisplayHeight(120, 'couch')).toBe(104);
     expect(miloSitPoseDisplayHeight(244, 'chair')).toBe(110);
     expect(miloSitPoseDisplayHeight(244, 'couch')).toBe(110);
   });

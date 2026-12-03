@@ -212,7 +212,7 @@ describe('existing ground-floor content is unchanged', () => {
     expect(zoneIn(agora, 0, 'entry', 'Entrance')).toMatchObject({ x: 520, y: 615, w: 160, h: 30 });
     expect(zoneIn(agora, 0, 'employee', 'Milo')).toBeDefined();
     expect(byType('cafe_table').map((z) => [z.x, z.y])).toEqual([
-      [480, 345], [850, 345], [850, 580], [500, 575],
+      [500, 345], [850, 345], [850, 575], [500, 575],
     ]);
     expect(byType('couch')).toHaveLength(2);
     expect(byType('rug')).toHaveLength(1);
@@ -263,7 +263,7 @@ describe('transitions', () => {
     const drawn = drawLayout('agora-houston', 'Agora', agora, AGORA_FLOOR.GROUND);
     const stairs = drawn.escalatorZones.find((z) => z.type === 'stairs');
     const doors = drawn.escalatorZones.filter((z) => z.type === 'door');
-    expect(stairs).toMatchObject({ x: 215, y: 500, w: 70, h: 110, toFloor: AGORA_FLOOR.UPSTAIRS });
+    expect(stairs).toMatchObject({ x: 215, y: 555, w: 70, h: 95, toFloor: AGORA_FLOOR.UPSTAIRS });
     // Two doors to the patio now: the south door and the west
     // door exit (v2.1, `sq-agora-perspective-34-v2.1`).
     expect(doors).toHaveLength(2);
@@ -280,7 +280,7 @@ describe('transitions', () => {
   it('Agora upstairs registers only the stairs down, at the same spot', () => {
     const drawn = drawLayout('agora-houston', 'Agora', agora, AGORA_FLOOR.UPSTAIRS);
     expect(drawn.escalatorZones).toHaveLength(1);
-    expect(drawn.escalatorZones[0]).toMatchObject({ x: 215, y: 500, w: 70, h: 110, toFloor: AGORA_FLOOR.GROUND });
+    expect(drawn.escalatorZones[0]).toMatchObject({ x: 215, y: 555, w: 70, h: 95, toFloor: AGORA_FLOOR.GROUND });
     expect(drawn.checkEscalator(250, 555)).toMatchObject({ toFloor: AGORA_FLOOR.GROUND });
     expect(drawn.checkEscalator(800, 400)).toBeNull();
   });
@@ -321,11 +321,11 @@ describe('transitions', () => {
 describe('placement: every new zone is inside the boundary and reachable', () => {
   it('the Agora transition centres are walkable on both sides', () => {
     const ground = drawLayout('agora-houston', 'Agora', agora, AGORA_FLOOR.GROUND);
-    expect(isWalkable(ground, 250, 555)).toBe(true); // stairs centre
+    expect(isWalkable(ground, 250, 602)).toBe(true); // stairs centre
     expect(isWalkable(ground, 845, 632)).toBe(true); // patio door centre
     expect(isWalkable(ground, 235, 270)).toBe(true); // west door exit centre (v2.1)
     const upstairs = drawLayout('agora-houston', 'Agora', agora, AGORA_FLOOR.UPSTAIRS);
-    expect(isWalkable(upstairs, 250, 555)).toBe(true); // stairs back down
+    expect(isWalkable(upstairs, 250, 602)).toBe(true); // stairs back down
     const patio = drawLayout('agora-houston', 'Agora', agora, AGORA_FLOOR.PATIO);
     expect(isWalkable(patio, 845, 632)).toBe(true); // door back inside
   });

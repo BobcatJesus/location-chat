@@ -1,5 +1,46 @@
 // Agora — the cafe room for room "agora-houston".
 //
+// Furniture Human Scale v1 (`sq-furniture-human-scale-v1`): the
+// ground-floor couches and tables are HUMAN scale now, not
+// chibi scale. The user called it out himself: when Milo sits,
+// her head shrinks (80px sit, 22px head, vs 120px standing,
+// 28.6px head) — and a seated person gets SHORTER because the
+// legs fold, the head does NOT shrink. The old furniture was
+// the problem, not the avatar: the couches were 200x60, built
+// for ~52px chibis, so a head-matched 104px sitter towered over
+// them (v1.1 shrank her to fit instead). Now the couches are
+// 220x100 and the tables are 84x46 tops (RoomLayout), so a
+// head-matched Milo (104px couch / 119px chair live, same head
+// as standing — see miloState.js) sits IN the furniture, head
+// ~38px above the couch back, feet on the floor. The upstairs
+// and patio keep their old furniture (out of scope — only the
+// ground floor, where Milo sits, is human-scale), and the
+// PRACTICE room keeps its painted furniture (it is a picture —
+// its couches cannot grow, so its sit sizes stay couch-fit;
+// see miloState.js).
+//
+// Moving the furniture moved three neighbours with it:
+//   - the south-west plant moves south (300,500 -> 300,570) so
+//     it clears the bigger mustard couch; it is still the
+//     south-west plant (PuzzleQuest sorts plants by x-y, and
+//     300-570 = -270 is still the smallest), so puzzle piece 6
+//     still hides behind it.
+//   - the stairs move south (215,500,70x110 -> 215,555,70x95)
+//     so they clear the bigger mustard couch too (they used to
+//     end at y610, 10px below the old couch; the new couch ends
+//     at y550). The upstairs return stairs move to the same
+//     spot, so up and down stay in register. The west-door exit
+//     strip (y210-330) just touches the new teal couch top
+//     (y330) without overlapping it.
+//   - Table 1 moves east (480,345 -> 500,345) so its bigger
+//     top (84 wide) clears the bigger teal couch (east edge
+//     x450) by 8px; Table 3 moves 5px north (850,580 ->
+//     850,575) so its bigger base clears the patio door top
+//     (y615) by 4px. Tables 2 and 4 stay put. Puzzle pieces
+//     0-2 resolve from the table zone centres, so they move
+//     with the tables; piece 4 resolves from the teal couch
+//     zone, so it moves with the couch.
+//
 // Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): the ground
 // floor shrank from 1600x900 to 1200x700 to match the user's
 // reference image — a cozy, compact cafe, not a big hall. The
@@ -45,6 +86,11 @@
 // two-level scaffold for Agora's building:levels=2 never replaces it.
 // An approved user layout from the server still wins over this file
 // (explicitLayout), as with every other room.
+
+// Furniture Human Scale v1 (`sq-furniture-human-scale-v1`):
+// the ground floor is human-scale now — see the header. The
+// marker is kept on a live const so it survives minification.
+export const FURNITURE_HUMAN_SCALE_MARKER = 'sq-furniture-human-scale-v1';
 
 export const FLOOR_W = 1600;
 export const FLOOR_H = 900;
@@ -111,24 +157,40 @@ const F1_ZONES = [
   // south-west plant is south of the couches and east of the
   // stairs (puzzle piece 6 hides behind it — PuzzleQuest picks
   // the most south-west plant); the south plant is west of the
-  // patio door.
+  // patio door. Furniture Human Scale v1
+  // (`sq-furniture-human-scale-v1`): the south-west plant moves
+  // south (300,500 -> 300,570) to clear the bigger mustard
+  // couch (which now ends at y550); it is still the
+  // south-west plant, so piece 6 still hides behind it.
   { type: 'plant', x: 940, y: 215, w: 48, h: 48, label: 'Plant', solid: true },
-  { type: 'plant', x: 300, y: 500, w: 48, h: 48, label: 'Plant', solid: true },
+  { type: 'plant', x: 300, y: 570, w: 48, h: 48, label: 'Plant', solid: true },
   { type: 'plant', x: 730, y: 595, w: 48, h: 48, label: 'Plant', solid: true },
 
   // Central seating: rug in the centre, teal couch and mustard
   // chair on the west side facing it (the picture's arrangement —
   // the old north/south pair across the rug is gone).
+  // Furniture Human Scale v1 (`sq-furniture-human-scale-v1`):
+  // the couches grow from 200x60 to 220x100 so a head-matched
+  // Milo (104px sitting, head 28.6px — the same head as
+  // standing, see miloState.js) fits them: seat centres
+  // (340,380) and (340,500), head ~38px above each back, feet
+  // on the floor in front of the front face. The old 60px
+  // couches were built for ~52px chibis.
   { type: 'rug', x: 490, y: 345, w: 320, h: 160, label: 'Rug', solid: false },
-  { type: 'couch', x: 240, y: 340, w: 200, h: 60, label: 'Couch', solid: true },
-  { type: 'couch', x: 240, y: 430, w: 200, h: 60, label: 'Couch', solid: true },
+  { type: 'couch', x: 230, y: 330, w: 220, h: 100, label: 'Couch', solid: true },
+  { type: 'couch', x: 230, y: 450, w: 220, h: 100, label: 'Couch', solid: true },
 
-  // Cafe tables — the same 60px circles every other Agora table uses.
-  // Pieces 0-2 of the group puzzle hide under Tables 1-3; the
-  // present (and the Table 4 note) hide under Table 4.
-  { type: 'cafe_table', x: 480, y: 345, label: 'Table 1', interact: true },
+  // Cafe tables — Furniture Human Scale v1
+  // (`sq-furniture-human-scale-v1`): the tops grow in
+  // RoomLayout (84x46, was 60x38), so Table 1 moves east
+  // (480,345 -> 500,345) to clear the bigger teal couch, and
+  // Table 3 moves 5px north (850,580 -> 850,575) so its bigger
+  // base clears the patio door. Pieces 0-2 of the group puzzle
+  // hide under Tables 1-3; the present (and the Table 4 note)
+  // hide under Table 4.
+  { type: 'cafe_table', x: 500, y: 345, label: 'Table 1', interact: true },
   { type: 'cafe_table', x: 850, y: 345, label: 'Table 2', interact: true },
-  { type: 'cafe_table', x: 850, y: 580, label: 'Table 3', interact: true },
+  { type: 'cafe_table', x: 850, y: 575, label: 'Table 3', interact: true },
   { type: 'cafe_table', x: 500, y: 575, label: 'Table 4', interact: true },
 
   // Agora & Lola's new areas v1 (`sq-agora-lola-areas-v1`): the
@@ -141,7 +203,11 @@ const F1_ZONES = [
   // door is on the south wall east of the entrance, clear of
   // Table 3. The upstairs / patio floors carry the return
   // transitions at the same spots.
-  { type: 'stairs', x: 215, y: 500, w: 70, h: 110, label: '▲ Upstairs', toFloor: 1, solid: false },
+  // Furniture Human Scale v1 (`sq-furniture-human-scale-v1`):
+  // the stairs move south (215,500,70x110 -> 215,555,70x95)
+  // to clear the bigger mustard couch (which now ends at
+  // y550); they still end at the boundary (y650).
+  { type: 'stairs', x: 215, y: 555, w: 70, h: 95, label: '▲ Upstairs', toFloor: 1, solid: false },
   { type: 'door', x: 800, y: 615, w: 90, h: 35, label: '🌿 Patio', toFloor: 2, solid: false },
 
   // Agora 3/4 Perspective v2.1 (`sq-agora-perspective-34-v2.1`):
@@ -155,7 +221,10 @@ const F1_ZONES = [
   // (on the wall, x 1..130), so the player can never step on
   // it — this strip is the floor in front of it, inside the
   // boundary, clear of the bar (x >= 280), the teal couch
-  // (y >= 340) and the stairs (y >= 500). Reachable by walking
+  // (y >= 330 — Furniture Human Scale v1,
+  // `sq-furniture-human-scale-v1`: the strip ends at y330,
+  // exactly where the bigger couch begins, no overlap) and
+  // the stairs (y >= 555). Reachable by walking
   // north up the west wall, or by clicking the door (tap-to-move
   // clamps the click to the boundary, inside this strip).
   // `westDoorExit` tells RoomLayout's 'door' case to register
@@ -200,7 +269,10 @@ const F2_ZONES = [
 
   // Stairs back down, same spot as the ground-floor stairs up
   // (Agora Shrink + Walls v1, `sq-agora-shrink-walls-v1`).
-  { type: 'stairs', x: 215, y: 500, w: 70, h: 110, label: '▼ Down', toFloor: 0, solid: false },
+  // Furniture Human Scale v1 (`sq-furniture-human-scale-v1`):
+  // moved south with the ground-floor stairs (215,555,70x95)
+  // so up and down stay in register.
+  { type: 'stairs', x: 215, y: 555, w: 70, h: 95, label: '▼ Down', toFloor: 0, solid: false },
 
   // Reading nook: four decor shelves along the north wall.
   { type: 'book_shelf', x: 500, y: 110, w: 55, h: 180, label: 'Fiction', solid: true, interact: false },

@@ -143,6 +143,11 @@ export const AGORA_WALL_WAINSCOT = 0x9c6b30; // warm medium wood panelling
 export const AGORA_WALL_WAINSCOT_RAIL = 0x6b4423; // dark wood rail above the wainscot
 const AGORA_WALL_BAND = 22; // wainscot height/depth in px along the wall's base edge
 
+// Furniture Human Scale v1 (`sq-furniture-human-scale-v1`):
+// the ground-floor cafe tables grow from 60x38 to 84x46 tops
+// so they read as tables for a human sitting at them.
+export const FURNITURE_HUMAN_SCALE_MARKER = 'sq-furniture-human-scale-v1';
+
 // Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): the ground
 // floor shrank to 1200x700, so the north and west walls are 200px
 // tall/wide now, and the picture's wall content hangs on them —
@@ -2181,21 +2186,32 @@ export class RoomLayout {
         // zone point, the interact area and the under-table puzzle
         // spots do not move. The upstairs and patio tables keep
         // the flat circle.
+        // Furniture Human Scale v1
+        // (`sq-furniture-human-scale-v1`): the top grows from
+        // 60x38 to 84x46 and the stem/base grow with it, so the
+        // table reads as a table for a human sitting at it (the
+        // chair-sit figure is 50px wide; the old 60px top was
+        // barely wider than she is). The zone point does not
+        // move — only the painted size does — so the interact
+        // area and the under-table puzzle spots stay put. The
+        // layout moved Table 1 east and Table 3 north so the
+        // bigger tops clear the bigger couches and the patio
+        // door; see layouts/agora.js.
         if (agora && this._isAgora34()) {
           g.fillStyle(0x6b4423, 1);
-          g.fillRect(x - 3, y + 8, 6, 16);
+          g.fillRect(x - 3, y + 10, 6, 18);
           g.lineStyle(1, AGORA_INK, 1);
-          g.strokeRect(x - 3, y + 8, 6, 16);
+          g.strokeRect(x - 3, y + 10, 6, 18);
           g.fillStyle(0x6b4423, 1);
-          g.fillEllipse(x, y + 26, 32, 12);
+          g.fillEllipse(x, y + 30, 36, 12);
           g.lineStyle(1.5, AGORA_INK, 1);
-          g.strokeEllipse(x, y + 26, 32, 12);
+          g.strokeEllipse(x, y + 30, 36, 12);
           g.fillStyle(0xd9a05b, 1);
-          g.fillEllipse(x, y - 8, 60, 38);
+          g.fillEllipse(x, y - 8, 84, 46);
           g.lineStyle(3, AGORA_INK, 1);
-          g.strokeEllipse(x, y - 8, 60, 38);
+          g.strokeEllipse(x, y - 8, 84, 46);
           g.lineStyle(1.5, AGORA_INK, 0.5);
-          g.strokeEllipse(x, y - 8, 42, 26);
+          g.strokeEllipse(x, y - 8, 56, 30);
           if (z.interact) this.interactZones.push(z);
           break;
         }

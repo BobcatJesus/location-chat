@@ -15,11 +15,13 @@
 //
 // WHERE THE SEATS COME FROM (measured from the layouts):
 // * Agora ground (src/village/layouts/agora.js, 1200x700,
-//   boundary x 200..1100, y 200..650): the two couches are the
-//   zones at (240,340,200x60) and (240,430,200x60) — seat at each
-//   couch's centre, ON the couch. The four cafe tables are the
-//   60px circles at (480,345), (850,345), (850,580), (500,575) —
-//   seat 45-50px off the table's centre, on the open floor, so the
+//   boundary x 200..1100, y 200..650): Furniture Human Scale v1
+//   (`sq-furniture-human-scale-v1`) — the two couches are the
+//   zones at (230,330,220x100) and (230,450,220x100), seat at
+//   each couch's centre, ON the couch. The four cafe tables are
+//   the 84x46 tops at (500,345), (850,345), (850,575),
+//   (500,575) — seat 50px south of a table's centre (T1, T2)
+//   or 49px north of it (T3, T4), on the open floor, so the
 //   seated figure sits AT the table with the table behind them
 //   (the front-facing sit pose faces the viewer; sitting on the
 //   far side would put the tabletop art over the figure's legs).
@@ -56,6 +58,13 @@ export const MILO_SIT_MARKER = 'sq-milo-sit-v1';
 // moved ONTO the painted chairs (see below), and table seats
 // now use the upright chair pose instead of the cross-legged one.
 export const MILO_SIT_V12_MARKER = 'sq-milo-sit-v1.2';
+// Furniture Human Scale v1 (`sq-furniture-human-scale-v1`):
+// the live couches grew to 220x100 and the tables to 84x46
+// tops, so the live seats moved with them — couch seats to
+// the new seat centres, table seats to 50px south / 49px north
+// of the bigger tables (see below). Practice seats are
+// unchanged (painted furniture, cannot grow).
+export const FURNITURE_HUMAN_SCALE_MARKER = 'sq-furniture-human-scale-v1';
 // Milo Sit v1.5 (`sq-milo-sit-v1.5`): practice Table 1 moved to
 // the upper table's WEST chair (407,347) — v1.2's (374,382) was
 // the lower table's chair, and its feet landed inside the lower
@@ -70,12 +79,12 @@ export const SIT_CLICK_RADIUS = 36;
 // player must be to sit (radius), and what the prompt calls it.
 const SEATS = [
   // Agora ground floor — room 'agora-houston', floor 0.
-  { id: 'agora-couch-teal', roomId: 'agora-houston', floor: 0, kind: 'couch', label: 'the teal couch', x: 340, y: 370, radius: 120 },
-  { id: 'agora-couch-mustard', roomId: 'agora-houston', floor: 0, kind: 'couch', label: 'the mustard chair', x: 340, y: 460, radius: 120 },
-  { id: 'agora-table-1', roomId: 'agora-houston', floor: 0, kind: 'table', label: 'Table 1', x: 480, y: 395, radius: 70 },
+  { id: 'agora-couch-teal', roomId: 'agora-houston', floor: 0, kind: 'couch', label: 'the teal couch', x: 340, y: 380, radius: 120 },
+  { id: 'agora-couch-mustard', roomId: 'agora-houston', floor: 0, kind: 'couch', label: 'the mustard chair', x: 340, y: 500, radius: 120 },
+  { id: 'agora-table-1', roomId: 'agora-houston', floor: 0, kind: 'table', label: 'Table 1', x: 500, y: 395, radius: 70 },
   { id: 'agora-table-2', roomId: 'agora-houston', floor: 0, kind: 'table', label: 'Table 2', x: 850, y: 395, radius: 70 },
-  { id: 'agora-table-3', roomId: 'agora-houston', floor: 0, kind: 'table', label: 'Table 3', x: 850, y: 535, radius: 70 },
-  { id: 'agora-table-4', roomId: 'agora-houston', floor: 0, kind: 'table', label: 'Table 4', x: 500, y: 530, radius: 70 },
+  { id: 'agora-table-3', roomId: 'agora-houston', floor: 0, kind: 'table', label: 'Table 3', x: 850, y: 526, radius: 70 },
+  { id: 'agora-table-4', roomId: 'agora-houston', floor: 0, kind: 'table', label: 'Table 4', x: 500, y: 526, radius: 70 },
   // Practice room ground floor — room 'agora-practice', floor 0.
   // v1.2 (`sq-milo-sit-v1.2`): the table seats moved ONTO the
   // painted chairs. The v1 seats sat on open floor EAST of the

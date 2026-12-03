@@ -272,8 +272,8 @@ describe('live Agora: no seated figure overlaps another table', () => {
     const tables = ground.zones.filter((z) => z.type === 'cafe_table');
     expect(tables).toHaveLength(4);
     // Code-drawn pedestal table footprint, conservative: the
-    // top ellipse (centre y-8, rx 60, ry 38) plus stem/base
-    // down to y+38.
+    // top ellipse (centre y-8, 84x46) plus stem/base down to
+    // y+38 — the ±60px box still covers the wider top.
     const footprint = (t) => ({ x0: t.x - 60, x1: t.x + 60, y0: t.y - 46, y1: t.y + 38 });
     const seats = seatsForRoom('agora-houston', 0).filter((s) => s.kind === 'table');
     expect(seats).toHaveLength(4);

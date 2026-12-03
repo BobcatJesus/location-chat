@@ -47,6 +47,10 @@ export const PUZZLE_MARKER_V12 = 'group-puzzle-v1-2-hidden-search';
 // restart reset the round to 1) can never strand the tray empty while
 // the pocket still lists it.
 export const PUZZLE_MARKER_V13 = 'sq-puzzle-v1-3';
+// Furniture Human Scale v1 (`sq-furniture-human-scale-v1`): the
+// puzzle table grows with the other cafe tables (84x46 pedestal
+// top, was an r=30 circle) so it still reads as the same table.
+export const FURNITURE_HUMAN_SCALE_MARKER = 'sq-furniture-human-scale-v1';
 // Clicks on a hiding piece of furniture needed to reveal its piece.
 // Deliberately more than one, so finding a piece takes a little
 // hunting — and so one player cannot sweep all 9 at a glance.

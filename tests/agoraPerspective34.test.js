@@ -86,9 +86,9 @@ const V1_WINDOW = { x: 95, y: 30, w: 75, h: 160 };
 const V12_DOOR = { x: 8, y: 45, w: 166, h: 80 };
 const V12_WINDOW = { x: 8, y: 155, w: 166, h: 90 };
 const GROUND_TABLES = [
-  { x: 480, y: 345 },
+  { x: 500, y: 345 },
   { x: 850, y: 345 },
-  { x: 850, y: 580 },
+  { x: 850, y: 575 },
   { x: 500, y: 575 },
 ];
 
@@ -377,26 +377,26 @@ describe('couches have fronts on the ground floor, flat upstairs', () => {
     expect(AGORA_COUCH_TEAL_DARK).toBe(0x35636b);
     expect(AGORA_COUCH_MUSTARD_DARK).toBe(0xd99a2e);
     const seatTeal = fillRects(gfx, 0x457e86).find(
-      (c) => c.args[0] === 240 && c.args[1] === 340 && c.args[2] === 200 && c.args[3] === 40,
+      (c) => c.args[0] === 230 && c.args[1] === 330 && c.args[2] === 220 && c.args[3] === 80,
     );
-    expect(seatTeal, 'teal seat top (240, 340, 200, 40)').toBeDefined();
+    expect(seatTeal, 'teal seat top (230, 330, 220, 80)').toBeDefined();
     const frontTeal = fillRects(gfx, AGORA_COUCH_TEAL_DARK).find(
-      (c) => c.args[0] === 240 && c.args[1] === 380 && c.args[2] === 200 && c.args[3] === 20,
+      (c) => c.args[0] === 230 && c.args[1] === 410 && c.args[2] === 220 && c.args[3] === 20,
     );
-    expect(frontTeal, 'teal front face (240, 380, 200, 20)').toBeDefined();
+    expect(frontTeal, 'teal front face (230, 410, 220, 20)').toBeDefined();
     const seatMustard = fillRects(gfx, 0xf6b649).find(
-      (c) => c.args[0] === 240 && c.args[1] === 430 && c.args[2] === 200 && c.args[3] === 40,
+      (c) => c.args[0] === 230 && c.args[1] === 450 && c.args[2] === 220 && c.args[3] === 80,
     );
-    expect(seatMustard, 'mustard seat top (240, 430, 200, 40)').toBeDefined();
+    expect(seatMustard, 'mustard seat top (230, 450, 220, 80)').toBeDefined();
     const frontMustard = fillRects(gfx, AGORA_COUCH_MUSTARD_DARK).find(
-      (c) => c.args[0] === 240 && c.args[1] === 470 && c.args[2] === 200 && c.args[3] === 20,
+      (c) => c.args[0] === 230 && c.args[1] === 530 && c.args[2] === 220 && c.args[3] === 20,
     );
-    expect(frontMustard, 'mustard front face (240, 470, 200, 20)').toBeDefined();
+    expect(frontMustard, 'mustard front face (230, 530, 220, 20)').toBeDefined();
     // No flat full-height slab on the ground floor.
     const flatTeal = fillRects(gfx, 0x457e86).find(
-      (c) => c.args[0] === 240 && c.args[1] === 340 && c.args[2] === 200 && c.args[3] === 60,
+      (c) => c.args[0] === 230 && c.args[1] === 330 && c.args[2] === 220 && c.args[3] === 100,
     );
-    expect(flatTeal, 'flat teal slab (240, 340, 200, 60) must not be painted').toBeUndefined();
+    expect(flatTeal, 'flat teal slab (230, 330, 220, 100) must not be painted').toBeUndefined();
   });
 
   it('the upstairs couches are still flat slabs', () => {
@@ -420,18 +420,18 @@ describe('cafe tables are pedestal tables on the ground floor, flat upstairs', (
     for (const t of GROUND_TABLES) {
       const top = gfx.calls.find(
         (c) => c.method === 'fillEllipse' && c.fill === 0xd9a05b
-          && c.args[0] === t.x && c.args[1] === t.y - 8 && c.args[2] === 60 && c.args[3] === 38,
+          && c.args[0] === t.x && c.args[1] === t.y - 8 && c.args[2] === 84 && c.args[3] === 46,
       );
-      expect(top, `table top ellipse at (${t.x}, ${t.y - 8}, 60, 38)`).toBeDefined();
+      expect(top, `table top ellipse at (${t.x}, ${t.y - 8}, 84, 46)`).toBeDefined();
       const stem = fillRects(gfx, 0x6b4423).find(
-        (c) => c.args[0] === t.x - 3 && c.args[1] === t.y + 8 && c.args[2] === 6 && c.args[3] === 16,
+        (c) => c.args[0] === t.x - 3 && c.args[1] === t.y + 10 && c.args[2] === 6 && c.args[3] === 18,
       );
-      expect(stem, `table stem at (${t.x - 3}, ${t.y + 8}, 6, 16)`).toBeDefined();
+      expect(stem, `table stem at (${t.x - 3}, ${t.y + 10}, 6, 18)`).toBeDefined();
       const base = gfx.calls.find(
         (c) => c.method === 'fillEllipse' && c.fill === 0x6b4423
-          && c.args[0] === t.x && c.args[1] === t.y + 26 && c.args[2] === 32 && c.args[3] === 12,
+          && c.args[0] === t.x && c.args[1] === t.y + 30 && c.args[2] === 36 && c.args[3] === 12,
       );
-      expect(base, `table base ellipse at (${t.x}, ${t.y + 26}, 32, 12)`).toBeDefined();
+      expect(base, `table base ellipse at (${t.x}, ${t.y + 30}, 36, 12)`).toBeDefined();
     }
     // No flat circle on the ground floor.
     const flat = gfx.calls.filter(
@@ -543,16 +543,16 @@ describe('nothing moved — the geometry regression guard', () => {
       ['portrait', 980, 60, 100, 60],
       ['trash_can', 890, 222, 36, 36],
       ['plant', 940, 215, 48, 48],
-      ['plant', 300, 500, 48, 48],
+      ['plant', 300, 570, 48, 48],
       ['plant', 730, 595, 48, 48],
       ['rug', 490, 345, 320, 160],
-      ['couch', 240, 340, 200, 60],
-      ['couch', 240, 430, 200, 60],
-      ['cafe_table', 480, 345, null, null],
+      ['couch', 230, 330, 220, 100],
+      ['couch', 230, 450, 220, 100],
+      ['cafe_table', 500, 345, null, null],
       ['cafe_table', 850, 345, null, null],
-      ['cafe_table', 850, 580, null, null],
+      ['cafe_table', 850, 575, null, null],
       ['cafe_table', 500, 575, null, null],
-      ['stairs', 215, 500, 70, 110],
+      ['stairs', 215, 555, 70, 95],
       ['door', 800, 615, 90, 35],
       ['door', 200, 210, 70, 120],
       ['poster', 400, 70, 400, 30],

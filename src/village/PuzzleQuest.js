@@ -55,6 +55,7 @@ import { isSceneOnGroundFloor } from './areaFloors.js';
 import {
   PUZZLE_MARKER_V12,
   PUZZLE_MARKER_V13,
+  FURNITURE_HUMAN_SCALE_MARKER,
   PUZZLE_TOTAL,
   PUZZLE_REWARD_COINS,
   PUZZLE_SEARCH_CLICKS,
@@ -120,6 +121,8 @@ export class PuzzleQuest {
     this.marker = PUZZLE_MARKER_V12;
     // sq-puzzle-v1-3 — live reference so the v1.3 marker survives minification.
     this.markerV13 = PUZZLE_MARKER_V13;
+    // Furniture Human Scale v1 — live reference so the marker survives minification.
+    this.markerFurnitureHumanScale = FURNITURE_HUMAN_SCALE_MARKER;
     this.state = createPuzzleState();
     this.myFound = new Set(); // piece ids *I* found this round
     this.myPlaced = new Set(); // piece ids *I* placed this round
@@ -551,13 +554,16 @@ export class PuzzleQuest {
 
   /** The table itself (v1.1): an ordinary Agora cafe table — the
    * exact look the room's other tables use (RoomLayout 'cafe_table':
-   * dark-brown circle, fill 0x4a3728, r=30, stroke 0x2b2b33), with
-   * only a SMALL 3x3 puzzle thumbnail on top (9px cells, 27px
-   * across — v1's table was 170x110 with a 72px puzzle). The big
-   * enlarged board only appears when you click the table. Only
-   * CORRECTLY placed cells fill amber on the thumbnail; a wrongly
-   * placed piece stays outlined, like an empty cell, until someone
-   * moves it home — the tracker counts correct cells only. */
+   * pedestal table, 84x46 wood top, stem and round base — Furniture
+   * Human Scale v1, `sq-furniture-human-scale-v1`, grew it from
+   * the old r=30 circle so it reads as a table for a human sitting
+   * at it), with only a SMALL 3x3 puzzle thumbnail on top (9px
+   * cells, 27px across — v1's table was 170x110 with a 72px
+   * puzzle). The big enlarged board only appears when you click
+   * the table. Only CORRECTLY placed cells fill amber on the
+   * thumbnail; a wrongly placed piece stays outlined, like an
+   * empty cell, until someone moves it home — the tracker counts
+   * correct cells only. */
   _drawTable() {
     this._clearTable();
     if (!this.enabled || !this._tablePos) return;
@@ -565,10 +571,20 @@ export class PuzzleQuest {
     const { x, y } = this._tablePos;
     const g = scene.add.graphics();
     // Same table as every other Agora cafe table.
-    g.fillStyle(0x4a3728, 1);
-    g.fillCircle(0, 0, 30);
+    g.fillStyle(0x6b4423, 1);
+    g.fillRect(-3, 10, 6, 18);
+    g.lineStyle(1, 0x2b2b33, 1);
+    g.strokeRect(-3, 10, 6, 18);
+    g.fillStyle(0x6b4423, 1);
+    g.fillEllipse(0, 30, 36, 12);
     g.lineStyle(1.5, 0x2b2b33, 1);
-    g.strokeCircle(0, 0, 30);
+    g.strokeEllipse(0, 30, 36, 12);
+    g.fillStyle(0xd9a05b, 1);
+    g.fillEllipse(0, -8, 84, 46);
+    g.lineStyle(3, 0x2b2b33, 1);
+    g.strokeEllipse(0, -8, 84, 46);
+    g.lineStyle(1.5, 0x2b2b33, 0.5);
+    g.strokeEllipse(0, -8, 56, 30);
     // Small puzzle thumbnail on the tabletop.
     const cell = 9;
     const ox = -cell * 1.5;
@@ -599,7 +615,7 @@ export class PuzzleQuest {
     progress.setOrigin(0.5, 0.5);
     const container = scene.add.container(x, y, [g, progress]);
     container.setDepth(DEPTH.ACTOR_MIN + Math.round(y));
-    container.setSize(70, 84);
+    container.setSize(96, 90);
     container.setInteractive({ useHandCursor: true });
     container.on('pointerdown', () => this.openBoard());
     this.table = container;

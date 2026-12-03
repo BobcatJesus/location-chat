@@ -97,9 +97,9 @@ describe('cafe table blocking', () => {
     );
     expect(has(280, 210, 880, 274)).toBe(true); // coffee bar counter, full 600x64
     expect(has(940, 215, 988, 263)).toBe(true); // NE plant, full 48x48
-    expect(has(300, 500, 348, 548)).toBe(true); // SW plant, full 48x48
-    expect(has(240, 340, 440, 400)).toBe(true); // west couch 1, full 200x60
-    expect(has(240, 430, 440, 490)).toBe(true); // west couch 2, full 200x60
+    expect(has(300, 570, 348, 618)).toBe(true); // SW plant, full 48x48
+    expect(has(230, 330, 450, 430)).toBe(true); // west couch 1, full 220x100
+    expect(has(230, 450, 450, 550)).toBe(true); // west couch 2, full 220x100
     expect(has(890, 222, 926, 258)).toBe(true); // trash can, full 36x36
   });
 

@@ -218,43 +218,56 @@ export function miloGreeting(index) {
 // glow gradient (max step 4) and stops at the outline. A 1-2px warm
 // fringe survives on the hair edge — sub-pixel at game scale.
 //
-// SIZING — v1.1 (`sq-milo-sit-v1.1`): v1 sized the sit pose by
-// HEAD-MATCHING it to the standing sprite (104px live, 212px in
-// the practice room), and that was wrong for sitting. The
-// screenshot `image-6dc51748.png` shows why: on the practice
-// room's teal couch she is GIANT — head cut off at the top of
-// the frame, legs and shoes huge, the couch a small chair under
-// her. The couch is the yardstick, not the standing head:
-//   * Practice couch (src/village/layouts/agoraPractice.js):
-//     zone (11, 245, 176x107) — 107 tall, seat centre (99, 298),
-//     back top y245. A 212px seated figure is 2x the couch;
-//     head top at 298-212 = 86, 159px above the back.
-//   * Live couch (src/village/layouts/agora.js): zone
-//     (240, 340, 200x60) — 60 tall, seat centre (340, 370),
-//     back top y340. A 104px figure's head top is 266, 74px
-//     above the back — also towering, and at Wide zoom the
-//     avatar visual scale (1.3x, furniture never gets it)
-//     made it 135px on screen vs the 60px couch.
-//   A seated person is much shorter than a standing one, and
-// the head does NOT stay the same size when the yardstick is
-// the furniture: the live couch was built for ~52px chibis,
-// so a head-matched 120px human can never fit it. The v1.1
-// sizes below put her head ~35-40px above the couch back,
-// her butt on the seat, and her feet on the floor in front
-// of the couch front — i.e. she sits IN the couch, not ON
-// TOP of it. The standing sprite is untouched (120 live /
-// 244 practice), so she still reads as the same person
-// standing up; seated she reads smaller, the way a seated
-// person does next to furniture built for smaller avatars.
-//   Live: 80px — 1.33x the 60px couch, head 22px (77% of the
-//     standing head, 28.6px), 49px wide on a 200px couch.
-//   Practice: 110px — 1.03x the 107px couch, head 30px,
-//     67px wide on a 176px couch.
-// The same sizes hold at the tables: a table seat is open
-// floor 45-50px off a 60px table, so she sits on the floor
-// at the table with her head just above the tabletop.
+// SIZING — Furniture Human Scale v1
+// (`sq-furniture-human-scale-v1`): the furniture is human-scale
+// now, so the sit pose goes back to HEAD-MATCHING the standing
+// sprite — the v1 sizing v1.1 replaced. The user called it out
+// himself: when Milo sits, her head shrinks, and a seated
+// person gets SHORTER because the legs fold — the head does NOT
+// shrink. v1.1 shrank the whole figure (80px live, head 22px
+// vs 28.6px standing) to fit a 60px couch built for ~52px
+// chibis; that reads as shrinking, i.e. a glitch. The fix is
+// the furniture, not the avatar: the live couches are 220x100
+// now (layouts/agora.js), so a head-matched sitter fits them
+// with her head ~38px above the back — the same fit v1.1 had,
+// but at the right head size.
+//
+// THE HEAD MATH (measured from the cut-outs, all frame px):
+//   * Standing sprite (milo.png, 260x768): head = beanie top
+//     ~y14 to chin ~y197 = 183px, i.e. 183/768 of the frame.
+//     At 120px display the head is 28.6px; at 244px (practice)
+//     it is 58.1px.
+//   * Couch sit sprite (milo-sit.png, 690x1131): head =
+//     beanie top ~y10 to chin ~y320 = 310px, i.e. 310/1131 of
+//     the frame. For the same 28.6px head live: 28.6 x 1131 /
+//     310 = 104px. (Practice: 58.1 x 1131 / 310 = 212px —
+//     NOT used; see below.)
+//   * Chair sit sprite (milo-sit-chair.png, 520x1233): head =
+//     beanie top ~y4 to chin ~y300 = 296px, i.e. 296/1233 of
+//     the frame. For the same 28.6px head live: 28.6 x 1233 /
+//     296 = 119px. (Practice: 242px — NOT used; see below.)
+//   The seated figure IS shorter overall than standing — 104px
+//   vs 120px live on the couch, 119px in a chair — but only
+//   because the legs are folded, not because the head shrank:
+//   the head is 28.6px sitting and standing. The old v1 sizes
+//   (104 live couch) were right for the head and wrong for the
+//   furniture; now the furniture matches them.
+//   Live: couch 104px, chair 119px — head 28.6px both.
+//   Practice: 110px both (UNCHANGED) — the practice room's
+//   furniture is PAINTED in the reference image (107px couch)
+//   and cannot grow, so a head-matched 212/242px sitter would
+//   tower over it exactly like v1 did (screenshot
+//   `image-6dc51748.png`). The practice room is a picture; the
+//   live Agora is where the furniture-scale fix applies. Her
+//   head there is 30px (couch) / 26px (chair) vs 58.1px
+//   standing — the same couch-fit compromise as v1.1, stated
+//   plainly instead of hidden.
 export const MILO_SIT_MARKER = 'sq-milo-sit-v1';
 export const MILO_SIT_V11_MARKER = 'sq-milo-sit-v1.1';
+// Furniture Human Scale v1 (`sq-furniture-human-scale-v1`):
+// the live couches/tables grew to human scale, so the sit
+// poses go back to head-matching the standing sprite.
+export const FURNITURE_HUMAN_SCALE_MARKER = 'sq-furniture-human-scale-v1';
 export const MILO_SIT_SPRITE_KEY = 'milo-sit';
 export const MILO_SIT_SPRITE_PATH = '/assets/sprites/milo-sit.png';
 export const MILO_SIT_SPRITE_W = 690;
@@ -266,12 +279,16 @@ export const MILO_SIT_HEAD_PX = 310;
 // Opaque figure height of the sit sprite, frame px (bbox y4..1126).
 export const MILO_SIT_FIGURE_PX = 1123;
 
-// Couch heights the v1.1 sit sizes are fitted to (zone heights
-// from the layouts above): live Agora couch 60, practice couch 107.
-export const MILO_SIT_LIVE_COUCH_H = 60;
+// Couch heights the sit sizes are fitted to (zone heights
+// from the layouts above): live Agora couch 100 (Furniture
+// Human Scale v1, `sq-furniture-human-scale-v1` — was 60),
+// practice couch 107 (painted, cannot grow).
+export const MILO_SIT_LIVE_COUCH_H = 100;
 export const MILO_SIT_PRACTICE_COUCH_H = 107;
-// Seated display heights, couch-fit (v1.1): live 80, practice 110.
-export const MILO_SIT_DISPLAY_HEIGHT_LIVE = 80;
+// Seated display heights — head-matched to standing live
+// (Furniture Human Scale v1): live 104, practice 110
+// (unchanged — painted furniture, see the SIZING note above).
+export const MILO_SIT_DISPLAY_HEIGHT_LIVE = 104;
 export const MILO_SIT_DISPLAY_HEIGHT_PRACTICE = 110;
 // Where the seat line sits in the sprite: in the cross-legged
 // pose her butt/seat contact is ~85% down the figure (pants
@@ -283,11 +300,14 @@ export const MILO_SIT_DISPLAY_HEIGHT_PRACTICE = 110;
 // figure perching on top of the seat.
 export const MILO_SIT_FOOT_DROP_FRACTION = 0.15;
 
-/** Display height for the seated pose — couch-fit (v1.1), NOT
- *  head-matched to standing (that was v1, 104 live / 212
- *  practice, and it made her giant on the couch). The practice
- *  room's standing height is 244, so a 244 targetHeight means
- *  the practice size; anything else is the live size. */
+/** Display height for the seated pose — head-matched to
+ *  standing live (Furniture Human Scale v1,
+ *  `sq-furniture-human-scale-v1`), couch-fit in the practice
+ *  room (110 — the painted furniture there cannot grow, so a
+ *  head-matched 212px sitter would tower over the painted
+ *  couch exactly like v1 did). The practice room's standing
+ *  height is 244, so a 244 targetHeight means the practice
+ *  size; anything else is the live size. */
 export function miloSitDisplayHeight(targetHeight) {
   const standing = Number(targetHeight) || MILO_DISPLAY_HEIGHT;
   return standing === PRACTICE_MILO_PLAYER_TARGET_HEIGHT
@@ -297,7 +317,7 @@ export function miloSitDisplayHeight(targetHeight) {
 
 /** How far below the seat point the seated sprite's feet hang
  *  (so her butt lands on the seat, not the whole figure on top
- *  of it): 15% of the sit height — 12px live, 17px practice. */
+ *  of it): 15% of the sit height — 16px live, 17px practice. */
 export function miloSitFootDrop(sitHeight) {
   return Math.round(MILO_SIT_FOOT_DROP_FRACTION * (Number(sitHeight) || 0));
 }
@@ -319,19 +339,16 @@ export function miloSitFootDrop(sitHeight) {
 // cross-legged one at every couch, the chair pose is used ONLY
 // at table seats.
 //
-// SIZING — same couch-fit logic as v1.1 (fit the furniture, not
-// the head): the chair pose is the SAME seated scale as the
-// couch pose, 80 live / 110 practice — she is the same person
-// sitting down. Head at those heights: 19px live / 26px
-// practice (couch pose: 22/30 — same ballpark, a 3px difference
-// at game scale, because the head is a slightly smaller fraction
-// of the taller legs-down figure). Verified by compositing the
-// cut-out onto the practice image at the real table seats (see
-// seats.js): at 110 she sits IN the painted chair, head above
-// the chair back, feet on the floor — not towering over the
-// table, not sunk into the chair.
+// SIZING — Furniture Human Scale v1
+// (`sq-furniture-human-scale-v1`): like the couch pose, the
+// chair pose is head-matched to standing live now — the same
+// head (28.6px) sitting and standing, at 119px live (chair
+// head 296/1233 of the frame: 28.6 x 1233 / 296 = 119px).
+// Practice stays 110 (painted furniture, see the couch SIZING
+// note above). The chair pose is the SAME head scale as the
+// couch pose — she is the same person sitting down, in both.
 // PLACEMENT — same rule as the couch pose: the feet hang 15% of
-// the sit height below the seat point (12px live, 17px
+// the sit height below the seat point (18px live, 17px
 // practice), so her knees land just north of the seat point and
 // her feet just south of it, on the floor. The practice table
 // seats moved onto the painted chairs to go with it (seats.js):
@@ -348,8 +365,9 @@ export const MILO_SIT_CHAIR_SPRITE_H = 1233;
 export const MILO_SIT_CHAIR_HEAD_PX = 296;
 // Opaque figure height of the chair sprite, frame px (bbox y4..1228).
 export const MILO_SIT_CHAIR_FIGURE_PX = 1225;
-// Seated display heights for the chair pose — same as the couch pose.
-export const MILO_SIT_CHAIR_DISPLAY_HEIGHT_LIVE = 80;
+// Seated display heights for the chair pose — head-matched
+// live (119), couch-fit in the practice room (110, unchanged).
+export const MILO_SIT_CHAIR_DISPLAY_HEIGHT_LIVE = 119;
 export const MILO_SIT_CHAIR_DISPLAY_HEIGHT_PRACTICE = 110;
 // Same 15% foot-drop rule as the couch pose.
 export const MILO_SIT_CHAIR_FOOT_DROP_FRACTION = 0.15;

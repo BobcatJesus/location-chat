@@ -88,15 +88,15 @@ import { DEPTH } from '../src/village/depth.js';
 // layouts/agora.js): the room interior is x 200..1100, y 200..650.
 // The west wall band is the strip left of it (x 0..200, 200px wide,
 // full height). The upstairs stairs sit on the west side of the
-// floor at (215, 500, 70, 110) — wall decor must keep clear of them.
+// floor at (215, 555, 70, 95) — wall decor must keep clear of them.
 // The teal couch with the orange plaid blanket is at
-// (240, 340, 200, 60), on the floor south-east of the door.
+// (230, 330, 220, 100), on the floor south-east of the door.
 const BOUNDARY = { minX: 200, maxX: 1100, minY: 200, maxY: 650 };
 const WALL_YELLOW = 0xfcc960;
 const WEST_TOP_X = 176; // minX - 24: the angled wall's top inner corner
 const DIAG_END_Y = 360; // the diagonal meets the straight wall here
-const STAIRS = { x: 215, y: 500, w: 70, h: 110 };
-const COUCH = { x: 240, y: 340, w: 200, h: 60 };
+const STAIRS = { x: 215, y: 555, w: 70, h: 95 };
+const COUCH = { x: 230, y: 330, w: 220, h: 100 };
 // The image panel's painted door and window (world rects).
 const DOOR = AGORA_WEST_WALL_PAINTED_DOOR;
 const WINDOW = AGORA_WEST_WALL_PAINTED_WINDOW;
@@ -800,7 +800,7 @@ describe('the west door is a REAL exit to the patio', () => {
 describe('the couch sits below the door, on the floor', () => {
   it('the teal couch is unchanged and clear of the door', () => {
     const couch = agora.floors[0].zones.find((z) => z.type === 'couch' && z.x === COUCH.x && z.y === COUCH.y);
-    expect(couch, 'couch at (240, 340)').toBeDefined();
+    expect(couch, 'couch at (230, 330)').toBeDefined();
     expect(couch.w).toBe(COUCH.w);
     expect(couch.h).toBe(COUCH.h);
     expect(couch.solid).toBe(true);
