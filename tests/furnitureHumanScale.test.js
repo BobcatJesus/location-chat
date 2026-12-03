@@ -24,9 +24,10 @@
 // Practice room: the furniture was PAINTED in the reference
 // image and could not grow, so practice kept the couch-fit 110
 // (head 30px vs 58.1px standing) — until Practice Furniture
-// Human Scale v1 (`sq-practice-furniture-human-scale-v1`)
-// drew BIGGER code couches over the painted ones (teal
-// 212x162, mustard 212x176), so practice is head-matched now
+// Human Scale v1 (`sq-practice-furniture-resize-v2`)
+// cropped the painted couches out of the reference and
+// scaled them up 1.13x (teal 221x155, mustard 261x143), so
+// practice is head-matched now
 // too (212 couch / 242 chair, head 58.1px). The live Agora
 // is where the scale fix started; the practice room is where
 // it was finished. See tests/practiceFurnitureHumanScale.test.js.
@@ -184,11 +185,11 @@ describe('furniture human scale: Milo sits head-matched', () => {
     expect(PRACTICE_MILO_PLAYER_TARGET_HEIGHT).toBe(244);
   });
 
-  it('the practice room joins the fix: head-matched sit on bigger code couches', () => {
-    // Practice Furniture Human Scale v1
-    // (`sq-practice-furniture-human-scale-v1`): the painted
-    // couches are covered by bigger code-drawn ones (teal
-    // 212x162, mustard 212x176 — see
+  it('the practice room joins the fix: head-matched sit on bigger painted couches (cropped, scaled)', () => {
+    // Practice Furniture Resize v2
+    // (`sq-practice-furniture-resize-v2`): the painted
+    // couches are cropped out of the reference and scaled up
+    // 1.13x (teal 221x155, mustard 261x143 — see
     // tests/practiceFurnitureHumanScale.test.js for the
     // footprints, the fit and the plants), so practice is
     // head-matched now too: 212 couch / 242 chair, head
@@ -199,8 +200,8 @@ describe('furniture human scale: Milo sits head-matched', () => {
     expect(miloSitDisplayHeight(244)).toBe(212);
     expect(miloSitChairDisplayHeight(244)).toBe(242);
     const seats = seatsForRoom('agora-practice', 0);
-    expect(seats.find((s) => s.id === 'practice-couch-teal')).toMatchObject({ x: 113, y: 301 });
-    expect(seats.find((s) => s.id === 'practice-couch-mustard')).toMatchObject({ x: 113, y: 395 });
+    expect(seats.find((s) => s.id === 'practice-couch-teal')).toMatchObject({ x: 118, y: 301 });
+    expect(seats.find((s) => s.id === 'practice-couch-mustard')).toMatchObject({ x: 138, y: 421 });
   });
 });
 

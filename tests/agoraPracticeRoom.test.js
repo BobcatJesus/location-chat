@@ -34,6 +34,9 @@ import {
   PRACTICE_ROOM_W,
   PRACTICE_ROOM_H,
   PRACTICE_MILO,
+  PRACTICE_COUCH_TEAL_CROP,
+  PRACTICE_COUCH_MUSTARD_MAIN_CROP,
+  PRACTICE_COUCH_MUSTARD_TOP_CROP,
   PRACTICE_WEST_DOOR_EXIT,
   PRACTICE_BOUNDARY,
   isPaintedMiloTalkPoint,
@@ -396,7 +399,7 @@ describe('entry: picker, rooms list, open access', () => {
   });
 });
 
-describe('RoomLayout draws the picture, plus the bigger code couches', () => {
+describe('RoomLayout draws the picture, plus the bigger painted couches (cropped, scaled)', () => {
   it('places the full reference image once, centred, at ground depth, on the ground floor', () => {
     const { layout, images } = drawLayoutWithRecorder('agora-practice', 'Agora Practice', agoraPractice, 0);
     // v1.5 (`sq-milo-sit-v1.5`): background ONLY — the v1.3/v1.4
@@ -404,14 +407,17 @@ describe('RoomLayout draws the picture, plus the bigger code couches', () => {
     // cut a seated Milo's legs mid-shin (screenshot
     // `image-2e9baae9.png`); the seats moved to real chairs
     // instead, so no occlusion is needed.
-    // Practice Furniture Human Scale v1
-    // (`sq-practice-furniture-human-scale-v1`): the picture is
-    // still the background — but the two couches are code art
-    // now, bigger than the painted ones, drawn over the picture
-    // in their own graphics object (GROUND + 2, above the
-    // image, below the actors). Table overlays are still gone:
-    // the furniture is couches, not table foreground copies.
-    expect(images).toHaveLength(1);
+    // Practice Furniture Resize v2
+    // (`sq-practice-furniture-resize-v2`): the picture is
+    // still the background — but the two couches are bigger
+    // now: the painted couches cropped out of the reference
+    // and scaled 1.13x, drawn over the picture as three image
+    // sprites (teal couch, mustard main body, mustard east
+    // arm top) at GROUND + 2, above the image, below the
+    // actors. Table overlays are still gone: the furniture is
+    // couches, not table foreground copies. So the draw makes
+    // FOUR images: the room picture plus the three crops.
+    expect(images).toHaveLength(4);
     const img = images[0];
     expect(img.key).toBe(PRACTICE_ROOM_IMAGE_KEY);
     expect(img.x).toBe(352);
@@ -422,7 +428,23 @@ describe('RoomLayout draws the picture, plus the bigger code couches', () => {
     expect(img.crop).toBeNull();
     expect(layout._practiceImage).not.toBeNull();
     expect(layout._practiceTableOverlays).toBeUndefined();
-    expect(layout._practiceFurnitureGfx).not.toBeNull();
+    expect(layout._practiceFurnitureImgs).toHaveLength(3);
+    const crops = images.slice(1);
+    expect(crops.map((c) => c.key)).toEqual([
+      PRACTICE_COUCH_TEAL_CROP.key,
+      PRACTICE_COUCH_MUSTARD_MAIN_CROP.key,
+      PRACTICE_COUCH_MUSTARD_TOP_CROP.key,
+    ]);
+    // Centres, display sizes and depth of each crop sprite.
+    expect([crops[0].x, crops[0].y]).toEqual([118.5, 275.5]);
+    expect([crops[0].displayW, crops[0].displayH]).toEqual([221, 155]);
+    expect(crops[0].depth).toBe(DEPTH.GROUND + 2);
+    expect([crops[1].x, crops[1].y]).toEqual([106, 385.5]);
+    expect([crops[1].displayW, crops[1].displayH]).toEqual([196, 143]);
+    expect(crops[1].depth).toBe(DEPTH.GROUND + 2);
+    expect([crops[2].x, crops[2].y]).toEqual([236.5, 340.5]);
+    expect([crops[2].displayW, crops[2].displayH]).toEqual([65, 53]);
+    expect(crops[2].depth).toBe(DEPTH.GROUND + 2);
   });
 
   it('registers the bar as interactable and the west door as an escalator, and nothing else', () => {
@@ -446,8 +468,8 @@ describe('RoomLayout draws the picture, plus the bigger code couches', () => {
     const { layout, images } = drawLayoutWithRecorder('agora-practice', 'Agora Practice', agoraPractice, 1);
     expect(images).toHaveLength(0);
     expect(layout._practiceImage).toBeNull();
-    // The code couches are ground-floor only too.
-    expect(layout._practiceFurnitureGfx).toBeNull();
+    // The crop couches are ground-floor only too.
+    expect(layout._practiceFurnitureImgs).toEqual([]);
     // The patio return door still works.
     expect(layout.checkEscalator(845, 630)?.toFloor).toBe(0);
   });

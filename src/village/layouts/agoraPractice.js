@@ -96,13 +96,18 @@ import { agora } from './agora.js';
 
 export const PRACTICE_ROOM_MARKER = 'sq-practice-room-v1.1';
 export const PRACTICE_ROOM_V13_MARKER = 'sq-human-avatar-milo-v1.3';
-// Practice Furniture Human Scale v1
-// (`sq-practice-furniture-human-scale-v1`): the teal couch
-// and mustard chair grow to human scale — code-drawn over
-// the painted ones (RoomLayout's practice branch), so a
-// head-matched Milo can sit on them. See the couch zones
-// below and PRACTICE_COUCH_TEAL / PRACTICE_COUCH_MUSTARD.
-export const PRACTICE_FURNITURE_HUMAN_SCALE_MARKER = 'sq-practice-furniture-human-scale-v1';
+// Practice Furniture Revert v1 (`sq-practice-furniture-revert-v1`):
+// the human-scale code couches are GONE — Practice Furniture
+// Human Scale v1 drew bigger flat code rectangles over the
+// painted couches (teal 212x162, mustard 212x176) and the user
+// tested them live and called them horrible: giant flat blocks
+// with no shading, halftone or detail, eating half the room
+// (screenshot `image-9ee198e1.png`). Reverted to the clean
+// painted state: the reference image IS the furniture again,
+// seats and sit size back to the v1.5 values below. The resize
+// is tried again AFTER this revert, a different way (image
+// crops of the painted couches, not code rectangles).
+export const PRACTICE_FURNITURE_REVERT_MARKER = 'sq-practice-furniture-revert-v1';
 export const PRACTICE_ROOM_ID = 'agora-practice';
 export const PRACTICE_ROOM_NAME = 'Agora Practice';
 
@@ -195,21 +200,79 @@ export function isPaintedMiloOrderRange(px, py) {
 // (tap-to-move clamps to the boundary, y 430 at 1:1, which is
 // inside the strip — the escalator check is inclusive on both
 // edges). v1 strip: x 60, y 385, w 150, h 45.
+// Practice Furniture Resize v2 (`sq-practice-furniture-resize-v2`):
+// the couches grow again — but NOT as flat code rectangles
+// (v1, reverted: the user called them horrible live). This
+// time the furniture IS the painted furniture: the teal couch
+// and the mustard chair are CROPPED OUT of the reference
+// illustration itself (`image-c3522aeb.png`, 1280x854) —
+// halftone, shading, star pillow and plaid blanket intact —
+// scaled up uniformly by PRACTICE_COUCH_SCALE (1.13x, measured
+// off the image, see below) and placed as image sprites over
+// the painted couches (RoomLayout's practice branch, depth
+// GROUND + 2, above the picture, below the actors). Same art,
+// just bigger, so the edges blend instead of reading as flat
+// blocks. Verified by compositing the crops onto the room
+// image before shipping (see the v2 test file).
+//
+// HOW THE CROPS WERE CUT (image px, 1280x854 source):
+// * Teal: (40,355,395,605) — 355x250, blanket top to front
+//   bottom, west arm to east arm (the plaid pillow's east
+//   sliver, x 395..430, is cut — the feather fades it into
+//   the original pillow underneath). The monstera pot + leaf
+//   tips hanging over its top-east corner are ERASED to
+//   transparent in the crop (crop-relative rect
+//   (230,0,340,40)), so the PAINTED pot shows through in
+//   front of the couch, exactly as in the original — the pot
+//   occludes the couch, the crop does not occlude the pot.
+// * Mustard: TWO pieces, so the painted cactus stays in
+//   front: main body (15,600,330,830) and east arm top
+//   (330,600,435,685). The cactus (x 330..400, y 690..830)
+//   is NOT in either crop — the chair's east arm below y685
+//   simply ends behind the plant, as it does in the original.
+//   The shared cut (x 330) is hard above the cactus and
+//   feathered below it, so no seam shows on the chair back.
+// * All outer crop edges are feathered ~7px, so each scaled
+//   crop fades into the identical art underneath instead of
+//   ending in a hard rectangle.
+// * Uniform scale only (1.13x): teal 355x250 -> 221x155
+//   world, mustard 420x230 -> 261x143 world. The v1 code art
+//   (212x162 / 212x176) stretched the couches non-uniformly;
+//   these keep the painted proportions. The mustard chair is
+//   wider and lower than v1's code chair (261x143 vs 212x176)
+//   — its back top is lower (y314), so a head-matched sitter
+//   shows more torso above the back, like sitting in a
+//   low-backed chair. That is the painted chair, just bigger.
+export const PRACTICE_COUCH_RESIZE_V2_MARKER = 'sq-practice-furniture-resize-v2';
+export const PRACTICE_COUCH_SCALE = 1.13;
+export const PRACTICE_COUCH_TEAL_CROP = {
+  key: 'agora-practice-couch-teal',
+  path: '/assets/sprites/agora-practice-couch-teal.png',
+  // Crop rect in the 1280x854 source, and where the scaled
+  // crop sits in the 704x470 practice world.
+  crop: { x: 40, y: 355, w: 355, h: 250 },
+  x: 8, y: 198, w: 221, h: 155,
+};
+export const PRACTICE_COUCH_MUSTARD_MAIN_CROP = {
+  key: 'agora-practice-chair-mustard',
+  path: '/assets/sprites/agora-practice-chair-mustard.png',
+  crop: { x: 15, y: 600, w: 315, h: 230 },
+  x: 8, y: 314, w: 196, h: 143,
+};
+export const PRACTICE_COUCH_MUSTARD_TOP_CROP = {
+  key: 'agora-practice-chair-mustard-top',
+  path: '/assets/sprites/agora-practice-chair-mustard-top.png',
+  crop: { x: 330, y: 600, w: 105, h: 85 },
+  x: 204, y: 314, w: 65, h: 53,
+};
+// Footprints the sit-fit tests measure against (the teal
+// footprint is one rect; the mustard footprint is the union
+// of its two crop pieces).
+export const PRACTICE_COUCH_TEAL = { x: 8, y: 198, w: 221, h: 155 };
+export const PRACTICE_COUCH_MUSTARD = { x: 8, y: 314, w: 261, h: 143 };
+
 export const PRACTICE_WEST_DOOR_EXIT = { x: s(60), y: s(385), w: s(150), h: s(45) };
 export const PRACTICE_WEST_DOOR_EXIT_LABEL = { x: s(135), y: s(345) };
-
-// Practice Furniture Human Scale v1
-// (`sq-practice-furniture-human-scale-v1`): the code-drawn
-// couch ART footprints — the rects RoomLayout draws over the
-// painted couches, and the sizes the sit-fit tests measure
-// against. The teal footprint is the union of its back
-// (8, 198, 141, 162) and east arm (149, 240, 71, 120); the
-// mustard footprint is the union of its main block
-// (8, 281, 157, 176) and east top (165, 281, 55, 71). The
-// SOLID zones above match these footprints except for the
-// teal notch around the west-door exit strip.
-export const PRACTICE_COUCH_TEAL = { x: 8, y: 198, w: 212, h: 162 };
-export const PRACTICE_COUCH_MUSTARD = { x: 8, y: 281, w: 212, h: 176 };
 
 // The walkable floor, measured from the illustration at 1:1:
 // the open floor starts just south of the bar front (y ~430)
@@ -253,54 +316,26 @@ const GROUND_ZONES = [
   // them, the picture IS the art). The rug and the sleeping cat
   // are not solid. v1 rects in the comments.
   //
-  // Practice Furniture Human Scale v1
-  // (`sq-practice-furniture-human-scale-v1`): the two couches
-  // are the EXCEPTION — they are CODE-DRAWN now, bigger than
-  // the painted ones in every direction, in the reference
-  // style (RoomLayout's practice branch draws them over the
-  // picture: teal with the star pillow + plaid blanket,
-  // mustard chair). The painted couches are hidden behind the
-  // bigger code art, so no mask is needed — the mask step is
-  // skipped deliberately, not forgotten: the code art covers
-  // the painted furniture completely (verified against the
-  // image: painted teal x 22..215, y 204..330; painted
-  // mustard x 11..209, y 314..446 — both inside the art
-  // footprints below). The plants survive: the teal back
-  // STEPS DOWN at x149 so the painted monstera pot
-  // (x 149..182, y 209..237) stays visible above the east
-  // arm, and the mustard art STOPS at the cactus top (y352)
-  // on its east side so the painted cactus (x 165..215,
-  // y 352..440) stays visible in front of the chair.
+  // Practice Furniture Resize v2
+  // (`sq-practice-furniture-resize-v2`): the two couches are
+  // the EXCEPTION again — their SOLIDS now match the scaled
+  // image crops above (the art is the painted furniture,
+  // cropped and scaled, not code rectangles). The teal solid
+  // is three rects, notched around the west-door exit strip
+  // (x 33..116, y 212..237, which must stay walkable) exactly
+  // like v1's code art was: the main block below the strip
+  // plus a flank on each side of it, touching the strip's
+  // edges but never overlapping it. The mustard solid is one
+  // rect over the whole combined footprint.
   //
-  // WHY this size: the west wall only has y198 (door bottom)
-  // to y457 (floor edge) for both couches, and a head-matched
-  // sitter needs the back ~103px above the seat (teal) /
-  // ~114px (mustard). So the couches grow to the max the band
-  // allows — teal 176x107 -> 212x162 (+19% wide, +51% tall),
-  // mustard 187x116 -> 212x176 (+12% wide, +52% tall) — and
-  // overlap in screen space (mustard in front of teal, like
-  // the painting). The live fix grew +10% wide / +67% tall;
-  // the practice room's band caps the height at ~+51%.
-  // The footprints below are the ART rects (world coords,
-  // measured directly — not s() from v1). The SOLIDS match
-  // the art except for the teal couch's notch around the west
-  // door exit strip (x 33..116, y 212..237, which must stay
-  // walkable): the teal solid is three rects — the main block
-  // below the strip plus a flank on each side of it, touching
-  // the strip's edges but never overlapping it.
-  //
-  // Couch 1 (teal): art (8, 198, 212, 162) — back
-  // (8, 198, 141, 162) + east arm (149, 240, 71, 120).
-  // Old painted zone: (11, 245, 176, 107).
+  // Couch 1 (teal): art (8, 198, 221, 155) — v1 code art was
+  // (8, 198, 212, 162); the painted zone was (11, 245, 176, 107).
   { type: 'couch', x: 8, y: 198, w: 25, h: 39, label: 'Couch', solid: true },
-  { type: 'couch', x: 116, y: 198, w: 104, h: 39, label: 'Couch', solid: true },
-  { type: 'couch', x: 8, y: 237, w: 212, h: 123, label: 'Couch', solid: true },
-  // Couch 2 (mustard): art (8, 281, 212, 176) — main
-  // (8, 281, 157, 176) + east top (165, 281, 55, 71); the
-  // cactus notch below the east top is still solid (it is all
-  // chair), so one solid rect covers the whole footprint.
-  // Old painted zone: (11, 341, 187, 116).
-  { type: 'couch', x: 8, y: 281, w: 212, h: 176, label: 'Couch', solid: true },
+  { type: 'couch', x: 116, y: 198, w: 113, h: 39, label: 'Couch', solid: true },
+  { type: 'couch', x: 8, y: 237, w: 221, h: 116, label: 'Couch', solid: true },
+  // Couch 2 (mustard): art (8, 314, 261, 143) — v1 code art
+  // was (8, 281, 212, 176); the painted zone was (11, 341, 187, 116).
+  { type: 'couch', x: 8, y: 314, w: 261, h: 143, label: 'Couch', solid: true },
   // Table 1: v1 x 700, y 540, w 280, h 170.
   { type: 'cafe_table', x: s(700), y: s(540), w: s(280), h: s(170), label: 'Table 1', solid: true },
   // Table 2: v1 x 620, y 680, w 280, h 150.

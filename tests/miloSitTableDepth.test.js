@@ -46,8 +46,8 @@
 //       table's top (374). v1.2's (374,382) was NOT this chair
 //       — it is the top of the LOWER table's west chair, and
 //       its feet landed inside the lower table's rect.
-//       Practice Furniture Human Scale v1
-//       (`sq-practice-furniture-human-scale-v1`): the chair
+//       Practice Furniture Resize v2
+//       (`sq-practice-furniture-resize-v2`): the chair
 //       pose is head-matched now (242px, feet 36 below the
 //       seat), so the seat moves 17px north on the same chair
 //       to (407,330): feet y366, still 8px clear of the lower
@@ -58,7 +58,7 @@
 //       nearly unreachable — only a 6-point sliver of open
 //       floor within its 60px prompt radius — and the east
 //       chair (495,440) puts her ON the sleeping cat.
-//       Practice Furniture Human Scale v1: the head-matched
+//       Practice Furniture Resize v2: the head-matched
 //       242px figure is 102px wide (the 110px sitter was
 //       46px), so the seat moves 20px west to (450,424) — her
 //       east side only brushes the sleeping cat's paws

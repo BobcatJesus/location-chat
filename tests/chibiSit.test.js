@@ -176,8 +176,8 @@ describe('chibi sit fit: on the couch, in both rooms', () => {
   });
 
   it('fits the practice couch: nestled in the sofa, head above the seat, feet on the floor', () => {
-    // Practice couch ART footprint (8, 198, 212x162): back top
-    // y198, seat y301, front bottom y360 — the solid is
+    // Practice couch crop footprint (8, 198, 221x155): back top
+    // y198, seat y301, front bottom y353 — the solid is
     // notched around the west-door exit strip, so the
     // footprint (not the first zone rect) is the size the fit
     // is measured against. The chibi is the same size as the
@@ -186,7 +186,7 @@ describe('chibi sit fit: on the couch, in both rooms', () => {
     // tiny animal on a big human couch, like the live room),
     // but above the seat point, so it is never sunk below the
     // seat or invisible.
-    expect(PRACTICE_COUCH_TEAL.h).toBe(162);
+    expect(PRACTICE_COUCH_TEAL.h).toBe(155);
     for (const h of Object.values(CHIBI_STANDING_HEIGHTS)) {
       const sit = chibiSitDisplayHeight(h);
       const drop = chibiSitFootDrop(sit);
@@ -195,7 +195,7 @@ describe('chibi sit fit: on the couch, in both rooms', () => {
       expect(headTop).toBeGreaterThanOrEqual(198);
       expect(headTop).toBeLessThan(301);
       expect(feet).toBeGreaterThan(301);
-      expect(feet).toBeLessThanOrEqual(360);
+      expect(feet).toBeLessThanOrEqual(353);
       expect(sit).toBeGreaterThanOrEqual(40);
     }
   });
@@ -207,7 +207,7 @@ describe('chibi sit fit: on the couch, in both rooms', () => {
     const liveMustard = seatsForRoom('agora-houston', 0).find((s) => s.id === 'agora-couch-mustard');
     expect([liveMustard.x, liveMustard.y]).toEqual([340, 500]);
     const practiceMustard = seatsForRoom('agora-practice', 0).find((s) => s.id === 'practice-couch-mustard');
-    expect([practiceMustard.x, practiceMustard.y]).toEqual([113, 395]);
+    expect([practiceMustard.x, practiceMustard.y]).toEqual([138, 421]);
     for (const seat of [liveMustard, practiceMustard]) {
       for (const h of Object.values(CHIBI_STANDING_HEIGHTS)) {
         const sit = chibiSitDisplayHeight(h);
@@ -246,13 +246,13 @@ describe('chibi sit fit: at the tables / chairs', () => {
   });
 
   it('fits the practice table chairs: on the painted chairs, like Milo', () => {
-    // Practice table seats sit ON the painted chairs (407,347)
-    // and (470,424) — the same seats Milo uses, no new seat
+    // Practice table seats sit ON the painted chairs (407,330)
+    // and (450,424) — the same seats Milo uses, no new seat
     // points for chibis. The perched chibi is smaller than
-    // Milo's 110px there, so it fits inside the chair the same
+    // Milo's 212px there, so it fits inside the chair the same
     // way, feet on the floor.
-    expect(nearestSeat('agora-practice', 0, 407, 347).id).toBe('practice-table-1');
-    expect(nearestSeat('agora-practice', 0, 470, 424).id).toBe('practice-table-2');
+    expect(nearestSeat('agora-practice', 0, 407, 330).id).toBe('practice-table-1');
+    expect(nearestSeat('agora-practice', 0, 450, 424).id).toBe('practice-table-2');
     for (const seat of seatsForRoom('agora-practice', 0).filter((s) => s.kind === 'table')) {
       for (const h of Object.values(CHIBI_STANDING_HEIGHTS)) {
         const sit = chibiSitDisplayHeight(h);

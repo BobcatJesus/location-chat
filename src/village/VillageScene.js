@@ -117,6 +117,9 @@ import {
   isPaintedMiloTalkPoint,
   isPaintedMiloClick,
   isPaintedMiloOrderRange,
+  PRACTICE_COUCH_TEAL_CROP,
+  PRACTICE_COUCH_MUSTARD_MAIN_CROP,
+  PRACTICE_COUCH_MUSTARD_TOP_CROP,
 } from './layouts/agoraPractice.js';
 import { normalizeAvatarModel } from '../game/entities/avatarModels';
 import { isOutdoorLocation } from './outdoorRoomDetection.js';
@@ -688,6 +691,15 @@ export class VillageScene extends Phaser.Scene {
     // Loaded here so RoomLayout can place it (guarded: if the
     // texture is missing the carpet fill shows instead).
     this.load.image(PRACTICE_ROOM_IMAGE_KEY, PRACTICE_ROOM_IMAGE_PATH);
+    // Practice Furniture Resize v2
+    // (`sq-practice-furniture-resize-v2`): the painted couches
+    // cropped out of the reference and scaled 1.13x, drawn over
+    // the painted couches in the practice room (RoomLayout's
+    // practice branch; guarded there, missing texture falls back
+    // to the painted couch underneath).
+    this.load.image(PRACTICE_COUCH_TEAL_CROP.key, PRACTICE_COUCH_TEAL_CROP.path);
+    this.load.image(PRACTICE_COUCH_MUSTARD_MAIN_CROP.key, PRACTICE_COUCH_MUSTARD_MAIN_CROP.path);
+    this.load.image(PRACTICE_COUCH_MUSTARD_TOP_CROP.key, PRACTICE_COUCH_MUSTARD_TOP_CROP.path);
     this.load.image('sq-jackolantern', '/assets/sprites/halloween/jackolantern.png');
     this.load.image('sq-ghost', '/assets/sprites/halloween/ghost.png');
     this.load.image('sq-batmist', '/assets/sprites/halloween/bat-mist.png');
