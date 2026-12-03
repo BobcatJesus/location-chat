@@ -30,9 +30,11 @@
 //   outside before you could press E. Table 4 sits on its north
 //   side too: its south side is 5px from the entrance zone.
 // * Practice room ground (src/village/layouts/agoraPractice.js,
-//   704x470 at 0.55 scale): the painted couches are the zones at
-//   (11,245,176x107) and (11,341,187x116) — seat at each centre.
-//   The painted tables are big rects, (385,297,154x94) and
+//   704x700 at 0.55 scale, picture 704x470 on top — Practice
+//   Room Bigger v1, `sq-practice-room-bigger-v1`): the couches
+//   are the painted crops at 1.45x, teal (8,198,283,199) and
+//   mustard (8,365,335,183) — seat at each centre. The painted
+//   tables are big rects, (385,297,154x94) and
 //   (341,374,154x83), overlapping each other: Table 1's south
 //   side IS Table 2 and Table 2's south side is outside the
 //   boundary, so Table 1 sits on its WEST side and Table 2 on its
@@ -111,6 +113,18 @@ export const PRACTICE_COUCH_RESIZE_V2_MARKER = 'sq-practice-furniture-resize-v2'
 // Table 2 had the same bug by 1px: its nearest open
 // floor is 61px away, just outside its old 60px radius.
 export const PRACTICE_SIT_TRIGGER_MARKER = 'sq-practice-sit-trigger-v1';
+// Practice Room Bigger v1 (`sq-practice-room-bigger-v1`):
+// the room is 704x700 now and the couches are the painted
+// crops at 1.45x — teal (8,198,283,199), mustard
+// (8,365,335,183) — so the couch seats move to the new
+// footprint centres, at the same 59-64% depth that kept
+// Milo's chin just above the back in v2 (see miloState.js):
+// teal (150,315), chin 5px above the 198 back top, feet 347,
+// front bottom 397; mustard (180,482), chin 5px above the
+// 365 back top, feet 514, front bottom 548. The table seats
+// are unchanged — the tables are still painted, in the
+// picture. Radii are the trigger kit's (150 / 170 / 90).
+export const PRACTICE_ROOM_BIGGER_MARKER = 'sq-practice-room-bigger-v1';
 
 // Tap the seat itself to sit (click/tap within this many px of the
 // seat's sit point, while already standing next to it).
@@ -171,8 +185,8 @@ const SEATS = [
   // renders are the proof. Table 1's north chairs have no clear
   // floor in front of them (the lower table is right there), so
   // the west chair is the only seat for Table 1.
-  { id: 'practice-couch-teal', roomId: 'agora-practice', floor: 0, kind: 'couch', label: 'the teal couch', x: 118, y: 301, radius: 150 },
-  { id: 'practice-couch-mustard', roomId: 'agora-practice', floor: 0, kind: 'couch', label: 'the mustard chair', x: 138, y: 421, radius: 170 },
+  { id: 'practice-couch-teal', roomId: 'agora-practice', floor: 0, kind: 'couch', label: 'the teal couch', x: 150, y: 315, radius: 150 },
+  { id: 'practice-couch-mustard', roomId: 'agora-practice', floor: 0, kind: 'couch', label: 'the mustard chair', x: 180, y: 482, radius: 170 },
   { id: 'practice-table-1', roomId: 'agora-practice', floor: 0, kind: 'table', label: 'Table 1', x: 407, y: 330, radius: 90 },
   { id: 'practice-table-2', roomId: 'agora-practice', floor: 0, kind: 'table', label: 'Table 2', x: 450, y: 424, radius: 90 },
 ];

@@ -187,9 +187,10 @@ describe('furniture human scale: Milo sits head-matched', () => {
 
   it('the practice room joins the fix: head-matched sit on bigger painted couches (cropped, scaled)', () => {
     // Practice Furniture Resize v2
-    // (`sq-practice-furniture-resize-v2`): the painted
-    // couches are cropped out of the reference and scaled up
-    // 1.13x (teal 221x155, mustard 261x143 — see
+    // (`sq-practice-furniture-resize-v2`, now 1.45x under
+    // Practice Room Bigger v1, `sq-practice-room-bigger-v1`):
+    // the painted couches are cropped out of the reference and
+    // scaled up (teal 283x199, mustard 335x183 — see
     // tests/practiceFurnitureHumanScale.test.js for the
     // footprints, the fit and the plants), so practice is
     // head-matched now too: 212 couch / 242 chair, head
@@ -200,8 +201,8 @@ describe('furniture human scale: Milo sits head-matched', () => {
     expect(miloSitDisplayHeight(244)).toBe(212);
     expect(miloSitChairDisplayHeight(244)).toBe(242);
     const seats = seatsForRoom('agora-practice', 0);
-    expect(seats.find((s) => s.id === 'practice-couch-teal')).toMatchObject({ x: 118, y: 301 });
-    expect(seats.find((s) => s.id === 'practice-couch-mustard')).toMatchObject({ x: 138, y: 421 });
+    expect(seats.find((s) => s.id === 'practice-couch-teal')).toMatchObject({ x: 150, y: 315 });
+    expect(seats.find((s) => s.id === 'practice-couch-mustard')).toMatchObject({ x: 180, y: 482 });
   });
 });
 

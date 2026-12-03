@@ -692,11 +692,12 @@ export class VillageScene extends Phaser.Scene {
     // texture is missing the carpet fill shows instead).
     this.load.image(PRACTICE_ROOM_IMAGE_KEY, PRACTICE_ROOM_IMAGE_PATH);
     // Practice Furniture Resize v2
-    // (`sq-practice-furniture-resize-v2`): the painted couches
-    // cropped out of the reference and scaled 1.13x, drawn over
-    // the painted couches in the practice room (RoomLayout's
-    // practice branch; guarded there, missing texture falls back
-    // to the painted couch underneath).
+    // (`sq-practice-furniture-resize-v2`, now 1.45x under
+    // Practice Room Bigger v1, `sq-practice-room-bigger-v1`):
+    // the painted couches cropped out of the reference and
+    // scaled, drawn over the painted couches in the practice
+    // room (RoomLayout's practice branch; guarded there, missing
+    // texture falls back to the painted couch underneath).
     this.load.image(PRACTICE_COUCH_TEAL_CROP.key, PRACTICE_COUCH_TEAL_CROP.path);
     this.load.image(PRACTICE_COUCH_MUSTARD_MAIN_CROP.key, PRACTICE_COUCH_MUSTARD_MAIN_CROP.path);
     this.load.image(PRACTICE_COUCH_MUSTARD_TOP_CROP.key, PRACTICE_COUCH_MUSTARD_TOP_CROP.path);

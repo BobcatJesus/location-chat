@@ -63,11 +63,14 @@ import {
   PRACTICE_ROOM_IMAGE_PATH,
   PRACTICE_ROOM_W,
   PRACTICE_ROOM_H,
+  PRACTICE_ROOM_IMAGE_W,
+  PRACTICE_ROOM_IMAGE_H,
   PRACTICE_WEST_DOOR_EXIT_LABEL,
   PRACTICE_COUCH_TEAL_CROP,
   PRACTICE_COUCH_MUSTARD_MAIN_CROP,
   PRACTICE_COUCH_MUSTARD_TOP_CROP,
   PRACTICE_COUCH_RESIZE_V2_MARKER,
+  PRACTICE_ROOM_BIGGER_MARKER,
 } from './layouts/agoraPractice.js';
 
 export const PRACTICE_ROOM_V1_MARKER = PRACTICE_ROOM_MARKER;
@@ -168,6 +171,13 @@ export const PRACTICE_FURNITURE_REVERT_MARKER = 'sq-practice-furniture-revert-v1
 // below (three image sprites at GROUND + 2, above the picture,
 // below the actors). NOT the flat code rectangles v1 drew.
 export const PRACTICE_COUCH_RESIZE_V2 = PRACTICE_COUCH_RESIZE_V2_MARKER;
+// Practice Room Bigger v1 (`sq-practice-room-bigger-v1`): the
+// room is 704x700 with the picture still 704x470 on top — the
+// y470-700 strip is code-drawn wood floor (see
+// _drawPracticeSouthFloor below), and the couch crops are
+// 1.45x now. The picture's display size is
+// PRACTICE_ROOM_IMAGE_W/H (704x470), NOT the world size.
+export const PRACTICE_ROOM_BIGGER = PRACTICE_ROOM_BIGGER_MARKER;
 
 // Agora Shrink + Walls v1 (`sq-agora-shrink-walls-v1`): the ground
 // floor shrank to 1200x700, so the north and west walls are 200px
@@ -584,6 +594,13 @@ export class RoomLayout {
     // Agora's patio and renders normally — no image there.
     // Guarded like the wall panels: missing texture, the carpet
     // fill shows instead — no crash, no blank room.
+    // Practice Room Bigger v1 (`sq-practice-room-bigger-v1`):
+    // the picture is still 704x470 (PRACTICE_ROOM_IMAGE_W/H),
+    // but the world is 704x700 — the image is anchored at the
+    // top and the y470-700 strip is code-drawn wood floor
+    // (_drawPracticeSouthFloor, right after the image, before
+    // the couch crops so the mustard crop's bottom, y470-548,
+    // draws over the floor, not under it).
     // Milo Sit v1.5 (`sq-milo-sit-v1.5`): NO table foreground
     // overlays any more — v1.3/v1.4's rectangles cut a seated
     // Milo's legs mid-shin (screenshot `image-2e9baae9.png`).
@@ -594,10 +611,11 @@ export class RoomLayout {
       && typeof this.scene?.add?.image === 'function') {
       this._practiceImage?.destroy?.();
       this._practiceImage = this.scene.add.image(
-        PRACTICE_ROOM_W / 2, PRACTICE_ROOM_H / 2, PRACTICE_ROOM_IMAGE_KEY,
+        PRACTICE_ROOM_IMAGE_W / 2, PRACTICE_ROOM_IMAGE_H / 2, PRACTICE_ROOM_IMAGE_KEY,
       ).setOrigin(0.5, 0.5)
-        .setDisplaySize(PRACTICE_ROOM_W, PRACTICE_ROOM_H)
+        .setDisplaySize(PRACTICE_ROOM_IMAGE_W, PRACTICE_ROOM_IMAGE_H)
         .setDepth(DEPTH.GROUND + 1);
+      this._drawPracticeSouthFloor();
       // The west door's label, under the painted door on the
       // wall — the generic 'door' floor drawing is skipped for
       // the exit zone (a lit rectangle on the floor would be a
@@ -686,10 +704,66 @@ export class RoomLayout {
       || String(this.scene?.roomId || '').toLowerCase() === 'agora-practice';
   }
 
+  // Practice Room Bigger v1 (`sq-practice-room-bigger-v1`):
+  // the south floor — the y470-700 strip below the picture.
+  // The picture's floor boards run DIAGONALLY (down-right,
+  // ~30deg), so this draws diagonal plank bands in three
+  // honey tones sampled from the picture, with ink seams and
+  // staggered board-end ticks, plus a soft shadow under the
+  // picture's bottom edge so the code floor meets the painted
+  // floor instead of ending in a hard line. A doormat marks
+  // the entrance (the entry zone itself draws nothing in the
+  // practice room — see _draw's practice branch). Drawn with
+  // this.gfx (below the picture's GROUND + 1, below the couch
+  // crops' GROUND + 2), called after the image and before the
+  // crops, so the mustard crop's bottom (y470-548) draws over
+  // the floor, not under it. The first attempt drew horizontal
+  // bands with vertical seams and read as a brick wall — the
+  // diagonal is what makes it floor. Visual only: no zone,
+  // no solid (the boundary already covers this strip).
+  _drawPracticeSouthFloor() {
+    const g = this.gfx;
+    if (!g || typeof g.fillRect !== 'function') return;
+    const TOP = PRACTICE_ROOM_IMAGE_H; // 470: the picture's bottom edge
+    const BOTTOM = PRACTICE_ROOM_H; // 700: the room's south edge
+    const H = BOTTOM - TOP;
+    g.fillStyle(0xd08242, 1); // honey wood, sampled from the picture
+    g.fillRect(0, TOP, PRACTICE_ROOM_W, H);
+    const tones = [0xd08242, 0xde9250, 0xc27638];
+    // Diagonal bands, 92px apart at the top, sloping down-right
+    // 400px over the 230px strip (~30deg, like the painted floor).
+    for (let i = 0, x0 = -400; x0 < PRACTICE_ROOM_W + 200; i += 1, x0 += 92) {
+      g.fillStyle(tones[i % 3], 1);
+      g.fillPoints([
+        { x: x0, y: TOP }, { x: x0 + 92, y: TOP },
+        { x: x0 + 492, y: BOTTOM }, { x: x0 + 400, y: BOTTOM },
+      ], true, true);
+      g.lineStyle(2, 0x8c5222, 1);
+      g.lineBetween(x0, TOP, x0 + 400, BOTTOM);
+      // Board-end ticks, staggered per band.
+      for (const yy of [60, 150]) {
+        const xx = x0 + 46 + Math.round((yy * 400) / H);
+        g.lineBetween(xx, TOP + yy, xx + 40, TOP + yy + 23);
+      }
+    }
+    // Soft shadow under the picture's bottom edge.
+    g.fillStyle(0x3c1e0a, 0.25);
+    g.fillRect(0, TOP, PRACTICE_ROOM_W, 10);
+    g.fillStyle(0x3c1e0a, 0.12);
+    g.fillRect(0, TOP + 10, PRACTICE_ROOM_W, 10);
+    // Doormat at the entrance (231,660,88,24).
+    g.fillStyle(0x7a3e34, 1);
+    g.fillRect(231, 660, 88, 24);
+    g.lineStyle(2, 0x3c1e19, 1);
+    g.strokeRect(231, 660, 88, 24);
+  }
+
   // Practice Furniture Resize v2
-  // (`sq-practice-furniture-resize-v2`): the bigger couches —
-  // the painted teal couch and mustard chair, cropped out of
-  // the reference illustration and scaled 1.13x, placed as
+  // (`sq-practice-furniture-resize-v2`, now 1.45x under
+  // Practice Room Bigger v1, `sq-practice-room-bigger-v1`):
+  // the bigger couches — the painted teal couch and mustard
+  // chair, cropped out of the reference illustration and
+  // scaled, placed as
   // image sprites over the painted couches (agoraPractice.js
   // has the crop rects and world rects). Three sprites: the
   // teal couch, the mustard chair's main body, and the mustard

@@ -1,5 +1,6 @@
 // practiceSitTrigger.test.js — Practice Sit Trigger v1
-// (`sq-practice-sit-trigger-v1`).
+// (`sq-practice-sit-trigger-v1`), kept current under
+// Practice Room Bigger v1 (`sq-practice-room-bigger-v1`).
 //
 // THE BUG (user: "can't get close enough to trigger it"):
 // after the v2 resize the practice couches were bigger, but
@@ -21,7 +22,8 @@
 //    backrest is what blocks walking; the seat cushion is
 //    where a person steps up to sit. Teal: y198..258
 //    (notched around the exit strip, as before); mustard:
-//    y314..380. The ART footprints are unchanged — the
+//    y365..431 (Bigger v1 moved it south with the bigger
+//    chair). The ART footprints are unchanged — the
 //    couches look exactly the same size; only the blocking
 //    shrank, so the player can walk right up to the seat
 //    point itself. They still cannot walk THROUGH the
@@ -31,6 +33,11 @@
 //    braces, so the prompt appears as soon as the player
 //    is beside the couch, without threading the corridor
 //    between the two couches.
+//
+// Bigger v1 (`sq-practice-room-bigger-v1`): the room is
+// 704x700 now, the couches are 1.45x (teal 283x199,
+// mustard 335x183), the seats moved to (150,315) and
+// (180,482) — the numbers below are the new ones.
 //
 // The live Agora is unchanged: its couches have open floor
 // in front (south approach 66px < 120), its tables are
@@ -99,11 +106,13 @@ function collidesWithSolid(x, y, rects, radius = 16) {
 
 // Grid-search the closest point the player can actually
 // stand on to (sx, sy): inside the boundary polygon and
-// clear of every solid (16px feet circle).
+// clear of every solid (16px feet circle). The grid runs
+// to y700 now — Bigger v1's room is 704x700, and the
+// mustard seat (180,482) is below the old y470 edge.
 function closestReachable(sx, sy, rects) {
   let best = Infinity;
   let bestPoint = null;
-  for (let y = 200; y <= 470; y += 2) {
+  for (let y = 200; y <= 700; y += 2) {
     for (let x = 10; x <= 700; x += 2) {
       if (!pointInPolygon({ x, y }, PRACTICE_BOUNDARY)) continue;
       if (collidesWithSolid(x, y, rects)) continue;
@@ -140,18 +149,22 @@ describe('practice sit trigger v1: the player can reach the seats', () => {
     }
     // And the numbers themselves: the couches are now a few
     // px from the seat, not a couch-width away.
-    expect(closestReachable(118, 301, rects).dist).toBeLessThanOrEqual(10);
-    expect(closestReachable(138, 421, rects).dist).toBeLessThanOrEqual(30);
+    expect(closestReachable(150, 315, rects).dist).toBeLessThanOrEqual(10);
+    expect(closestReachable(180, 482, rects).dist).toBeLessThanOrEqual(30);
   });
 
   it('the prompt fires from the natural approach — beside the couch', () => {
     // East side, where the player actually walks up from
-    // the spawn: 16px off the couch's east edge.
-    expect(nearestSeat('agora-practice', 0, 245, 301)?.id).toBe('practice-couch-teal');
-    expect(nearestSeat('agora-practice', 0, 285, 421)?.id).toBe('practice-couch-mustard');
-    // And from the corridor between the two couches.
+    // the spawn: just east of each couch's east edge
+    // (teal x291, mustard x343), inside the seat radius
+    // (150 / 170) and outside the tables' (90).
+    expect(nearestSeat('agora-practice', 0, 290, 330)?.id).toBe('practice-couch-teal');
+    expect(nearestSeat('agora-practice', 0, 340, 460)?.id).toBe('practice-couch-mustard');
+    // And from the corridor between the two couches — at
+    // 1.45x the couches overlap in y, so the corridor is
+    // the open floor east of them, between the two seats.
     expect(nearestSeat('agora-practice', 0, 150, 285)?.id).toBe('practice-couch-teal');
-    expect(nearestSeat('agora-practice', 0, 150, 396)?.id).toBe('practice-couch-mustard');
+    expect(nearestSeat('agora-practice', 0, 300, 400)?.id).toBe('practice-couch-mustard');
   });
 
   it('the couch seat points sit outside the (shrunk) solids', () => {
@@ -170,15 +183,15 @@ describe('practice sit trigger v1: the player can reach the seats', () => {
   });
 
   it('the backrests still block — you cannot walk THROUGH the couches', () => {
-    // Feet 10px north of the teal back strip's bottom (258)
-    // and the mustard back strip's bottom (380): inside the
+    // Feet 10px south of the teal back strip's bottom (258)
+    // and the mustard back strip's bottom (431): inside the
     // 16px circle, so blocked.
     expect(collidesWithSolid(118, 268, rects)).toBe(true);
-    expect(collidesWithSolid(138, 390, rects)).toBe(true);
+    expect(collidesWithSolid(138, 441, rects)).toBe(true);
     // But 20px south of each back strip: clear floor, the
     // player walks right up to the seat.
     expect(collidesWithSolid(118, 278, rects)).toBe(false);
-    expect(collidesWithSolid(138, 400, rects)).toBe(false);
+    expect(collidesWithSolid(138, 451, rects)).toBe(false);
   });
 
   it('the west-door exit strip is still clear of solids', () => {
@@ -194,15 +207,16 @@ describe('practice sit trigger v1: the player can reach the seats', () => {
   });
 
   it('the couch art did not shrink — only the blocking did', () => {
-    // The crop footprints (what the player SEES) are the v2
-    // sizes; the solids are the back strips. If the art
-    // shrank too, the user would see "no difference" turn
-    // into smaller couches.
-    const teal = agoraPractice.floors[0].zones.filter((z) => z.type === 'couch' && z.y < 314);
+    // The crop footprints (what the player SEES) are the
+    // Bigger v1 sizes (teal 283x199, mustard 335x183); the
+    // solids are the back strips. If the art shrank too, the
+    // user would see "no difference" turn into smaller
+    // couches.
+    const teal = agoraPractice.floors[0].zones.filter((z) => z.type === 'couch' && z.y < 365);
     const tealBottom = Math.max(...teal.map((c) => c.y + c.h));
     expect(tealBottom).toBe(258);
-    const mustard = agoraPractice.floors[0].zones.find((z) => z.type === 'couch' && z.y === 314);
-    expect(mustard.y + mustard.h).toBe(380);
+    const mustard = agoraPractice.floors[0].zones.find((z) => z.type === 'couch' && z.y === 365);
+    expect(mustard.y + mustard.h).toBe(431);
   });
 
   it('the live Agora seats are unchanged', () => {

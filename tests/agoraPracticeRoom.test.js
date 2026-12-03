@@ -6,14 +6,17 @@
 // ground-floor background — but SCALED DOWN by 0.55, so the
 // furniture matches the normal ~52px player instead of
 // dwarfing it (v1 drew it 1:1 and the player came out very,
-// very tiny — screenshot `image-4fed4fa8.png`). The room is
-// 704x470; every zone, Milo hit area and the exit strip is the
-// v1 1:1 measurement × 0.55. The player is NOT resized, and
-// the live Agora ground floor is untouched by this kit — these
-// tests pin that the practice room exists and works, that the
-// live Agora is still 1200x700 with Milo at 120px, and that
-// pickLayout still returns the live Agora layout for
-// 'agora-houston'.
+// very tiny — screenshot `image-4fed4fa8.png`). The WORLD is
+// 704x700 (Practice Room Bigger v1,
+// `sq-practice-room-bigger-v1` — the picture itself is still
+// 704x470, anchored at the top, with code-drawn wood floor
+// below it); every zone, Milo hit area and the exit strip in
+// the picture is the v1 1:1 measurement × 0.55. The player is
+// NOT resized, and the live Agora ground floor is untouched
+// by this kit — these tests pin that the practice room exists
+// and works, that the live Agora is still 1200x700 with Milo
+// at 120px, and that pickLayout still returns the live Agora
+// layout for 'agora-houston'.
 //
 // The module reads globalThis.localStorage (guarded) — tests
 // install the same Map-backed stub the bread-shop tests use.
@@ -33,6 +36,9 @@ import {
   PRACTICE_IMAGE_H,
   PRACTICE_ROOM_W,
   PRACTICE_ROOM_H,
+  PRACTICE_ROOM_IMAGE_W,
+  PRACTICE_ROOM_IMAGE_H,
+  PRACTICE_ROOM_BIGGER_MARKER,
   PRACTICE_MILO,
   PRACTICE_COUCH_TEAL_CROP,
   PRACTICE_COUCH_MUSTARD_MAIN_CROP,
@@ -179,16 +185,22 @@ describe('marker and identity', () => {
     expect(agora.id).toBe('agora-houston');
   });
 
-  it('is the reference image scaled down 0.55: 704x470, not 1280x854', () => {
+  it('is the reference image scaled down 0.55: picture 704x470 in a 704x700 world', () => {
     expect(PRACTICE_ROOM_SCALE).toBe(0.55);
     expect(PRACTICE_IMAGE_W).toBe(1280);
     expect(PRACTICE_IMAGE_H).toBe(854);
+    // Practice Room Bigger v1 (`sq-practice-room-bigger-v1`):
+    // the WORLD is 704x700; the PICTURE is still 704x470,
+    // anchored at the top, with code-drawn wood floor below.
     expect(PRACTICE_ROOM_W).toBe(704);
-    expect(PRACTICE_ROOM_H).toBe(470);
+    expect(PRACTICE_ROOM_H).toBe(700);
+    expect(PRACTICE_ROOM_IMAGE_W).toBe(704);
+    expect(PRACTICE_ROOM_IMAGE_H).toBe(470);
     expect(agoraPractice.floors[0].width).toBe(704);
-    expect(agoraPractice.floors[0].height).toBe(470);
+    expect(agoraPractice.floors[0].height).toBe(700);
     // Aspect preserved — the picture is smaller, not warped.
-    expect(Math.abs((PRACTICE_ROOM_W / PRACTICE_ROOM_H) - (1280 / 854))).toBeLessThan(0.01);
+    expect(Math.abs((PRACTICE_ROOM_IMAGE_W / PRACTICE_ROOM_IMAGE_H) - (1280 / 854))).toBeLessThan(0.01);
+    expect(PRACTICE_ROOM_BIGGER_MARKER).toBe('sq-practice-room-bigger-v1');
     expect(PRACTICE_ROOM_IMAGE_KEY).toBe('agora-practice-room');
     // v1.3: back to the ORIGINAL image with the painted Milo —
     // v1.2's masked version (agora-practice-room-v12.jpg) is
@@ -233,16 +245,17 @@ describe('scale yardsticks: the player and the live Agora are untouched', () => 
     expect(agoraPractice.avatarTargetHeight).toBeUndefined();
   });
 
-  it('every practice coordinate is the v1 1:1 value x 0.55', () => {
+  it('every practice coordinate in the picture is the v1 1:1 value x 0.55', () => {
     // Spot-check the scaled constants against the v1 numbers
-    // (Math.round, as in the layout's s()).
+    // (Math.round, as in the layout's s()). The spawn is NOT
+    // one of them any more — Practice Room Bigger v1 moved it
+    // to the new south floor (275,650), off the picture.
     expect(PRACTICE_MILO.CLICK_CENTRE).toEqual({ x: Math.round(620 * 0.55), y: Math.round(165 * 0.55) });
     expect(PRACTICE_MILO.TALK_POINT).toEqual({ x: Math.round(615 * 0.55), y: Math.round(380 * 0.55) });
     expect(PRACTICE_WEST_DOOR_EXIT).toEqual({
       x: Math.round(60 * 0.55), y: Math.round(385 * 0.55),
       w: Math.round(150 * 0.55), h: Math.round(45 * 0.55),
     });
-    expect(agoraPractice.spawnF1).toEqual({ x: Math.round(500 * 0.55), y: Math.round(800 * 0.55) });
   });
 });
 
@@ -257,7 +270,11 @@ describe('ground floor geometry (measured from the reference, scaled 0.55)', () 
 
   it('spawns inside the walkable boundary, on open floor', () => {
     const spawn = agoraPractice.spawnF1;
-    expect(spawn).toEqual({ x: 275, y: 440 });
+    // Practice Room Bigger v1 (`sq-practice-room-bigger-v1`):
+    // the spawn is on the new south floor, just north of the
+    // entrance at the room's south edge — not the picture's
+    // bottom edge (275,440) any more.
+    expect(spawn).toEqual({ x: 275, y: 650 });
     expect(pointInPolygon(spawn, PRACTICE_BOUNDARY)).toBe(true);
     for (const s of solidZones(ground)) {
       expect(rectsIntersect(
@@ -404,22 +421,24 @@ describe('entry: picker, rooms list, open access', () => {
 
 describe('RoomLayout draws the picture, plus the bigger painted couches (cropped, scaled)', () => {
   it('places the full reference image once, centred, at ground depth, on the ground floor', () => {
-    const { layout, images } = drawLayoutWithRecorder('agora-practice', 'Agora Practice', agoraPractice, 0);
+    const { layout, images, gfx } = drawLayoutWithRecorder('agora-practice', 'Agora Practice', agoraPractice, 0);
     // v1.5 (`sq-milo-sit-v1.5`): background ONLY — the v1.3/v1.4
     // table foreground overlays are deleted. Their rectangles
     // cut a seated Milo's legs mid-shin (screenshot
     // `image-2e9baae9.png`); the seats moved to real chairs
     // instead, so no occlusion is needed.
     // Practice Furniture Resize v2
-    // (`sq-practice-furniture-resize-v2`): the picture is
-    // still the background — but the two couches are bigger
-    // now: the painted couches cropped out of the reference
-    // and scaled 1.13x, drawn over the picture as three image
-    // sprites (teal couch, mustard main body, mustard east
-    // arm top) at GROUND + 2, above the image, below the
-    // actors. Table overlays are still gone: the furniture is
-    // couches, not table foreground copies. So the draw makes
-    // FOUR images: the room picture plus the three crops.
+    // (`sq-practice-furniture-resize-v2`, now 1.45x under
+    // Practice Room Bigger v1, `sq-practice-room-bigger-v1`):
+    // the picture is still the background — but the two
+    // couches are bigger now: the painted couches cropped out
+    // of the reference and scaled, drawn over the picture as
+    // three image sprites (teal couch, mustard main body,
+    // mustard east arm top) at GROUND + 2, above the image,
+    // below the actors. Table overlays are still gone: the
+    // furniture is couches, not table foreground copies. So
+    // the draw makes FOUR images: the room picture plus the
+    // three crops.
     expect(images).toHaveLength(4);
     const img = images[0];
     expect(img.key).toBe(PRACTICE_ROOM_IMAGE_KEY);
@@ -438,16 +457,31 @@ describe('RoomLayout draws the picture, plus the bigger painted couches (cropped
       PRACTICE_COUCH_MUSTARD_MAIN_CROP.key,
       PRACTICE_COUCH_MUSTARD_TOP_CROP.key,
     ]);
-    // Centres, display sizes and depth of each crop sprite.
-    expect([crops[0].x, crops[0].y]).toEqual([118.5, 275.5]);
-    expect([crops[0].displayW, crops[0].displayH]).toEqual([221, 155]);
+    // Centres, display sizes and depth of each crop sprite
+    // (Bigger v1: teal (8,198,283,199), mustard main
+    // (8,365,251,183), top (259,365,84,68)).
+    expect([crops[0].x, crops[0].y]).toEqual([149.5, 297.5]);
+    expect([crops[0].displayW, crops[0].displayH]).toEqual([283, 199]);
     expect(crops[0].depth).toBe(DEPTH.GROUND + 2);
-    expect([crops[1].x, crops[1].y]).toEqual([106, 385.5]);
-    expect([crops[1].displayW, crops[1].displayH]).toEqual([196, 143]);
+    expect([crops[1].x, crops[1].y]).toEqual([133.5, 456.5]);
+    expect([crops[1].displayW, crops[1].displayH]).toEqual([251, 183]);
     expect(crops[1].depth).toBe(DEPTH.GROUND + 2);
-    expect([crops[2].x, crops[2].y]).toEqual([236.5, 340.5]);
-    expect([crops[2].displayW, crops[2].displayH]).toEqual([65, 53]);
+    expect([crops[2].x, crops[2].y]).toEqual([301, 399]);
+    expect([crops[2].displayW, crops[2].displayH]).toEqual([84, 68]);
     expect(crops[2].depth).toBe(DEPTH.GROUND + 2);
+    // The south floor (Bigger v1): the y470-700 strip below
+    // the picture is code-drawn wood, not bare carpet — the
+    // base fill covers exactly (0,470,704,230), and the
+    // doormat marks the entrance at (231,660,88,24).
+    const fills = gfx.calls.filter((c) => c.method === 'fillRect');
+    expect(fills.some((c) => c.args[0] === 0 && c.args[1] === 470
+      && c.args[2] === 704 && c.args[3] === 230)).toBe(true);
+    expect(fills.some((c) => c.args[0] === 231 && c.args[1] === 660
+      && c.args[2] === 88 && c.args[3] === 24)).toBe(true);
+    // Diagonal plank seams, not horizontal bands (the first
+    // attempt read as a brick wall).
+    expect(gfx.calls.some((c) => c.method === 'lineBetween'
+      && c.args[1] === 470 && c.args[3] === 700)).toBe(true);
   });
 
   it('registers the bar as interactable and the west door as an escalator, and nothing else', () => {

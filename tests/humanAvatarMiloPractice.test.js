@@ -64,6 +64,7 @@ import {
 import {
   PRACTICE_ROOM_SCALE,
   PRACTICE_ROOM_H,
+  PRACTICE_ROOM_IMAGE_H,
   PRACTICE_ROOM_IMAGE_PATH,
   PRACTICE_MILO,
   agoraPractice,
@@ -94,9 +95,12 @@ describe('practice-room Milo head match (v1.3)', () => {
     expect(PRACTICE_MILO_PLAYER_TARGET_HEIGHT).toBeGreaterThan(120);
     expect(PRACTICE_MILO_PLAYER_TARGET_HEIGHT).toBeLessThan(285);
     expect(PRACTICE_MILO_PLAYER_TARGET_HEIGHT).not.toBe(180);
-    // 52% of the 470px room height — a person at the bar, not
-    // a giant (285 was 61% and taller than the Ultra slice).
-    expect(PRACTICE_MILO_PLAYER_TARGET_HEIGHT / PRACTICE_ROOM_H).toBeCloseTo(0.52, 2);
+    // 52% of the 470px PICTURE height — a person at the bar,
+    // not a giant (285 was 61% and taller than the Ultra
+    // slice). The room is 700 tall now (Bigger v1), so the
+    // player is 35% of the world height; the picture is the
+    // yardstick that matters, and it is unchanged.
+    expect(PRACTICE_MILO_PLAYER_TARGET_HEIGHT / PRACTICE_ROOM_IMAGE_H).toBeCloseTo(0.52, 2);
     expect(PRACTICE_MILO_PLAYER_TARGET_HEIGHT).toBeLessThan(PRACTICE_ROOM_H);
     // The old heights are all gone.
     expect(PRACTICE_MILO_PLAYER_TARGET_HEIGHT).not.toBe(285);

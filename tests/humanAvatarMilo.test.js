@@ -367,11 +367,13 @@ describe('chibi avatars unchanged', () => {
 });
 
 describe('practice room still works with a human avatar', () => {
-  it('is still the 704x470 room at 0.55 scale', () => {
+  it('is still the 704-wide room at 0.55 scale — now 704x700, picture 704x470', () => {
     expect(PRACTICE_ROOM_MARKER).toBe('sq-practice-room-v1.1');
     expect(PRACTICE_ROOM_SCALE).toBe(0.55);
     expect(PRACTICE_ROOM_W).toBe(704);
-    expect(PRACTICE_ROOM_H).toBe(470);
+    // Practice Room Bigger v1 (`sq-practice-room-bigger-v1`):
+    // the world is 704x700; the picture stays 704x470 on top.
+    expect(PRACTICE_ROOM_H).toBe(700);
     expect(pickLayout('agora-practice')).toBe(agoraPractice);
   });
 

@@ -253,11 +253,13 @@ export function miloGreeting(index) {
 //   furniture; now the furniture matches them.
 //   Live: couch 104px, chair 119px — head 28.6px both.
 //   Practice: couch 212px, chair 242px — head 58.1px both
-//   (Resize v2, `sq-practice-furniture-resize-v2`): the
+//   (Resize v2, `sq-practice-furniture-resize-v2`, kept by
+//   Room Bigger v1, `sq-practice-room-bigger-v1`): the
 //   practice couches are the PAINTED couches cropped out of
-//   the reference and scaled up 1.13x (teal 221x155, mustard
-//   261x143), so the head-matched sitter fits them. The v1
-//   code couches and the revert's couch-fit 110 are gone.
+//   the reference and scaled up — 1.45x now (teal 283x199,
+//   mustard 335x183), so the head-matched sitter fits them.
+//   The v1 code couches and the revert's couch-fit 110 are gone.
+export const PRACTICE_ROOM_BIGGER_MARKER = 'sq-practice-room-bigger-v1';
 export const MILO_SIT_MARKER = 'sq-milo-sit-v1';
 export const MILO_SIT_V11_MARKER = 'sq-milo-sit-v1.1';
 // Furniture Human Scale v1 (`sq-furniture-human-scale-v1`):
@@ -293,13 +295,15 @@ export const MILO_SIT_FIGURE_PX = 1123;
 // Couch heights the sit sizes are fitted to (zone heights
 // from the layouts above): live Agora couch 100 (Furniture
 // Human Scale v1, `sq-furniture-human-scale-v1` — was 60),
-// practice couch 155 (Resize v2 — the scaled painted crop,
-// was 107 painted, 162 v1 code art).
+// practice couch 199 (Room Bigger v1 — the scaled painted
+// crop at 1.45x, was 155 at v2's 1.13x, 107 painted, 162 v1
+// code art).
 export const MILO_SIT_LIVE_COUCH_H = 100;
-export const MILO_SIT_PRACTICE_COUCH_H = 155;
-// Mustard chair art height in the practice room (Resize v2 —
-// the scaled painted crop, 143 — was 116 painted, 176 v1 code art).
-export const MILO_SIT_PRACTICE_CHAIR_H = 143;
+export const MILO_SIT_PRACTICE_COUCH_H = 199;
+// Mustard chair art height in the practice room (Room Bigger
+// v1 — the scaled painted crop at 1.45x, 183 — was 143 at v2,
+// 116 painted, 176 v1 code art).
+export const MILO_SIT_PRACTICE_CHAIR_H = 183;
 // Seated display heights — head-matched to standing live
 // (Furniture Human Scale v1) AND in the practice room now
 // (Resize v2): live 104 / 119, practice 212 / 242.

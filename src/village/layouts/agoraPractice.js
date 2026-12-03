@@ -47,7 +47,11 @@
 //   VISIBLE upper body reads ~118px tall at 0.55 — but that is
 //   head + shoulders only, NOT her full height (see the Milo
 //   note above: a head-matched Milo PLAYER is 244px, v1.3).
-//   The rug is ~303px wide (vs live 320px). The room is 704x470.
+//   The rug is ~303px wide (vs live 320px). The room was
+//   704x470 (v1.1-v2); Practice Room Bigger v1
+//   (`sq-practice-room-bigger-v1`) makes the world 704x700
+//   with the picture still 704x470 on top — see
+//   PRACTICE_ROOM_BIGGER_MARKER below.
 // * Every coordinate below is the v1 1:1 measurement (kept in
 //   the comments) passed through `s()` — one scale, applied
 //   everywhere, so the picture, the zones, the Milo hit areas
@@ -139,8 +143,19 @@ export const PRACTICE_ROOM_IMAGE_KEY = 'agora-practice-room';
 // original barista stays, a code sprite there is a cut-out that
 // does not sit in the bar environment.
 export const PRACTICE_ROOM_IMAGE_PATH = '/assets/sprites/agora-practice-room.jpg';
-export const PRACTICE_ROOM_W = s(PRACTICE_IMAGE_W);
-export const PRACTICE_ROOM_H = s(PRACTICE_IMAGE_H);
+// Practice Room Bigger v1 (`sq-practice-room-bigger-v1`): the
+// WORLD is 704x700 but the PICTURE is still 704x470 — the image
+// is anchored at the top (0,0) and the y470-700 strip is
+// code-drawn wood floor (see RoomLayout's practice branch).
+// PRACTICE_ROOM_W/H are the world size (what the floor, the
+// boundary and the camera use); PRACTICE_ROOM_IMAGE_W/H are
+// the picture's size (what RoomLayout draws the image at).
+// Do not confuse them: the old code used one size for both,
+// which was only true while the room WAS the picture.
+export const PRACTICE_ROOM_IMAGE_W = s(PRACTICE_IMAGE_W);
+export const PRACTICE_ROOM_IMAGE_H = s(PRACTICE_IMAGE_H);
+export const PRACTICE_ROOM_W = PRACTICE_ROOM_IMAGE_W;
+export const PRACTICE_ROOM_H = 700;
 
 // The PAINTED Milo in the illustration (measured from the
 // reference, in image pixels, then scaled by `s()` — see the
@@ -244,53 +259,108 @@ export function isPaintedMiloOrderRange(px, py) {
 //   shows more torso above the back, like sitting in a
 //   low-backed chair. That is the painted chair, just bigger.
 export const PRACTICE_COUCH_RESIZE_V2_MARKER = 'sq-practice-furniture-resize-v2';
+// Practice Room Bigger v1 (`sq-practice-room-bigger-v1`): the room
+// ITSELF grows, because the user diagnosed the real problem:
+// "there just isn't room" — the 704x470 room only has y198-457
+// of west wall for both couches, so the v2 1.13x grow was the most
+// that fit without overlapping the door / each other / the floor,
+// which is why it looked like no difference. Scaling the whole
+// image up cannot fix that: it preserves every ratio, so the
+// couches stay the same size RELATIVE to Milo. Instead the
+// world grows SOUTH: the room is now 704x700, the picture stays
+// 704x470 anchored at the top (PRACTICE_ROOM_IMAGE_W/H below),
+// and the new y470-700 strip is code-drawn wood floor in the
+// picture's own honey tones (RoomLayout's practice branch —
+// diagonal planks, like the painted floor; the first attempt
+// drew horizontal bands with vertical seams and read as a
+// brick wall). The couches are the same painted crops, now
+// scaled 1.45x (PRACTICE_COUCH_SCALE below), and the mustard
+// crop shifts south into the new space: teal (8,198,283,199),
+// mustard (8,365,335,183). The player (Milo 244px standing,
+// head 58.1px) and the painted Milo behind the bar are
+// untouched — only the world got bigger, so the furniture
+// finally has room to BE bigger relative to her.
+export const PRACTICE_ROOM_BIGGER_MARKER = 'sq-practice-room-bigger-v1';
 // Practice Sit Trigger v1 (`sq-practice-sit-trigger-v1`):
 // the couch solids below are back strips only — see the
 // comment on the couch zones. The art footprints above are
 // unchanged; only the blocking shrank, so the player can
 // walk right up to the seat and the "Sit [E]" prompt fires.
 export const PRACTICE_SIT_TRIGGER_MARKER = 'sq-practice-sit-trigger-v1';
-export const PRACTICE_COUCH_SCALE = 1.13;
+// Practice Room Bigger v1 (`sq-practice-room-bigger-v1`): the
+// couches grow again, to 1.45x — now that the room itself is
+// 704x700 there is finally room for them. Same painted crops,
+// same method (see the v2 comment above): resampling the v2
+// PNGs preserves the feather + the monstera erase. The mustard
+// crop moves south (y314 -> y365) into the new floor space, so
+// the two couches no longer squeeze each other: teal
+// y198-397, mustard y365-548, overlapping 32px exactly like
+// the original painting (teal bottom 353, mustard top 314 —
+// 39px there). The mustard footprint's east edge (x343) meets
+// the lower table's west edge (x341) by 2px — the chair's east
+// arm touching the table, natural, not an overlap of the art.
+// CACTUS WINDOW: the painted cactus (green body + blue pot,
+// image x300-365, y714-832 -> world x165-201, y393-458, in
+// front of the mustard chair's east arm — measured off the
+// reference; the v2 test's CACTUS rect had the right x but the
+// wrong y) would vanish under the bigger mustard crop, whose
+// east edge even contains a magnified sliver of the cactus's
+// black outline. So the main crop has a feathered window cut
+// in it (PRACTICE_CACTUS_WINDOW below, world rect) and the
+// painted cactus shows through it at its original size, in
+// front of the chair — exactly as in the original painting.
+// No window in the teal crop: it only touches the cactus's
+// top 4px (y393-397), invisible.
+export const PRACTICE_COUCH_SCALE = 1.45;
+// The painted cactus, in world px — what the crop window
+// must reveal (see above). The window is (160,390,45,70):
+// it contains this rect with room to spare.
+export const PRACTICE_CACTUS_RECT = { x: 165, y: 393, w: 36, h: 65 };
+export const PRACTICE_CACTUS_WINDOW = { x: 160, y: 390, w: 45, h: 70 };
 export const PRACTICE_COUCH_TEAL_CROP = {
   key: 'agora-practice-couch-teal',
   path: '/assets/sprites/agora-practice-couch-teal.png',
   // Crop rect in the 1280x854 source, and where the scaled
-  // crop sits in the 704x470 practice world.
+  // crop sits in the 704x700 practice world.
   crop: { x: 40, y: 355, w: 355, h: 250 },
-  x: 8, y: 198, w: 221, h: 155,
+  x: 8, y: 198, w: 283, h: 199,
 };
 export const PRACTICE_COUCH_MUSTARD_MAIN_CROP = {
   key: 'agora-practice-chair-mustard',
   path: '/assets/sprites/agora-practice-chair-mustard.png',
   crop: { x: 15, y: 600, w: 315, h: 230 },
-  x: 8, y: 314, w: 196, h: 143,
+  x: 8, y: 365, w: 251, h: 183,
 };
 export const PRACTICE_COUCH_MUSTARD_TOP_CROP = {
   key: 'agora-practice-chair-mustard-top',
   path: '/assets/sprites/agora-practice-chair-mustard-top.png',
   crop: { x: 330, y: 600, w: 105, h: 85 },
-  x: 204, y: 314, w: 65, h: 53,
+  x: 259, y: 365, w: 84, h: 68,
 };
 // Footprints the sit-fit tests measure against (the teal
 // footprint is one rect; the mustard footprint is the union
 // of its two crop pieces).
-export const PRACTICE_COUCH_TEAL = { x: 8, y: 198, w: 221, h: 155 };
-export const PRACTICE_COUCH_MUSTARD = { x: 8, y: 314, w: 261, h: 143 };
+export const PRACTICE_COUCH_TEAL = { x: 8, y: 198, w: 283, h: 199 };
+export const PRACTICE_COUCH_MUSTARD = { x: 8, y: 365, w: 335, h: 183 };
 
 export const PRACTICE_WEST_DOOR_EXIT = { x: s(60), y: s(385), w: s(150), h: s(45) };
 export const PRACTICE_WEST_DOOR_EXIT_LABEL = { x: s(135), y: s(345) };
 
 // The walkable floor, measured from the illustration at 1:1:
 // the open floor starts just south of the bar front (y ~430)
-// and runs to the entrance at the bottom (y ~830) — except for
-// a notch at the west door (x 40..280, y 385..430): the floor
-// in front of the painted door, so the exit strip sits INSIDE
-// the boundary and the player can actually stand in it.
+// and runs to the entrance at the bottom — except for a notch
+// at the west door (x 40..280, y 385..430): the floor in front
+// of the painted door, so the exit strip sits INSIDE the
+// boundary and the player can actually stand in it.
+// Practice Room Bigger v1 (`sq-practice-room-bigger-v1`): the
+// south edge is the new room height (700), not the picture's
+// bottom (457) — the walkable floor now runs down the
+// code-drawn wood floor to the entrance at the south edge.
 // Furniture solids (below) keep the player out of the painted
 // couches, tables, tree and jukebox.
 export const PRACTICE_BOUNDARY = [
   { x: s(40), y: s(385) }, { x: s(280), y: s(385) }, { x: s(280), y: s(430) },
-  { x: s(1240), y: s(430) }, { x: s(1240), y: s(830) }, { x: s(40), y: s(830) },
+  { x: s(1240), y: s(430) }, { x: s(1240), y: 700 }, { x: s(40), y: 700 },
 ];
 
 const GROUND_ZONES = [
@@ -299,9 +369,12 @@ const GROUND_ZONES = [
   { type: 'wall', x: 0, y: 0, w: PRACTICE_ROOM_W, h: PRACTICE_ROOM_H, solid: true, color: 0xfcc960 },
   { type: 'wall_polygon', points: PRACTICE_BOUNDARY, solid: false },
 
-  // Entrance (bottom centre) — spawn is just inside it, west of
-  // the lower cafe table. v1: x 420, y 800, w 160, h 30.
-  { type: 'entry', x: s(420), y: s(800), w: s(160), h: s(30), label: 'Entrance' },
+  // Entrance (bottom centre) — Practice Room Bigger v1
+  // (`sq-practice-room-bigger-v1`): the entrance is at the new
+  // south edge (y 683, room 700), on the code-drawn wood floor,
+  // not the picture's bottom edge (y 440) — the picture's
+  // bottom is floor now, mid-room. v1: x 420, y 800, w 160, h 30.
+  { type: 'entry', x: s(420), y: 683, w: s(160), h: s(30), label: 'Entrance' },
 
   // Coffee bar: the painted counter's front face (x 280..800,
   // y 360..430 in the picture at 1:1). Invisible and solid —
@@ -354,14 +427,18 @@ const GROUND_ZONES = [
   // the strip plus a flank on each side of it, touching
   // the strip's edges but never overlapping it.
   //
-  // Couch 1 (teal): back strip y198..258 — v2 solid was
-  // (8,198,221,155); the painted footprint is unchanged.
+  // Couch 1 (teal): back strip y198..258 — the painted
+  // footprint is now (8,198,283,199) (Bigger v1, 1.45x), so the
+  // notch pieces widen with it: the right flank runs to the
+  // footprint's east edge (x291), the bottom rect spans the
+  // full width (283).
   { type: 'couch', x: 8, y: 198, w: 25, h: 60, label: 'Couch', solid: true },
-  { type: 'couch', x: 116, y: 198, w: 113, h: 60, label: 'Couch', solid: true },
-  { type: 'couch', x: 8, y: 237, w: 221, h: 21, label: 'Couch', solid: true },
-  // Couch 2 (mustard): back strip y314..380 — v2 solid was
-  // (8,314,261,143); the painted footprint is unchanged.
-  { type: 'couch', x: 8, y: 314, w: 261, h: 66, label: 'Couch', solid: true },
+  { type: 'couch', x: 116, y: 198, w: 175, h: 60, label: 'Couch', solid: true },
+  { type: 'couch', x: 8, y: 237, w: 283, h: 21, label: 'Couch', solid: true },
+  // Couch 2 (mustard): back strip y365..431 — the footprint is
+  // now (8,365,335,183) (Bigger v1, 1.45x, moved south into
+  // the new floor space), so the strip is 335 wide, not 261.
+  { type: 'couch', x: 8, y: 365, w: 335, h: 66, label: 'Couch', solid: true },
   // Table 1: v1 x 700, y 540, w 280, h 170.
   { type: 'cafe_table', x: s(700), y: s(540), w: s(280), h: s(170), label: 'Table 1', solid: true },
   // Table 2: v1 x 620, y 680, w 280, h 150.
@@ -418,8 +495,12 @@ export const agoraPractice = {
   // Marker string kept on the live object (not just in a
   // comment) so it survives minification into the built bundle.
   marker: PRACTICE_ROOM_MARKER,
-  // v1 spawn: (500, 800) at 1:1.
-  spawnF1: { x: s(500), y: s(800) },
+  // v1 spawn: (500, 800) at 1:1. Practice Room Bigger v1
+  // (`sq-practice-room-bigger-v1`): the spawn moves to the new
+  // south floor, just north of the entrance at the room's south
+  // edge — (275, 650), on open code-drawn wood floor, west of
+  // the lower cafe table's southward line.
+  spawnF1: { x: s(500), y: 650 },
   floors: [
     {
       id: 'ground',

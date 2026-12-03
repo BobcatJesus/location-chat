@@ -176,8 +176,8 @@ describe('chibi sit fit: on the couch, in both rooms', () => {
   });
 
   it('fits the practice couch: nestled in the sofa, head above the seat, feet on the floor', () => {
-    // Practice couch crop footprint (8, 198, 221x155): back top
-    // y198, seat y301, front bottom y353 — the solid is
+    // Practice couch crop footprint (8, 198, 283x199): back top
+    // y198, seat y315, front bottom y397 — the solid is
     // notched around the west-door exit strip, so the
     // footprint (not the first zone rect) is the size the fit
     // is measured against. The chibi is the same size as the
@@ -186,16 +186,16 @@ describe('chibi sit fit: on the couch, in both rooms', () => {
     // tiny animal on a big human couch, like the live room),
     // but above the seat point, so it is never sunk below the
     // seat or invisible.
-    expect(PRACTICE_COUCH_TEAL.h).toBe(155);
+    expect(PRACTICE_COUCH_TEAL.h).toBe(199);
     for (const h of Object.values(CHIBI_STANDING_HEIGHTS)) {
       const sit = chibiSitDisplayHeight(h);
       const drop = chibiSitFootDrop(sit);
-      const headTop = 301 + drop - sit;
-      const feet = 301 + drop;
+      const headTop = 315 + drop - sit;
+      const feet = 315 + drop;
       expect(headTop).toBeGreaterThanOrEqual(198);
-      expect(headTop).toBeLessThan(301);
-      expect(feet).toBeGreaterThan(301);
-      expect(feet).toBeLessThanOrEqual(353);
+      expect(headTop).toBeLessThan(315);
+      expect(feet).toBeGreaterThan(315);
+      expect(feet).toBeLessThanOrEqual(397);
       expect(sit).toBeGreaterThanOrEqual(40);
     }
   });
@@ -207,7 +207,9 @@ describe('chibi sit fit: on the couch, in both rooms', () => {
     const liveMustard = seatsForRoom('agora-houston', 0).find((s) => s.id === 'agora-couch-mustard');
     expect([liveMustard.x, liveMustard.y]).toEqual([340, 500]);
     const practiceMustard = seatsForRoom('agora-practice', 0).find((s) => s.id === 'practice-couch-mustard');
-    expect([practiceMustard.x, practiceMustard.y]).toEqual([138, 421]);
+    // Practice Room Bigger v1 (`sq-practice-room-bigger-v1`):
+    // the mustard seat moved south with the bigger chair.
+    expect([practiceMustard.x, practiceMustard.y]).toEqual([180, 482]);
     for (const seat of [liveMustard, practiceMustard]) {
       for (const h of Object.values(CHIBI_STANDING_HEIGHTS)) {
         const sit = chibiSitDisplayHeight(h);
