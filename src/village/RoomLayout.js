@@ -64,7 +64,15 @@ import {
   PRACTICE_ROOM_W,
   PRACTICE_ROOM_H,
   PRACTICE_WEST_DOOR_EXIT_LABEL,
+  PRACTICE_COUCH_TEAL,
+  PRACTICE_COUCH_MUSTARD,
+  PRACTICE_FURNITURE_HUMAN_SCALE_MARKER,
 } from './layouts/agoraPractice.js';
+// Practice Furniture Human Scale v1
+// (`sq-practice-furniture-human-scale-v1`): the practice
+// room's couches are code-drawn, bigger, over the painted
+// ones — see _drawPracticeFurniture below.
+export const PRACTICE_FURNITURE_HUMAN_SCALE_V1_MARKER = PRACTICE_FURNITURE_HUMAN_SCALE_MARKER;
 
 export const PRACTICE_ROOM_V1_MARKER = PRACTICE_ROOM_MARKER;
 
@@ -442,6 +450,7 @@ export class RoomLayout {
     this._westWallImage = null; // Agora image panel (sq-agora-west-wall-image-v1): an Image, not graphics — drawFloor destroys it on redraw
     this._northWallImage = null; // Agora north wall image panel (sq-agora-walls-image-v2): same pattern, placed in _drawAgoraWallItems
     this._practiceImage = null; // Agora Practice Room v1 (`sq-practice-room-v1`): the whole reference illustration as the ground-floor background — same pattern, destroyed on redraw
+    this._practiceFurnitureGfx = null; // Practice Furniture Human Scale v1 (`sq-practice-furniture-human-scale-v1`): the code-drawn bigger couches over the picture — a separate graphics object at GROUND + 2 (above the image, below the actors), destroyed on redraw like _practiceImage
     this._agoraCouchIndex = 0; // Agora reskin: alternates couch colours
   }
 
@@ -478,6 +487,8 @@ export class RoomLayout {
     this._northWallImage = null;
     this._practiceImage?.destroy?.();
     this._practiceImage = null;
+    this._practiceFurnitureGfx?.destroy?.();
+    this._practiceFurnitureGfx = null;
     this.escalatorZones = [];
     this.interactZones  = [];
     this.currentZones   = [];
@@ -579,6 +590,24 @@ export class RoomLayout {
       // the exit zone (a lit rectangle on the floor would be a
       // second, fake door), same as the live Agora's west door.
       this._lbl(PRACTICE_WEST_DOOR_EXIT_LABEL.x, PRACTICE_WEST_DOOR_EXIT_LABEL.y, '🌿 Outside', { ...SIGN_STYLE, backgroundColor: undefined, color: '#2b2b33' }, 0.5, 0);
+      // Practice Furniture Human Scale v1
+      // (`sq-practice-furniture-human-scale-v1`): the bigger
+      // code-drawn couches, over the picture — same depth as
+      // the image (GROUND + 1) would put them UNDER it (the
+      // image is added after gfx), so they get their own
+      // graphics object at GROUND + 2: above the picture,
+      // below the actors (ACTOR_MIN 0), so a seated Milo
+      // draws over the couches, like the live Agora. The
+      // painted Milo, bar, tables, tree and plants are
+      // untouched — only the two couches are replaced, and
+      // the art steps around the monstera pot and the cactus
+      // (see _drawPracticeFurniture), so both plants survive
+      // as painted pixels.
+      this._practiceFurnitureGfx?.destroy?.();
+      this._practiceFurnitureGfx = typeof this.scene?.add?.graphics === 'function'
+        ? this.scene.add.graphics().setDepth(DEPTH.GROUND + 2)
+        : null;
+      if (this._practiceFurnitureGfx) this._drawPracticeFurniture(this._practiceFurnitureGfx);
     }
 
     // Draw all zones
@@ -652,6 +681,147 @@ export class RoomLayout {
   _isPracticeRoom() {
     return isPracticeRoomLayout(this.layout)
       || String(this.scene?.roomId || '').toLowerCase() === 'agora-practice';
+  }
+
+  // Practice Furniture Human Scale v1
+  // (`sq-practice-furniture-human-scale-v1`): the bigger
+  // code-drawn couches over the reference picture — teal with
+  // the star pillow + plaid blanket, mustard chair. Same
+  // comic language as the live Agora's code couches (flat
+  // fills in the reference palette, 3px ink outlines, darker
+  // front faces, cushion divisions), drawn into the practice
+  // furniture graphics object (GROUND + 2: above the picture,
+  // below the actors).
+  //
+  // WHY CODE ART, NOT A MASK: the code couches are bigger
+  // than the painted ones in EVERY direction (teal 212x162
+  // vs painted 176x107, mustard 212x176 vs 187x116), so the
+  // painted couches are hidden behind them completely — a
+  // mask underneath would be invisible, so there is none.
+  // The art STEPS around the two painted plants instead of
+  // covering them: the teal back ends at x149 and the east
+  // arm starts lower (y240), so the painted monstera pot
+  // (x 149..182, y 209..237) stays visible above the arm;
+  // the mustard east top stops at the cactus top (y352), so
+  // the painted cactus (x 165..215, y 352..440) stays
+  // visible in front of the chair. The mustard is drawn
+  // AFTER the teal (it is south of it, in front — the same
+  // overlap the painting already has).
+  //
+  // HONEST TRADE-OFF (stated, not hidden): code art over a
+  // detailed illustration reads FLATTER than the painted
+  // furniture — flat fills, no halftone, no wood-grain
+  // shading. The colours are the reference palette itself
+  // (sampled from the image), the shapes follow the painted
+  // couches (star pillow, plaid blanket, cushion divisions),
+  // and a translucent seat shadow keeps the seat from
+  // reading as a flat slab — but it is still visibly
+  // code-drawn next to the illustration, like the live
+  // Agora's code couches next to its image wall panels.
+  // The painted Milo, bar, tables, tree and plants are
+  // untouched: only the two couches are replaced.
+  _drawPracticeFurniture(g) {
+    const teal = PRACTICE_COUCH_TEAL;
+    const mustard = PRACTICE_COUCH_MUSTARD;
+    const ink = AGORA_INK;
+    const pillowOrange = 0xe07840; // the reference's orange (counter)
+    const pillowCream = 0xfbe3ae; // warm cream (plaid lines)
+    const starYellow = 0xf6c945; // the star on the pillow
+    const frontH = 22; // front-face band height, like the live 3/4 couch
+
+    // ---- Teal couch: back (8,198,141,162) + east arm (149,240,71,120).
+    g.fillStyle(AGORA_COUCH_TEAL, 1);
+    g.fillRect(teal.x, teal.y, 141, teal.h);
+    g.fillRect(149, 240, 71, 120);
+    // Front faces: darker teal along the bottom of both parts.
+    g.fillStyle(AGORA_COUCH_TEAL_DARK, 1);
+    g.fillRect(teal.x, teal.y + teal.h - frontH, 141, frontH);
+    g.fillRect(149, teal.y + teal.h - frontH, 71, frontH);
+    // Seat shadow: the seat band reads as a surface, not a slab.
+    g.fillStyle(0x000000, 0.1);
+    g.fillRect(teal.x, 270, 141, 68);
+    // Cushion division (back + seat only) and the seat line.
+    g.lineStyle(1.5, ink, 0.7);
+    g.lineBetween(78, teal.y, 78, teal.y + teal.h - frontH);
+    g.lineBetween(teal.x, 270, 149, 270);
+    // Front seam + baseboard line, across both parts.
+    g.lineBetween(teal.x, teal.y + teal.h - frontH, teal.x + teal.w, teal.y + teal.h - frontH);
+    g.lineStyle(1.5, ink, 0.5);
+    g.lineBetween(teal.x, teal.y + teal.h - 5, teal.x + teal.w, teal.y + teal.h - 5);
+    // The footprint outline, as one L-shaped path (the back
+    // steps down to the east arm at x149, y240 — the step is
+    // where the painted monstera pot shows through).
+    g.lineStyle(3, ink, 1);
+    g.beginPath();
+    g.moveTo(teal.x, teal.y);
+    g.lineTo(149, teal.y);
+    g.lineTo(149, 240);
+    g.lineTo(teal.x + teal.w, 240);
+    g.lineTo(teal.x + teal.w, teal.y + teal.h);
+    g.lineTo(teal.x, teal.y + teal.h);
+    g.closePath();
+    g.strokePath();
+    // Plaid blanket, draped over the back's west top.
+    g.fillStyle(pillowOrange, 1);
+    g.fillRect(30, teal.y, 72, 60);
+    g.lineStyle(1.5, pillowCream, 0.9);
+    for (const px of [42, 54, 66, 78, 90]) g.lineBetween(px, teal.y, px, teal.y + 60);
+    for (const py of [210, 222, 234, 246]) g.lineBetween(30, py, 102, py);
+    for (const fx of [34, 42, 50, 58, 66, 74, 82, 90, 98]) g.lineBetween(fx, teal.y + 60, fx, teal.y + 66);
+    g.lineStyle(2, ink, 1);
+    g.strokeRect(30, teal.y, 72, 60);
+    // Star pillow, on the west seat.
+    g.fillStyle(pillowOrange, 1);
+    g.fillRect(28, 288, 46, 36);
+    g.lineStyle(2, ink, 1);
+    g.strokeRect(28, 288, 46, 36);
+    const star = [];
+    for (let i = 0; i < 10; i += 1) {
+      const a = (-Math.PI / 2) + (i * Math.PI) / 5;
+      const r = i % 2 === 0 ? 13 : 5.5;
+      star.push({ x: 51 + r * Math.cos(a), y: 306 + r * Math.sin(a) });
+    }
+    g.fillStyle(starYellow, 1);
+    g.fillPoints(star, true);
+
+    // ---- Mustard chair: main (8,281,157,176) + east top (165,281,55,71).
+    g.fillStyle(AGORA_COUCH_MUSTARD, 1);
+    g.fillRect(mustard.x, mustard.y, 157, mustard.h);
+    g.fillRect(165, mustard.y, 55, 71);
+    // Front face: darker mustard along the main block's bottom.
+    g.fillStyle(AGORA_COUCH_MUSTARD_DARK, 1);
+    g.fillRect(mustard.x, mustard.y + mustard.h - frontH, 157, frontH);
+    // Seat shadow.
+    g.fillStyle(0x000000, 0.1);
+    g.fillRect(mustard.x, 360, 157, 75);
+    // Cushion division (back + seat only) and the seat line.
+    g.lineStyle(1.5, ink, 0.7);
+    g.lineBetween(86, mustard.y, 86, mustard.y + mustard.h - frontH);
+    g.lineBetween(mustard.x, 360, 165, 360);
+    // Front seam + baseboard line, across the main block.
+    g.lineBetween(mustard.x, mustard.y + mustard.h - frontH, 165, mustard.y + mustard.h - frontH);
+    g.lineStyle(1.5, ink, 0.5);
+    g.lineBetween(mustard.x, mustard.y + mustard.h - 5, 165, mustard.y + mustard.h - 5);
+    // The footprint outline, as one L-shaped path (the east
+    // top stops at y352 — the edge above the painted cactus).
+    g.lineStyle(3, ink, 1);
+    g.beginPath();
+    g.moveTo(mustard.x, mustard.y);
+    g.lineTo(mustard.x + mustard.w, mustard.y);
+    g.lineTo(mustard.x + mustard.w, 352);
+    g.lineTo(165, 352);
+    g.lineTo(165, mustard.y + mustard.h);
+    g.lineTo(mustard.x, mustard.y + mustard.h);
+    g.closePath();
+    g.strokePath();
+    // Plaid pillow, on the seat.
+    g.fillStyle(pillowOrange, 1);
+    g.fillRect(52, 372, 44, 30);
+    g.lineStyle(1.5, pillowCream, 0.9);
+    for (const px of [63, 74, 85]) g.lineBetween(px, 372, px, 402);
+    for (const py of [382, 392]) g.lineBetween(52, py, 96, py);
+    g.lineStyle(2, ink, 1);
+    g.strokeRect(52, 372, 44, 30);
   }
 
   // Comic gate (`sq-agora-graphic-novel-v1`): the reskin draws for
@@ -3138,6 +3308,8 @@ export class RoomLayout {
     this._northWallImage = null;
     this._practiceImage?.destroy?.();
     this._practiceImage = null;
+    this._practiceFurnitureGfx?.destroy?.();
+    this._practiceFurnitureGfx = null;
     this.labels.forEach(l => l.destroy());
     this.labels = [];
   }

@@ -64,6 +64,7 @@ import {
   MILO_SIT_FIGURE_PX,
   MILO_SIT_LIVE_COUCH_H,
   MILO_SIT_PRACTICE_COUCH_H,
+  MILO_SIT_PRACTICE_CHAIR_H,
   MILO_SIT_DISPLAY_HEIGHT_LIVE,
   MILO_SIT_DISPLAY_HEIGHT_PRACTICE,
   MILO_SIT_FOOT_DROP_FRACTION,
@@ -106,6 +107,8 @@ import {
   PRACTICE_WEST_DOOR_EXIT,
   PRACTICE_ROOM_W,
   PRACTICE_ROOM_H,
+  PRACTICE_COUCH_TEAL,
+  PRACTICE_COUCH_MUSTARD,
 } from '../src/village/layouts/agoraPractice.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -245,7 +248,7 @@ describe('sitting asset: the cut-out', () => {
     expect(alphaAt(img, 100, 750)).toBe(255);
   });
 
-  it('is head-matched live, couch-fit in the practice room (Furniture Human Scale v1)', () => {
+  it('is head-matched live AND in the practice room (Practice Furniture Human Scale v1)', () => {
     // v1 head-matched the sit pose to the standing head (104
     // live, 212 practice) and the screenshot
     // `image-6dc51748.png` shows the result: GIANT on the
@@ -255,66 +258,101 @@ describe('sitting asset: the cut-out', () => {
     // seated person gets shorter because the legs fold, the
     // head does NOT shrink. The fix is the furniture: the live
     // couches are 220x100 now, so the head-matched size fits
-    // them. The practice room's furniture is PAINTED and cannot
-    // grow, so practice keeps the couch-fit 110 (head 30px vs
-    // 58.1px standing) — stated plainly, not hidden.
+    // them. The practice room's furniture was PAINTED and kept
+    // the couch-fit 110 — until Practice Furniture Human Scale
+    // v1 (`sq-practice-furniture-human-scale-v1`) drew bigger
+    // code couches over the painted ones (teal 212x162,
+    // mustard 212x176), so practice is head-matched now too:
+    // 212 couch / 242 chair, head 58.1px sitting and standing.
     expect(MILO_SIT_V11_MARKER).toBe('sq-milo-sit-v1.1');
     expect(MILO_SIT_HEAD_PX).toBe(310);
     expect(MILO_SIT_FIGURE_PX).toBe(1123);
     expect(miloSitDisplayHeight(MILO_PLAYER_AVATAR_TARGET_HEIGHT)).toBe(104);
-    expect(miloSitDisplayHeight(PRACTICE_MILO_PLAYER_TARGET_HEIGHT)).toBe(110);
+    expect(miloSitDisplayHeight(PRACTICE_MILO_PLAYER_TARGET_HEIGHT)).toBe(212);
     expect(MILO_SIT_DISPLAY_HEIGHT_LIVE).toBe(104);
-    expect(MILO_SIT_DISPLAY_HEIGHT_PRACTICE).toBe(110);
+    expect(MILO_SIT_DISPLAY_HEIGHT_PRACTICE).toBe(212);
     // Seated she is SHORTER than standing (legs folded away),
     // still clearly a person, not a chibi.
     expect(miloSitDisplayHeight(120)).toBeLessThan(MILO_PLAYER_AVATAR_TARGET_HEIGHT);
     expect(miloSitDisplayHeight(120)).toBeGreaterThan(64);
+    expect(miloSitDisplayHeight(244)).toBeLessThan(PRACTICE_MILO_PLAYER_TARGET_HEIGHT);
+    expect(miloSitDisplayHeight(244)).toBeGreaterThan(120);
     // And the head is the SAME size sitting and standing live:
     // standing head 183/768 of the frame = 28.6px at 120;
     // couch-sit head 310/1131 of the frame = 28.5px at 104.
     const standingHead = (183 * 120) / 768;
     const liveHead = (MILO_SIT_HEAD_PX * 104) / MILO_SIT_SPRITE_H;
     expect(Math.abs(liveHead - standingHead)).toBeLessThan(0.5);
+    // And the same in the practice room: standing head
+    // 183/768 at 244 = 58.1px; couch-sit head 310/1131 at
+    // 212 = 58.1px; chair-sit head 296/1233 at 242 = 58.1px.
+    const practiceStandingHead = (183 * 244) / 768;
+    const practiceHead = (MILO_SIT_HEAD_PX * 212) / MILO_SIT_SPRITE_H;
+    expect(Math.abs(practiceHead - practiceStandingHead)).toBeLessThan(0.5);
   });
 
   it('fits the couch she sits on: head just above the back, feet on the floor in front', () => {
     // Live couch zone (230, 330, 220x100): back top y330, seat
-    // centre y380. Practice couch zone (11, 245, 176x107):
-    // back top y245, seat centre y298. Feet hang
-    // miloSitFootDrop below the seat point (butt on the seat),
-    // so head top = seat + drop - sitHeight.
+    // centre y380. Practice couch ART footprint (8, 198,
+    // 212x162): back top y198, seat y301, front bottom y360 —
+    // the solid is notched around the west-door exit strip, so
+    // the footprint (not the first zone rect) is the size the
+    // fit is measured against. Feet hang miloSitFootDrop below
+    // the seat point (butt on the seat), so head top = seat +
+    // drop - sitHeight.
     const liveCouch = agora.floors[0].zones.find((z) => z.type === 'couch');
     expect(liveCouch.h).toBe(MILO_SIT_LIVE_COUCH_H);
     expect(liveCouch.h).toBe(100);
-    const practiceCouch = agoraPractice.floors[0].zones.find((z) => z.type === 'couch');
-    expect(practiceCouch.h).toBe(MILO_SIT_PRACTICE_COUCH_H);
-    expect(practiceCouch.h).toBe(107);
-    // Sit height is ~1.0x the live couch and ~1.0x the practice
-    // couch — she sits IN it, not towering 2x over it (v1 was
-    // 104/60 = 1.73x live and 212/107 = 1.98x practice, because
+    expect(PRACTICE_COUCH_TEAL.h).toBe(MILO_SIT_PRACTICE_COUCH_H);
+    expect(PRACTICE_COUCH_TEAL.h).toBe(162);
+    // Sit height is ~1.0x the live couch — she sits IN it, not
+    // towering 2x over it (v1 was 104/60 = 1.73x live, because
     // the furniture was chibi-scale; the furniture grew to
-    // match her now, not the other way round).
+    // match her now, not the other way round). The practice
+    // ratio is 212/162 = 1.31, NOT ~1.0 — and that is the
+    // 3/4 view, not a failure: the live couch is a top-down
+    // dollhouse couch (its 100px is mostly seat surface, no
+    // backrest), while the practice couch HAS a backrest, so
+    // its height is back + seat + front and the sitter's head
+    // + shoulders rise above the back by design. What matters
+    // in the practice room is the chin gap and the feet, below.
     expect(miloSitDisplayHeight(120) / MILO_SIT_LIVE_COUCH_H).toBeLessThan(1.1);
-    expect(miloSitDisplayHeight(244) / MILO_SIT_PRACTICE_COUCH_H).toBeLessThan(1.1);
-    // Head just above the couch back (20-45px), not 74px (live
-    // v1) or 159px (practice v1) above it.
+    // Head just above the couch back live (20-45px), not 74px
+    // (live v1) above it.
     const liveHeadTop = 380 + miloSitFootDrop(104) - 104;
     expect(330 - liveHeadTop).toBeGreaterThanOrEqual(20);
     expect(330 - liveHeadTop).toBeLessThanOrEqual(45);
-    const practiceHeadTop = 298 + miloSitFootDrop(110) - 110;
-    expect(245 - practiceHeadTop).toBeGreaterThanOrEqual(20);
-    expect(245 - practiceHeadTop).toBeLessThanOrEqual(45);
+    // Practice: her CHIN sits just above the back top — head
+    // top 121 (77px above the 198 back, head + shoulders,
+    // like sitting tall on a low-backed couch), chin 179,
+    // 19px above the back. Not 159px (practice v1) above it.
+    const practiceHeadTop = 301 + miloSitFootDrop(212) - 212;
+    expect(practiceHeadTop).toBe(121);
+    const practiceChin = practiceHeadTop + Math.round((MILO_SIT_HEAD_PX * 212) / MILO_SIT_SPRITE_H);
+    expect(198 - practiceChin).toBeGreaterThanOrEqual(5);
+    expect(198 - practiceChin).toBeLessThanOrEqual(30);
+    // The mustard chair fits the same way: art footprint
+    // (8, 281, 212x176), seat (113,395), chin 8px above the
+    // 281 back top, feet 427, front bottom 457.
+    expect(PRACTICE_COUCH_MUSTARD.h).toBe(MILO_SIT_PRACTICE_CHAIR_H);
+    expect(PRACTICE_COUCH_MUSTARD.h).toBe(176);
+    const mustardHeadTop = 395 + miloSitFootDrop(212) - 212;
+    const mustardChin = mustardHeadTop + Math.round((MILO_SIT_HEAD_PX * 212) / MILO_SIT_SPRITE_H);
+    expect(281 - mustardChin).toBeGreaterThanOrEqual(5);
+    expect(281 - mustardChin).toBeLessThanOrEqual(30);
+    expect(395 + miloSitFootDrop(212)).toBeLessThanOrEqual(457);
     // Feet land on the floor in front of the couch front
-    // (couch bottom 430 live, 352 practice), not on the seat.
+    // (couch bottom 430 live, 360 practice), not on the seat.
     expect(380 + miloSitFootDrop(104)).toBeLessThanOrEqual(430);
-    expect(298 + miloSitFootDrop(110)).toBeLessThanOrEqual(352);
+    expect(301 + miloSitFootDrop(212)).toBeLessThanOrEqual(360);
     // And the head is the SAME size sitting and standing live:
-    // 28.5px live (standing 28.6px). Practice is the stated
-    // exception (painted furniture): 30px vs 58.1px standing.
+    // 28.5px live (standing 28.6px) — and in the practice
+    // room now: 58.1px sitting (212) vs 58.1px standing (244).
     const liveHead = (MILO_SIT_HEAD_PX * 104) / MILO_SIT_SPRITE_H;
     expect(liveHead).toBeGreaterThan(28);
-    const practiceHead = (MILO_SIT_HEAD_PX * 110) / MILO_SIT_SPRITE_H;
-    expect(practiceHead).toBeGreaterThan(28);
+    const practiceHead = (MILO_SIT_HEAD_PX * 212) / MILO_SIT_SPRITE_H;
+    expect(practiceHead).toBeGreaterThan(57);
+    expect(Math.abs(practiceHead - (183 * 244) / 768)).toBeLessThan(0.5);
   });
 
   it('the feet hang below the seat point: butt on the seat, feet on the floor', () => {
@@ -324,6 +362,8 @@ describe('sitting asset: the cut-out', () => {
     expect(MILO_SIT_FOOT_DROP_FRACTION).toBe(0.15);
     expect(miloSitFootDrop(104)).toBe(16);
     expect(miloSitFootDrop(110)).toBe(17);
+    expect(miloSitFootDrop(212)).toBe(32);
+    expect(miloSitChairFootDrop(242)).toBe(36);
     expect(miloSitFootDrop(0)).toBe(0);
     // The scene actually uses the drop when sitting down — via
     // the pose helpers now (v1.2: chair and couch share the 15%
@@ -454,15 +494,23 @@ describe('seat map: practice room ground floor', () => {
     }
   });
 
-  it('couch seats sit ON the painted couch rects', () => {
-    const ground = agoraPractice.floors[0];
-    const couches = ground.zones.filter((z) => z.type === 'couch');
-    expect(couches).toHaveLength(2);
-    for (const couch of couches) {
-      const seat = nearestSeat('agora-practice', 0, couch.x + couch.w / 2, couch.y + couch.h / 2);
+  it('couch seats sit ON the code-drawn couch footprints', () => {
+    // Practice Furniture Human Scale v1
+    // (`sq-practice-furniture-human-scale-v1`): the couches
+    // are code-drawn now (footprints (8,198,212x162) and
+    // (8,281,212x176)), and the solids are the footprints
+    // except for the teal notch around the exit strip — so
+    // the seats are checked against the footprints, not the
+    // zone rects. The seat is the nearest couch seat from
+    // each footprint's centre.
+    for (const couch of [PRACTICE_COUCH_TEAL, PRACTICE_COUCH_MUSTARD]) {
+      const seat = nearestSeat('agora-practice', 0,
+        couch.x + couch.w / 2, couch.y + couch.h / 2);
       expect(seat).not.toBeNull();
       expect(seat.kind).toBe('couch');
     }
+    expect(nearestSeat('agora-practice', 0, 114, 279).id).toBe('practice-couch-teal');
+    expect(nearestSeat('agora-practice', 0, 114, 369).id).toBe('practice-couch-mustard');
   });
 
   it('table seats sit ON the painted chairs — v1.2 (not on open floor east of the tables)', () => {
@@ -492,21 +540,28 @@ describe('seat map: practice room ground floor', () => {
     // mid-shin (screenshot `image-2e9baae9.png`). The seat is
     // now the upper table's WEST chair, (407,347), feet on open
     // floor; Table 2 stays (470,424).
+    // Practice Furniture Human Scale v1
+    // (`sq-practice-furniture-human-scale-v1`): the chair pose
+    // is head-matched now (242px), so Table 1 moves 17px north
+    // on the same west chair to (407,330) — feet 366, still
+    // clear of the lower table — and Table 2 moves 20px west
+    // to (450,424), so the wider figure only brushes the
+    // sleeping cat's paws.
     expect(MILO_SIT_V12_MARKER).toBe('sq-milo-sit-v1.2');
-    expect(nearestSeat('agora-practice', 0, 407, 347).id).toBe('practice-table-1');
-    expect(nearestSeat('agora-practice', 0, 470, 424).id).toBe('practice-table-2');
-    expect(nearestSeat('agora-practice', 0, 150, 298).id).toBe('practice-couch-teal');
-    expect(nearestSeat('agora-practice', 0, 150, 399).id).toBe('practice-couch-mustard');
+    expect(nearestSeat('agora-practice', 0, 407, 330).id).toBe('practice-table-1');
+    expect(nearestSeat('agora-practice', 0, 450, 424).id).toBe('practice-table-2');
+    expect(nearestSeat('agora-practice', 0, 150, 301).id).toBe('practice-couch-teal');
+    expect(nearestSeat('agora-practice', 0, 150, 395).id).toBe('practice-couch-mustard');
     expect(nearestSeat('agora-practice', 0, 600, 100)).toBeNull();
-    // The seats MOVED off the old points: Table 2's seat is 51px
+    // The seats MOVED off the old points: Table 2's seat is 70px
     // west of the old (520,415) — off the sleeping cat, on the
-    // north chair. (The old point is still inside the new seat's
-    // 60px radius, so nearestSeat there finds the chair — the
-    // coordinates below are the proof of the move, not the radius.)
+    // north chair, and the old point is now outside the new
+    // seat's 60px radius entirely. (The coordinates below are
+    // the proof of the move, not the radius.)
     const t1 = seatsForRoom('agora-practice', 0).find((s) => s.id === 'practice-table-1');
     const t2 = seatsForRoom('agora-practice', 0).find((s) => s.id === 'practice-table-2');
-    expect([t1.x, t1.y]).toEqual([407, 347]);
-    expect([t2.x, t2.y]).toEqual([470, 424]);
+    expect([t1.x, t1.y]).toEqual([407, 330]);
+    expect([t2.x, t2.y]).toEqual([450, 424]);
     expect(Math.hypot(t2.x - 520, t2.y - 415)).toBeGreaterThan(50);
     // And the seats are clear of the bar / jukebox / tree zones.
     const ground = agoraPractice.floors[0];
@@ -804,35 +859,38 @@ describe('Milo Sit v1.2: the chair pose at tables, couches unchanged', () => {
     expect(alphaAt(img, 200, 850)).toBe(255);
   });
 
-  it('the chair pose is head-matched live like the couch pose: 119 live, 110 practice', () => {
+  it('the chair pose is head-matched live like the couch pose: 119 live, 242 practice', () => {
     // Same person sitting down, so the same head scale — the
     // head is 28.6px live (couch pose: 28.5px), the same as
     // standing: the head is a slightly smaller fraction of the
     // taller legs-down figure (296/1233 vs 310/1131), so the
     // figure is taller (119px vs 104px) for the same head.
-    // Practice stays 110 (painted furniture, see the couch
-    // SIZING note in miloState.js).
+    // Practice is head-matched now too (242px, head 58.1px —
+    // Practice Furniture Human Scale v1 drew bigger code
+    // couches over the painted ones).
     expect(MILO_SIT_CHAIR_HEAD_PX).toBe(296);
     expect(MILO_SIT_CHAIR_FIGURE_PX).toBe(1225);
     expect(miloSitChairDisplayHeight(MILO_PLAYER_AVATAR_TARGET_HEIGHT)).toBe(119);
-    expect(miloSitChairDisplayHeight(PRACTICE_MILO_PLAYER_TARGET_HEIGHT)).toBe(110);
+    expect(miloSitChairDisplayHeight(PRACTICE_MILO_PLAYER_TARGET_HEIGHT)).toBe(242);
     expect(MILO_SIT_CHAIR_DISPLAY_HEIGHT_LIVE).toBe(119);
-    expect(MILO_SIT_CHAIR_DISPLAY_HEIGHT_PRACTICE).toBe(110);
+    expect(MILO_SIT_CHAIR_DISPLAY_HEIGHT_PRACTICE).toBe(242);
     expect(miloSitChairDisplayHeight(120)).toBeLessThan(MILO_PLAYER_AVATAR_TARGET_HEIGHT);
     expect(miloSitChairDisplayHeight(120)).toBeGreaterThan(64);
+    expect(miloSitChairDisplayHeight(244)).toBeLessThan(PRACTICE_MILO_PLAYER_TARGET_HEIGHT);
     const liveHead = (MILO_SIT_CHAIR_HEAD_PX * 119) / MILO_SIT_CHAIR_SPRITE_H;
     expect(liveHead).toBeGreaterThan(28);
-    const practiceHead = (MILO_SIT_CHAIR_HEAD_PX * 110) / MILO_SIT_CHAIR_SPRITE_H;
-    expect(practiceHead).toBeGreaterThan(25);
+    const practiceHead = (MILO_SIT_CHAIR_HEAD_PX * 242) / MILO_SIT_CHAIR_SPRITE_H;
+    expect(practiceHead).toBeGreaterThan(57);
+    expect(Math.abs(practiceHead - (183 * 244) / 768)).toBeLessThan(0.5);
     // Same 15% foot-drop rule as the couch pose.
     expect(MILO_SIT_CHAIR_FOOT_DROP_FRACTION).toBe(0.15);
     expect(miloSitChairFootDrop(119)).toBe(18);
-    expect(miloSitChairFootDrop(110)).toBe(17);
+    expect(miloSitChairFootDrop(242)).toBe(36);
     // And the pose helpers pick the right height/drop per kind.
     expect(miloSitPoseDisplayHeight(120, 'chair')).toBe(119);
     expect(miloSitPoseDisplayHeight(120, 'couch')).toBe(104);
-    expect(miloSitPoseDisplayHeight(244, 'chair')).toBe(110);
-    expect(miloSitPoseDisplayHeight(244, 'couch')).toBe(110);
+    expect(miloSitPoseDisplayHeight(244, 'chair')).toBe(242);
+    expect(miloSitPoseDisplayHeight(244, 'couch')).toBe(212);
     expect(miloSitPoseFootDrop(119, 'chair')).toBe(18);
     expect(miloSitPoseFootDrop(104, 'couch')).toBe(16);
   });
@@ -862,21 +920,22 @@ describe('Milo Sit v1.2: the chair pose at tables, couches unchanged', () => {
     expect(src).toContain('miloSitPoseDisplayHeight(this._targetHeight, this._sitKind)');
   });
 
-  it('the couch pose is untouched: same asset, head-matched live, same seats', () => {
+  it('the couch pose is untouched: same asset, head-matched live and in practice, same seats', () => {
     // The cross-legged pose still exists, head-matched live
-    // (104) / couch-fit in the practice room (110), still used
-    // at every couch seat — Furniture Human Scale v1 grows the
-    // furniture to fit it, it does not replace the pose. The
-    // couch screenshot (`image-4282bae3.png`) still shows the
-    // good sit.
+    // (104) and in the practice room now (212 — Practice
+    // Furniture Human Scale v1 grew the practice couches to
+    // fit it), still used at every couch seat — Furniture
+    // Human Scale v1 grows the furniture to fit it, it does
+    // not replace the pose. The couch screenshot
+    // (`image-4282bae3.png`) still shows the good sit.
     expect(MILO_SIT_SPRITE_PATH).toBe('/assets/sprites/milo-sit.png');
     expect(miloSitDisplayHeight(120)).toBe(104);
-    expect(miloSitDisplayHeight(244)).toBe(110);
+    expect(miloSitDisplayHeight(244)).toBe(212);
     for (const seat of [...seatsForRoom('agora-houston', 0), ...seatsForRoom('agora-practice', 0)].filter((s) => s.kind === 'couch')) {
       expect(seat.kind).toBe('couch');
     }
     expect(nearestSeat('agora-houston', 0, 340, 380).id).toBe('agora-couch-teal');
-    expect(nearestSeat('agora-practice', 0, 99, 298).id).toBe('practice-couch-teal');
+    expect(nearestSeat('agora-practice', 0, 113, 301).id).toBe('practice-couch-teal');
   });
 
   it('live Agora table seats moved with the bigger tables', () => {

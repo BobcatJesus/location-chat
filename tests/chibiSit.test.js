@@ -72,6 +72,7 @@ import {
   PRACTICE_WEST_DOOR_EXIT,
   PRACTICE_ROOM_W,
   PRACTICE_ROOM_H,
+  PRACTICE_COUCH_TEAL,
 } from '../src/village/layouts/agoraPractice.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -175,25 +176,26 @@ describe('chibi sit fit: on the couch, in both rooms', () => {
   });
 
   it('fits the practice couch: nestled in the sofa, head above the seat, feet on the floor', () => {
-    // Practice couch zone (11,245,176x107): back top y245, seat
-    // centre y298, bottom y352. The chibi is the same size as
-    // the chibi walking around the room — its head sits at or
-    // just above the back-top line, inside the couch (the
-    // avatar draws over the flat painted image, so it still
-    // reads as sitting in the middle of the sofa), but above
-    // the seat point, so it is never sunk below the seat or
-    // invisible.
-    const practiceCouch = agoraPractice.floors[0].zones.find((z) => z.type === 'couch');
-    expect(practiceCouch.h).toBe(107);
+    // Practice couch ART footprint (8, 198, 212x162): back top
+    // y198, seat y301, front bottom y360 — the solid is
+    // notched around the west-door exit strip, so the
+    // footprint (not the first zone rect) is the size the fit
+    // is measured against. The chibi is the same size as the
+    // chibi walking around the room — its head sits well above
+    // the back-top line on the bigger human-scale couch (a
+    // tiny animal on a big human couch, like the live room),
+    // but above the seat point, so it is never sunk below the
+    // seat or invisible.
+    expect(PRACTICE_COUCH_TEAL.h).toBe(162);
     for (const h of Object.values(CHIBI_STANDING_HEIGHTS)) {
       const sit = chibiSitDisplayHeight(h);
       const drop = chibiSitFootDrop(sit);
-      const headTop = 298 + drop - sit;
-      const feet = 298 + drop;
-      expect(headTop).toBeGreaterThanOrEqual(240);
-      expect(headTop).toBeLessThan(298);
-      expect(feet).toBeGreaterThan(298);
-      expect(feet).toBeLessThanOrEqual(352);
+      const headTop = 301 + drop - sit;
+      const feet = 301 + drop;
+      expect(headTop).toBeGreaterThanOrEqual(198);
+      expect(headTop).toBeLessThan(301);
+      expect(feet).toBeGreaterThan(301);
+      expect(feet).toBeLessThanOrEqual(360);
       expect(sit).toBeGreaterThanOrEqual(40);
     }
   });
@@ -205,7 +207,7 @@ describe('chibi sit fit: on the couch, in both rooms', () => {
     const liveMustard = seatsForRoom('agora-houston', 0).find((s) => s.id === 'agora-couch-mustard');
     expect([liveMustard.x, liveMustard.y]).toEqual([340, 500]);
     const practiceMustard = seatsForRoom('agora-practice', 0).find((s) => s.id === 'practice-couch-mustard');
-    expect([practiceMustard.x, practiceMustard.y]).toEqual([104, 399]);
+    expect([practiceMustard.x, practiceMustard.y]).toEqual([113, 395]);
     for (const seat of [liveMustard, practiceMustard]) {
       for (const h of Object.values(CHIBI_STANDING_HEIGHTS)) {
         const sit = chibiSitDisplayHeight(h);
@@ -459,14 +461,14 @@ describe('Milo sitting is unchanged', () => {
     expect(milo).not.toContain('chibiSit');
   });
 
-  it('her sizes are the head-matched ones: 104/119 live, 110 practice', () => {
+  it('her sizes are the head-matched ones: 104/119 live, 212/242 practice', () => {
     expect(MILO_SIT_MARKER).toBe('sq-milo-sit-v1');
     expect(miloSitDisplayHeight(120)).toBe(104);
-    expect(miloSitDisplayHeight(244)).toBe(110);
+    expect(miloSitDisplayHeight(244)).toBe(212);
     expect(miloSitPoseDisplayHeight(120, 'chair')).toBe(119);
     expect(miloSitPoseDisplayHeight(120, 'couch')).toBe(104);
-    expect(miloSitPoseDisplayHeight(244, 'chair')).toBe(110);
-    expect(miloSitPoseDisplayHeight(244, 'couch')).toBe(110);
+    expect(miloSitPoseDisplayHeight(244, 'chair')).toBe(242);
+    expect(miloSitPoseDisplayHeight(244, 'couch')).toBe(212);
   });
 
   it('the marker is in every changed source file', () => {

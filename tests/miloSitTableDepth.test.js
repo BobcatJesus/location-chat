@@ -40,18 +40,31 @@
 //   OPEN FLOOR, fully visible — so no occlusion is needed at
 //   all, and the v1.3/v1.4 overlays are DELETED (here, in
 //   layouts/agoraPractice.js, and in RoomLayout):
-//     * Table 1 — the WEST chair of the upper table (407,347):
-//       butt on the chair seat, head above the chair back,
-//       feet y364 on open floor, 10px clear of the lower
+//     * Table 1 — the WEST chair of the upper table, (407,347)
+//       in v1.5: butt on the chair seat, head above the chair
+//       back, feet y364 on open floor, 10px clear of the lower
 //       table's top (374). v1.2's (374,382) was NOT this chair
 //       — it is the top of the LOWER table's west chair, and
 //       its feet landed inside the lower table's rect.
-//     * Table 2 — KEPT at (470,424), the EAST side of the lower
-//       table: feet y441 on the floor east of the table. The
+//       Practice Furniture Human Scale v1
+//       (`sq-practice-furniture-human-scale-v1`): the chair
+//       pose is head-matched now (242px, feet 36 below the
+//       seat), so the seat moves 17px north on the same chair
+//       to (407,330): feet y366, still 8px clear of the lower
+//       table's top.
+//     * Table 2 — the EAST side of the lower table, (470,424)
+//       in v1.5: feet y441 on the floor east of the table. The
 //       north chair (432,402) reads well in a composite but is
 //       nearly unreachable — only a 6-point sliver of open
 //       floor within its 60px prompt radius — and the east
 //       chair (495,440) puts her ON the sleeping cat.
+//       Practice Furniture Human Scale v1: the head-matched
+//       242px figure is 102px wide (the 110px sitter was
+//       46px), so the seat moves 20px west to (450,424) — her
+//       east side only brushes the sleeping cat's paws
+//       (cat's west edge ~x482) instead of covering its face.
+//       Her feet (460) land just south of her own table, on
+//       open floor.
 //   A standing player walking behind a painted table now draws
 //   over it — the same as the rest of this flat picture room
 //   (players draw over the couches, the bar front, everything).
@@ -171,14 +184,14 @@ describe('practice table seats, v1.5: feet on open floor, nothing cut (sq-milo-s
   it('Table 1 sits in the upper table west chair, feet clear of the lower table', () => {
     const seat = seatsForRoom('agora-practice', 0).find((s) => s.id === 'practice-table-1');
     expect(seat.x).toBe(407);
-    expect(seat.y).toBe(347);
+    expect(seat.y).toBe(330);
     const sitHeight = miloSitChairDisplayHeight(PRACTICE_MILO_PLAYER_TARGET_HEIGHT);
     const fig = seatedFigure(seat, sitHeight, miloSitChairFootDrop(sitHeight));
-    expect(sitHeight).toBe(110);
-    expect(fig.feetY).toBe(364);
+    expect(sitHeight).toBe(242);
+    expect(fig.feetY).toBe(366);
     const tables = practiceTables();
     const lower = tables.find((t) => t.label === 'Table 2');
-    // Feet on open floor: 10px NORTH of the lower table's top
+    // Feet on open floor: 8px NORTH of the lower table's top
     // edge, so no table overlaps her legs at all — the v1.2
     // seat's feet (399) were INSIDE the lower table's rect,
     // which is what the overlay cut mid-shin.
@@ -191,11 +204,11 @@ describe('practice table seats, v1.5: feet on open floor, nothing cut (sq-milo-s
 
   it('Table 2 keeps its east seat, feet on the floor east of the table', () => {
     const seat = seatsForRoom('agora-practice', 0).find((s) => s.id === 'practice-table-2');
-    expect(seat.x).toBe(470);
+    expect(seat.x).toBe(450);
     expect(seat.y).toBe(424);
     const sitHeight = miloSitChairDisplayHeight(PRACTICE_MILO_PLAYER_TARGET_HEIGHT);
     const fig = seatedFigure(seat, sitHeight, miloSitChairFootDrop(sitHeight));
-    expect(fig.feetY).toBe(441);
+    expect(fig.feetY).toBe(460);
     const tables = practiceTables();
     const upper = tables.find((t) => t.label === 'Table 1');
     // Feet are NOT inside the OTHER (upper) table's rect.

@@ -298,8 +298,10 @@ describe('ground floor geometry (measured from the reference, scaled 0.55)', () 
 
   it('keeps the painted furniture solid, so the player cannot walk through it', () => {
     const solids = solidZones(ground);
-    // Bar + 2 couches + 2 tables + tree + jukebox + plant.
-    expect(solids.length).toBe(8);
+    // Bar + teal couch (3 rects: the main block below the exit
+    // strip plus a flank on each side of it) + mustard chair +
+    // 2 tables + tree + jukebox + plant.
+    expect(solids.length).toBe(10);
     for (const s of solids) {
       expect(s.x).toBeGreaterThanOrEqual(0);
       expect(s.y).toBeGreaterThanOrEqual(0);
@@ -394,7 +396,7 @@ describe('entry: picker, rooms list, open access', () => {
   });
 });
 
-describe('RoomLayout draws the picture, not code art', () => {
+describe('RoomLayout draws the picture, plus the bigger code couches', () => {
   it('places the full reference image once, centred, at ground depth, on the ground floor', () => {
     const { layout, images } = drawLayoutWithRecorder('agora-practice', 'Agora Practice', agoraPractice, 0);
     // v1.5 (`sq-milo-sit-v1.5`): background ONLY — the v1.3/v1.4
@@ -402,6 +404,13 @@ describe('RoomLayout draws the picture, not code art', () => {
     // cut a seated Milo's legs mid-shin (screenshot
     // `image-2e9baae9.png`); the seats moved to real chairs
     // instead, so no occlusion is needed.
+    // Practice Furniture Human Scale v1
+    // (`sq-practice-furniture-human-scale-v1`): the picture is
+    // still the background — but the two couches are code art
+    // now, bigger than the painted ones, drawn over the picture
+    // in their own graphics object (GROUND + 2, above the
+    // image, below the actors). Table overlays are still gone:
+    // the furniture is couches, not table foreground copies.
     expect(images).toHaveLength(1);
     const img = images[0];
     expect(img.key).toBe(PRACTICE_ROOM_IMAGE_KEY);
@@ -413,6 +422,7 @@ describe('RoomLayout draws the picture, not code art', () => {
     expect(img.crop).toBeNull();
     expect(layout._practiceImage).not.toBeNull();
     expect(layout._practiceTableOverlays).toBeUndefined();
+    expect(layout._practiceFurnitureGfx).not.toBeNull();
   });
 
   it('registers the bar as interactable and the west door as an escalator, and nothing else', () => {
@@ -436,6 +446,8 @@ describe('RoomLayout draws the picture, not code art', () => {
     const { layout, images } = drawLayoutWithRecorder('agora-practice', 'Agora Practice', agoraPractice, 1);
     expect(images).toHaveLength(0);
     expect(layout._practiceImage).toBeNull();
+    // The code couches are ground-floor only too.
+    expect(layout._practiceFurnitureGfx).toBeNull();
     // The patio return door still works.
     expect(layout.checkEscalator(845, 630)?.toFloor).toBe(0);
   });

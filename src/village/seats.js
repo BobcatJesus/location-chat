@@ -70,6 +70,21 @@ export const FURNITURE_HUMAN_SCALE_MARKER = 'sq-furniture-human-scale-v1';
 // the lower table's chair, and its feet landed inside the lower
 // table, so the foreground overlay cut her legs mid-shin.
 export const MILO_SIT_V15_MARKER = 'sq-milo-sit-v1.5';
+// Practice Furniture Human Scale v1
+// (`sq-practice-furniture-human-scale-v1`): the practice
+// couches grew to code-drawn 212x162 / 212x176 and the sit
+// poses went head-matched (212 couch / 242 chair), so the
+// practice seats moved with them — couch seats to the new
+// couch centres, Table 1 17px north on the same west chair
+// (407,330) so a 242px chair sitter's feet (366) stay clear
+// of the lower table's top (374), Table 2 20px west to
+// (450,424) so the wider 242px figure only brushes the
+// sleeping cat's paws instead of covering its face. The couch
+// seats sit at the new art footprints' centres-x (113) with
+// the butt on the cushion: teal seat y301 (chin 19px above
+// the 198 back top, feet 333, front 360), mustard y395
+// (chin 8px above the 281 back top, feet 427, front 457).
+export const PRACTICE_FURNITURE_HUMAN_SCALE_MARKER = 'sq-practice-furniture-human-scale-v1';
 
 // Tap the seat itself to sit (click/tap within this many px of the
 // seat's sit point, while already standing next to it).
@@ -101,18 +116,33 @@ const SEATS = [
   // The overlays are deleted in v1.5 (see agoraPractice.js) and
   // the seats moved to REAL painted chairs, composite-verified
   // (chair pose pasted onto the practice image at the seat):
-  //   * Table 1 — the WEST chair of the upper table, (407,347):
-  //     butt on the chair seat, head above the chair back, feet
-  //     y364 on open floor, 10px clear of the lower table's top
-  //     (374) — no table overlaps her legs at all.
-  //   * Table 2 — KEPT at (470,424), the EAST side of the lower
-  //     table: feet y441 on the floor east of the table, table
-  //     to her west. The north chair (432,402) reads well in a
-  //     composite but is nearly unreachable — only a 6-point
-  //     sliver of open floor within its 60px prompt radius —
-  //     and the east chair (495,440) puts her ON the sleeping
-  //     cat. (470,424) has 522 reachable open points, nearest
-  //     (496,424).
+  //   * Table 1 — the WEST chair of the upper table, (407,347)
+  //     in v1.5: butt on the chair seat, head above the chair
+  //     back, feet y364 on open floor, 10px clear of the lower
+  //     table's top (374) — no table overlaps her legs at all.
+  //     Practice Furniture Human Scale v1
+  //     (`sq-practice-furniture-human-scale-v1`): the chair
+  //     pose is head-matched now (242px, feet 36 below the
+  //     seat), so the seat moves 17px north on the same chair
+  //     to (407,330): feet y366, still 8px clear of the lower
+  //     table's top.
+  //   * Table 2 — the EAST side of the lower table, (470,424)
+  //     in v1.5: feet y441 on the floor east of the table,
+  //     table to her west. The north chair (432,402) reads well
+  //     in a composite but is nearly unreachable — only a
+  //     6-point sliver of open floor within its 60px prompt
+  //     radius — and the east chair (495,440) puts her ON the
+  //     sleeping cat. (470,424) has 522 reachable open points,
+  //     nearest (496,424). Practice Furniture Human Scale v1:
+  //     the head-matched 242px figure is 102px wide (the
+  //     110px sitter was 46px), so at (470,424) her east side
+  //     would cover the sleeping cat's front paws and face
+  //     (cat's west edge ~x482). The seat moves 20px west to
+  //     (450,424): her east side just brushes the cat's paws
+  //     (~19px), about where the 110px sitter already did
+  //     (~12px) — and the seat stays reachable from the open
+  //     floor east of the table. Her feet (460) land just
+  //     south of her own table, on open floor.
   // The seat points sit INSIDE the tables' zone rects (the rects
   // are bounding boxes that over-approximate the painted
   // tabletops, and a chair behind a table is inside its rect by
@@ -121,10 +151,10 @@ const SEATS = [
   // renders are the proof. Table 1's north chairs have no clear
   // floor in front of them (the lower table is right there), so
   // the west chair is the only seat for Table 1.
-  { id: 'practice-couch-teal', roomId: 'agora-practice', floor: 0, kind: 'couch', label: 'the teal couch', x: 99, y: 298, radius: 120 },
-  { id: 'practice-couch-mustard', roomId: 'agora-practice', floor: 0, kind: 'couch', label: 'the mustard chair', x: 104, y: 399, radius: 120 },
-  { id: 'practice-table-1', roomId: 'agora-practice', floor: 0, kind: 'table', label: 'Table 1', x: 407, y: 347, radius: 60 },
-  { id: 'practice-table-2', roomId: 'agora-practice', floor: 0, kind: 'table', label: 'Table 2', x: 470, y: 424, radius: 60 },
+  { id: 'practice-couch-teal', roomId: 'agora-practice', floor: 0, kind: 'couch', label: 'the teal couch', x: 113, y: 301, radius: 120 },
+  { id: 'practice-couch-mustard', roomId: 'agora-practice', floor: 0, kind: 'couch', label: 'the mustard chair', x: 113, y: 395, radius: 120 },
+  { id: 'practice-table-1', roomId: 'agora-practice', floor: 0, kind: 'table', label: 'Table 1', x: 407, y: 330, radius: 60 },
+  { id: 'practice-table-2', roomId: 'agora-practice', floor: 0, kind: 'table', label: 'Table 2', x: 450, y: 424, radius: 60 },
 ];
 
 /** All seats in this room on this floor — [] where sitting is not built yet. */

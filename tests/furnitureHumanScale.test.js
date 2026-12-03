@@ -21,17 +21,21 @@
 //   chair-sit head 296/1233 of the frame -> 119px live for the
 //   same 28.6px head
 //
-// Practice room: the furniture is PAINTED in the reference
-// image and cannot grow, so practice keeps the couch-fit 110
-// (head 30px vs 58.1px standing) — stated plainly, not hidden.
-// The live Agora is where the scale fix applies.
+// Practice room: the furniture was PAINTED in the reference
+// image and could not grow, so practice kept the couch-fit 110
+// (head 30px vs 58.1px standing) — until Practice Furniture
+// Human Scale v1 (`sq-practice-furniture-human-scale-v1`)
+// drew BIGGER code couches over the painted ones (teal
+// 212x162, mustard 212x176), so practice is head-matched now
+// too (212 couch / 242 chair, head 58.1px). The live Agora
+// is where the scale fix started; the practice room is where
+// it was finished. See tests/practiceFurnitureHumanScale.test.js.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { agora } from '../src/village/layouts/agora.js';
-import { agoraPractice } from '../src/village/layouts/agoraPractice.js';
 import {
   MILO_PLAYER_AVATAR_TARGET_HEIGHT,
   PRACTICE_MILO_PLAYER_TARGET_HEIGHT,
@@ -180,20 +184,23 @@ describe('furniture human scale: Milo sits head-matched', () => {
     expect(PRACTICE_MILO_PLAYER_TARGET_HEIGHT).toBe(244);
   });
 
-  it('the practice room is the honest exception: painted furniture, couch-fit sit', () => {
-    // The practice couch is painted in the reference image —
-    // it cannot grow — so practice keeps the 110 couch-fit sit
-    // (head 30px vs 58.1px standing). The practice seats and
-    // zones are untouched by this kit.
-    expect(MILO_SIT_DISPLAY_HEIGHT_PRACTICE).toBe(110);
-    expect(MILO_SIT_CHAIR_DISPLAY_HEIGHT_PRACTICE).toBe(110);
-    expect(miloSitDisplayHeight(244)).toBe(110);
-    expect(miloSitChairDisplayHeight(244)).toBe(110);
-    const practiceCouch = agoraPractice.floors[0].zones.find((z) => z.type === 'couch');
-    expect([practiceCouch.x, practiceCouch.y, practiceCouch.w, practiceCouch.h])
-      .toEqual([11, 245, 176, 107]);
+  it('the practice room joins the fix: head-matched sit on bigger code couches', () => {
+    // Practice Furniture Human Scale v1
+    // (`sq-practice-furniture-human-scale-v1`): the painted
+    // couches are covered by bigger code-drawn ones (teal
+    // 212x162, mustard 212x176 — see
+    // tests/practiceFurnitureHumanScale.test.js for the
+    // footprints, the fit and the plants), so practice is
+    // head-matched now too: 212 couch / 242 chair, head
+    // 58.1px sitting and standing. The old couch-fit 110
+    // (head 30px) is gone.
+    expect(MILO_SIT_DISPLAY_HEIGHT_PRACTICE).toBe(212);
+    expect(MILO_SIT_CHAIR_DISPLAY_HEIGHT_PRACTICE).toBe(242);
+    expect(miloSitDisplayHeight(244)).toBe(212);
+    expect(miloSitChairDisplayHeight(244)).toBe(242);
     const seats = seatsForRoom('agora-practice', 0);
-    expect(seats.find((s) => s.id === 'practice-couch-teal')).toMatchObject({ x: 99, y: 298 });
+    expect(seats.find((s) => s.id === 'practice-couch-teal')).toMatchObject({ x: 113, y: 301 });
+    expect(seats.find((s) => s.id === 'practice-couch-mustard')).toMatchObject({ x: 113, y: 395 });
   });
 });
 
