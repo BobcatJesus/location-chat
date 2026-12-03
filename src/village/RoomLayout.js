@@ -568,22 +568,35 @@ export class RoomLayout {
       ).setOrigin(0.5, 0.5)
         .setDisplaySize(PRACTICE_ROOM_W, PRACTICE_ROOM_H)
         .setDepth(DEPTH.GROUND + 1);
-      // Milo Sit v1.3 (`sq-milo-sit-v1.3`): foreground copies of
-      // the painted tables — each table's own rect, cropped out
-      // of the SAME illustration texture (setCrop, source px)
-      // and drawn again at depth ACTOR_MIN + its bottom y, the
-      // same depth rule avatars use (ACTOR_MIN + feet y). So a
-      // foreground table draws IN FRONT of a seated avatar's
-      // legs behind it (lower table, bottom 457, over the
-      // upper-table seat's feet at 399), while a seated avatar
-      // in front of a table draws over it (lower-table seat's
-      // feet at 441 over the upper table's bottom 391). The
-      // crop is pixel-identical to the background, so where no
-      // avatar overlaps it the overlay is invisible. Not
-      // interactive, so clicks still reach the scene. Tracked
-      // in _practiceTableOverlays, destroyed on redraw.
-      // Guarded like the background: the texture check above
-      // already passed, and add.image is checked too.
+      // Milo Sit v1.3 (`sq-milo-sit-v1.3`) + v1.4 (`sq-milo-sit-v1.4`):
+      // foreground copies of the painted tables — each table's
+      // own rect, cropped out of the SAME illustration texture
+      // (setCrop, source px) and drawn again at depth
+      // ACTOR_MIN + its bottom y, the same depth rule avatars
+      // use (ACTOR_MIN + feet y). So a foreground table draws
+      // IN FRONT of a seated avatar's legs behind it (lower
+      // table, bottom 457, over the upper-table seat's feet at
+      // 399), while a seated avatar in front of a table draws
+      // over it (lower-table seat's feet at 441 over the upper
+      // table's bottom 391). The crop is pixel-identical to the
+      // background, so where no avatar overlaps it the overlay
+      // is invisible. Not interactive, so clicks still reach
+      // the scene. Tracked in _practiceTableOverlays, destroyed
+      // on redraw. Guarded like the background: the texture
+      // check above already passed, and add.image is checked too.
+      // v1.4 placement — READ THIS before touching it: v1.3
+      // placed each overlay at its table rect's centre at the
+      // rect's display size, and that rendered a ~34x15 sliver
+      // instead of the table (screenshot `image-e2c86982.png`:
+      // her shoes still on the lower table). `setCrop` does NOT
+      // resize the Game Object and `setDisplaySize` scales from
+      // the FULL frame (1280x854), so the overlay MUST be placed
+      // at the full background size/position (centre 352,235,
+      // display 704x470 — ov.centre / ov.display) and the crop
+      // does the cutting. practiceOverlayVisibleRect() in
+      // layouts/agoraPractice.js computes the rendered rect
+      // from Phaser's crop semantics; the tests assert it
+      // equals the table rect.
       if (typeof this.scene?.add?.image === 'function') {
         this._practiceTableOverlays = practiceTableOverlays().map((ov) => {
           const img = this.scene.add.image(

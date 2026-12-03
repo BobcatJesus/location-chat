@@ -1,5 +1,6 @@
 // miloSitTableDepth.test.js — TABLE DEPTH for seated Milo
-// (Milo Sit v1.3, `sq-milo-sit-v1.3`).
+// (Milo Sit v1.3, `sq-milo-sit-v1.3`, placement fixed in v1.4,
+// `sq-milo-sit-v1.4`).
 //
 // The user, on screenshot `image-c2f201f9.png`: "the sitting
 // animation blocks the other table. the table should block the
@@ -21,6 +22,27 @@
 // foreground table draws IN FRONT of a seated avatar's legs
 // behind it, while a seated avatar in front of a table draws
 // over it. The pose, the size and the couch sit are unchanged.
+//
+// v1.4 ROOT CAUSE — why v1.3 did not fix it live (screenshot
+// `image-e2c86982.png`, her shoes STILL on the lower table):
+// Phaser's `setCrop` does NOT resize the Game Object (Crop
+// docs: it "does not change its size, dimensions, physics body
+// or hit area, it just changes what is shown") and
+// `setDisplaySize` scales from the FULL frame's realWidth /
+// realHeight (1280x854). v1.3 placed each overlay at its table
+// rect's centre at the rect's display size (154x83), so scale
+// was 0.120 x 0.097 and the cropped region rendered at
+// 280 x 0.120 = ~34px wide, 151 x 0.097 = ~15px tall, offset
+// to (416..449, 440..455) — a sliver nowhere near her legs
+// (x 351..397, y 289..399). The depth was never the problem
+// (lower overlay 457 > her feet 399). v1.4 places each overlay
+// at the FULL background size/position (centre 352,235,
+// display 704x470), so scale is 0.55 and the crop renders
+// exactly on the table rect. `practiceOverlayVisibleRect`
+// computes the rendered rect from Phaser's crop semantics,
+// and these tests assert it equals the table rect — v1.3's
+// tests only checked the crop/display numbers as written,
+// which is why they passed while the game showed nothing.
 //
 // What is covered here:
 // * The overlay geometry: two overlays, one per painted table,
@@ -53,7 +75,9 @@ import { dirname, join } from 'node:path';
 import {
   PRACTICE_ROOM_SCALE,
   PRACTICE_TABLE_OVERLAY_MARKER,
+  PRACTICE_TABLE_OVERLAY_V14_MARKER,
   practiceTableOverlays,
+  practiceOverlayVisibleRect,
 } from '../src/village/layouts/agoraPractice.js';
 import { seatsForRoom } from '../src/village/seats.js';
 import {
@@ -69,6 +93,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
 
 const MARKER = 'sq-milo-sit-v1.3';
+const MARKER_V14 = 'sq-milo-sit-v1.4';
 
 // A seated figure's rect, from a seat: head top to feet, chair-pose width.
 function seatedFigure(seat, sitHeight, footDrop) {
@@ -107,13 +132,51 @@ describe('practice table foreground overlays (sq-milo-sit-v1.3)', () => {
       for (const k of ['x', 'y', 'w', 'h']) {
         expect(Math.abs(ov.crop[k] - ov.rect[k] / PRACTICE_ROOM_SCALE)).toBeLessThanOrEqual(1);
       }
-      // Drawn at the rect's world size, centred on the rect.
-      expect(ov.display).toEqual({ w: ov.rect.w, h: ov.rect.h });
-      expect(ov.centre).toEqual({
-        x: ov.rect.x + ov.rect.w / 2,
-        y: ov.rect.y + ov.rect.h / 2,
-      });
+      // v1.4 (`sq-milo-sit-v1.4`): placed at the FULL background
+      // size/position — centre (352,235), display 704x470 — so
+      // the crop, not the placement, does the cutting.
+      expect(ov.centre).toEqual({ x: 352, y: 235 });
+      expect(ov.display).toEqual({ w: 704, h: 470 });
     }
+  });
+
+  it('v1.4: the overlay RENDERS on the table rect (Phaser crop semantics)', () => {
+    // This is the test v1.3 was missing: it asserted the crop /
+    // display numbers as written, which passed while the game
+    // rendered a ~34x15 sliver. practiceOverlayVisibleRect
+    // applies Phaser's actual rules — setCrop does not resize,
+    // setDisplaySize scales from the full 1280x854 frame — so
+    // the visible rect is crop x (display / frame).
+    for (const ov of practiceTableOverlays()) {
+      const vis = practiceOverlayVisibleRect(ov);
+      for (const k of ['x', 'y', 'w', 'h']) {
+        expect(Math.abs(vis[k] - ov.rect[k])).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  it('v1.3 regression: placing the overlay at the table rect renders a sliver, not the table', () => {
+    // The v1.3 placement, replayed through the same Phaser
+    // semantics: centre = rect centre, display = rect size.
+    // Scale is then 154/1280 x 83/854, so the 280x151 crop
+    // renders ~34x15, offset to (416..449, 440..455) — nowhere
+    // near the seated figure's legs (x 351..397, y 289..399).
+    // If this ever passes again, the fix has regressed.
+    const ov = practiceTableOverlays()[1]; // lower table
+    const v13 = {
+      centre: { x: ov.rect.x + ov.rect.w / 2, y: ov.rect.y + ov.rect.h / 2 },
+      display: { w: ov.rect.w, h: ov.rect.h },
+      crop: ov.crop,
+    };
+    const vis = practiceOverlayVisibleRect(v13);
+    expect(vis.w).toBeLessThan(40);
+    expect(vis.h).toBeLessThan(20);
+    // And it does not cover the upper-table seat's feet (399).
+    expect(vis.y).toBeGreaterThan(399);
+  });
+
+  it('carries the v1.4 marker', () => {
+    expect(PRACTICE_TABLE_OVERLAY_V14_MARKER).toBe(MARKER_V14);
   });
 
   it('seated at the UPPER table, the LOWER table covers her legs', () => {
@@ -133,6 +196,13 @@ describe('practice table foreground overlays (sq-milo-sit-v1.3)', () => {
     expect(seat.x).toBeLessThan(lower.rect.x + lower.rect.w);
     // The lower overlay draws deeper than her feet, so it covers them.
     expect(lower.depthY).toBeGreaterThan(fig.feetY);
+    // v1.4: and the overlay actually RENDERS over her feet — its
+    // visible rect is the lower table rect, which contains them.
+    const vis = practiceOverlayVisibleRect(lower);
+    expect(seat.x).toBeGreaterThanOrEqual(vis.x);
+    expect(seat.x).toBeLessThanOrEqual(vis.x + vis.w);
+    expect(fig.feetY).toBeGreaterThanOrEqual(vis.y);
+    expect(fig.feetY).toBeLessThanOrEqual(vis.y + vis.h);
     // But her head stays above the overlay's top edge — visible.
     expect(fig.y0).toBe(289);
     expect(fig.y0).toBeLessThan(lower.rect.y);
