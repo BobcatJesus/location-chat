@@ -710,7 +710,10 @@ export class VillageScene extends Phaser.Scene {
     this.showFootprintDebug = false;
     this.roomLayout.setCollisionDebug(false);
     this.roomLayout.setFootprintDebug(false);
-    this.cameraMode = this.preferredCameraMode || 'follow';
+    // Zoom default Wide v1 (`sq-zoom-default-wide-v1`): if no
+    // preferred mode was passed in, fall back to Wide, not Follow
+    // — the same default VillageCanvas passes for every room.
+    this.cameraMode = this.preferredCameraMode || 'wide-follow';
     this.isOutdoorLocation = isOutdoorLocation(this.roomId, this.roomName, this.amenityTag, this.shopTag);
     this.roomMood = getTimeOfDayMood(new Date());
     this._applyRoomMood();

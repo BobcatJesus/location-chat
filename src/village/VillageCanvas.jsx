@@ -681,10 +681,6 @@ export default function VillageCanvas({ room, profile, onLeave, onReturnHome, lo
     ?? seedRoomMeta?.levels
     ?? '1'
   ), 10);
-  const isCoffeeVenue = roomDescriptor.includes('starbucks')
-    || roomDescriptor.includes('coffee')
-    || normalizedRoom?.amenity === 'cafe'
-    || normalizedRoom?.shop === 'coffee';
   const forceBookstoreLayout = roomDescriptor.includes('barnes')
     || roomDescriptor.includes('noble')
     || roomDescriptor.includes('bookstore')
@@ -718,10 +714,16 @@ export default function VillageCanvas({ room, profile, onLeave, onReturnHome, lo
   // An approved user layout still wins (see explicitLayout below),
   // as with every other room.
   const forceHomeLayout = isHomeRoom(roomId);
-  const preferUltraClose = roomDescriptor.includes('agora');
-  const preferredCameraMode = preferUltraClose
-    ? 'ultra-close-follow'
-    : (isCoffeeVenue ? 'close-follow' : 'wide-follow');
+  // Zoom default Wide v1 (`sq-zoom-default-wide-v1`): the default
+  // camera on room entry is Wide for every room, Agora included.
+  // It used to be Ultra for Agora rooms ('ultra-close-follow',
+  // zoom 2.85, avatar scale 1.3x), which exaggerated the sizing
+  // problems (heads cut off at the top of the frame, figures
+  // reading wrong against the background), and coffee venues used
+  // to get Close. No room deliberately needs Ultra as its
+  // default: the Zoom button still cycles all five modes, so
+  // Ultra and Close are one tap away for anyone who wants them.
+  const preferredCameraMode = 'wide-follow';
 
   const zoomLabel = cameraMode === 'overview'
     ? 'Overview'
