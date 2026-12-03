@@ -241,7 +241,7 @@ describe('practice furniture resize v2: the painted couches, cropped and scaled'
     expect(rectsIntersect(PRACTICE_COUCH_MUSTARD, CACTUS)).toBe(true);
   });
 
-  it('the teal solid is the footprint notched around the exit strip', () => {
+  it('the teal solid is the back strip, notched around the exit strip', () => {
     const couches = agoraPractice.floors[0].zones.filter((z) => z.type === 'couch');
     // Teal in 3 rects (notch) + mustard in 1.
     expect(couches).toHaveLength(4);
@@ -252,17 +252,34 @@ describe('practice furniture resize v2: the painted couches, cropped and scaled'
     for (const c of couches) {
       expect(rectsIntersect(c, strip)).toBe(false);
     }
-    // The notch pieces tile the footprint: same outer bounds,
-    // same total area as the footprint minus the strip.
+    // Practice Sit Trigger v1 (`sq-practice-sit-trigger-v1`):
+    // the solids are BACK STRIPS only, not the full
+    // footprints — the v2 solids were the whole painted
+    // couches, and the mustard chair in front of the teal
+    // couch walled off its whole front, so the nearest
+    // open floor was 127px / 147px from the seats, outside
+    // the old 120px sit radius. The art footprints above
+    // are unchanged; only the blocking shrank, so the
+    // player can walk right up to the seat. The notch
+    // pieces tile the BACK strip: same outer bounds in x,
+    // y198..258, with the exit strip cut out.
     const tealSolids = couches.filter((c) => c.y < 314);
     const minX = Math.min(...tealSolids.map((c) => c.x));
     const maxX = Math.max(...tealSolids.map((c) => c.x + c.w));
     const minY = Math.min(...tealSolids.map((c) => c.y));
     const maxY = Math.max(...tealSolids.map((c) => c.y + c.h));
     expect([minX, minY, maxX - minX, maxY - minY])
-      .toEqual([8, 198, 221, 155]);
+      .toEqual([8, 198, 221, 60]);
     const mustard = couches.find((c) => c.y === 314);
-    expect([mustard.x, mustard.y, mustard.w, mustard.h]).toEqual([8, 314, 261, 143]);
+    expect([mustard.x, mustard.y, mustard.w, mustard.h]).toEqual([8, 314, 261, 66]);
+    // The seat points sit OUTSIDE the (shrunk) solids now —
+    // the player can stand on them — while the v2 solids
+    // covered both seat points completely.
+    for (const [sx, sy] of [[118, 301], [138, 421]]) {
+      for (const c of couches) {
+        expect(sx >= c.x && sx < c.x + c.w && sy >= c.y && sy < c.y + c.h).toBe(false);
+      }
+    }
     // 10 solids: bar + teal (3) + mustard + 2 tables + tree + jukebox + plant.
     const solids = agoraPractice.floors[0].zones
       .filter((z) => z.solid && z.type !== 'wall' && z.type !== 'wall_polygon');

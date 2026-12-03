@@ -95,6 +95,22 @@ export const PRACTICE_FURNITURE_REVERT_MARKER = 'sq-practice-furniture-revert-v1
 // the seat sits lower and she shows more torso above the
 // back — like sitting in a low-backed chair.
 export const PRACTICE_COUCH_RESIZE_V2_MARKER = 'sq-practice-furniture-resize-v2';
+// Practice Sit Trigger v1 (`sq-practice-sit-trigger-v1`):
+// the practice seats are easier to trigger now. Measured
+// with the real collision rule (16px circle around the
+// player's feet) against the v2 solids, the nearest open
+// floor was 127px from the teal couch seat and 147px from
+// the mustard chair seat — both outside the old 120px
+// radius, so the user walked right up to the couches and
+// no "Sit [E]" prompt ever appeared. The couch solids
+// are back strips only now (see agoraPractice.js), so the
+// player can walk right up to the seat point itself —
+// but the radii grow too, belt and braces, so the prompt
+// appears as soon as they are beside the couch, without
+// threading the corridor between the two couches.
+// Table 2 had the same bug by 1px: its nearest open
+// floor is 61px away, just outside its old 60px radius.
+export const PRACTICE_SIT_TRIGGER_MARKER = 'sq-practice-sit-trigger-v1';
 
 // Tap the seat itself to sit (click/tap within this many px of the
 // seat's sit point, while already standing next to it).
@@ -155,10 +171,10 @@ const SEATS = [
   // renders are the proof. Table 1's north chairs have no clear
   // floor in front of them (the lower table is right there), so
   // the west chair is the only seat for Table 1.
-  { id: 'practice-couch-teal', roomId: 'agora-practice', floor: 0, kind: 'couch', label: 'the teal couch', x: 118, y: 301, radius: 120 },
-  { id: 'practice-couch-mustard', roomId: 'agora-practice', floor: 0, kind: 'couch', label: 'the mustard chair', x: 138, y: 421, radius: 120 },
-  { id: 'practice-table-1', roomId: 'agora-practice', floor: 0, kind: 'table', label: 'Table 1', x: 407, y: 330, radius: 60 },
-  { id: 'practice-table-2', roomId: 'agora-practice', floor: 0, kind: 'table', label: 'Table 2', x: 450, y: 424, radius: 60 },
+  { id: 'practice-couch-teal', roomId: 'agora-practice', floor: 0, kind: 'couch', label: 'the teal couch', x: 118, y: 301, radius: 150 },
+  { id: 'practice-couch-mustard', roomId: 'agora-practice', floor: 0, kind: 'couch', label: 'the mustard chair', x: 138, y: 421, radius: 170 },
+  { id: 'practice-table-1', roomId: 'agora-practice', floor: 0, kind: 'table', label: 'Table 1', x: 407, y: 330, radius: 90 },
+  { id: 'practice-table-2', roomId: 'agora-practice', floor: 0, kind: 'table', label: 'Table 2', x: 450, y: 424, radius: 90 },
 ];
 
 /** All seats in this room on this floor — [] where sitting is not built yet. */

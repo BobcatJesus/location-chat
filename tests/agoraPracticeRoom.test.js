@@ -301,9 +301,12 @@ describe('ground floor geometry (measured from the reference, scaled 0.55)', () 
 
   it('keeps the painted furniture solid, so the player cannot walk through it', () => {
     const solids = solidZones(ground);
-    // Bar + teal couch (3 rects: the main block below the exit
-    // strip plus a flank on each side of it) + mustard chair +
-    // 2 tables + tree + jukebox + plant.
+    // Bar + teal couch (3 rects: the back strip below the exit
+    // strip plus a flank on each side of it — Practice Sit
+    // Trigger v1 shrank the couch solids to their backs so the
+    // player can walk right up to the seat; the art
+    // footprints are unchanged) + mustard chair (back strip
+    // only) + 2 tables + tree + jukebox + plant.
     expect(solids.length).toBe(10);
     for (const s of solids) {
       expect(s.x).toBeGreaterThanOrEqual(0);

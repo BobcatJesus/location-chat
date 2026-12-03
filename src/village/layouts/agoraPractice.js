@@ -244,6 +244,12 @@ export function isPaintedMiloOrderRange(px, py) {
 //   shows more torso above the back, like sitting in a
 //   low-backed chair. That is the painted chair, just bigger.
 export const PRACTICE_COUCH_RESIZE_V2_MARKER = 'sq-practice-furniture-resize-v2';
+// Practice Sit Trigger v1 (`sq-practice-sit-trigger-v1`):
+// the couch solids below are back strips only — see the
+// comment on the couch zones. The art footprints above are
+// unchanged; only the blocking shrank, so the player can
+// walk right up to the seat and the "Sit [E]" prompt fires.
+export const PRACTICE_SIT_TRIGGER_MARKER = 'sq-practice-sit-trigger-v1';
 export const PRACTICE_COUCH_SCALE = 1.13;
 export const PRACTICE_COUCH_TEAL_CROP = {
   key: 'agora-practice-couch-teal',
@@ -316,26 +322,46 @@ const GROUND_ZONES = [
   // them, the picture IS the art). The rug and the sleeping cat
   // are not solid. v1 rects in the comments.
   //
-  // Practice Furniture Resize v2
-  // (`sq-practice-furniture-resize-v2`): the two couches are
-  // the EXCEPTION again — their SOLIDS now match the scaled
-  // image crops above (the art is the painted furniture,
-  // cropped and scaled, not code rectangles). The teal solid
-  // is three rects, notched around the west-door exit strip
-  // (x 33..116, y 212..237, which must stay walkable) exactly
-  // like v1's code art was: the main block below the strip
-  // plus a flank on each side of it, touching the strip's
-  // edges but never overlapping it. The mustard solid is one
-  // rect over the whole combined footprint.
+  // Practice Sit Trigger v1 (`sq-practice-sit-trigger-v1`):
+  // the couch SOLIDS are back strips only now, not the full
+  // footprints. WHY: the v2 solids were the whole painted
+  // couches, and the two couches stack — the mustard chair
+  // sits directly in front of the teal couch, its solid
+  // covering the teal couch's whole front, and its own front
+  // IS the room's bottom edge. Measured with the real
+  // collision rule (16px circle around the player's feet):
+  // the nearest open floor to the teal seat (118,301) was
+  // 127px away (east side, x245) and to the mustard seat
+  // (138,421) 147px away (east side, x285) — both outside
+  // the 120px sit radius, so the user walked right up to
+  // the couches and no "Sit [E]" prompt ever appeared
+  // ("can't get close enough to trigger it"). The solids
+  // were the visible footprints already, so shrinking the
+  // ART was never the answer — the answer is to let the
+  // player walk right up to the SEAT. A couch's backrest is
+  // what actually blocks walking; the seat cushion is where
+  // a person steps up to sit. So each solid is now only
+  // the back portion: the player can walk up to the seat
+  // point itself (teal: 3px away, mustard: 0px — see
+  // tests/practiceSitTrigger.test.js, which grid-searches
+  // the real layout), and still cannot walk THROUGH the
+  // backrest, the bar, or the room edge. The art footprints
+  // (PRACTICE_COUCH_TEAL / MUSTARD above) are UNCHANGED —
+  // the couches look exactly the same size; only the
+  // blocking shrank. The teal back strip keeps the notch
+  // around the west-door exit strip (x 33..116, y 212..237),
+  // exactly like the v2 solid did: the main block below
+  // the strip plus a flank on each side of it, touching
+  // the strip's edges but never overlapping it.
   //
-  // Couch 1 (teal): art (8, 198, 221, 155) — v1 code art was
-  // (8, 198, 212, 162); the painted zone was (11, 245, 176, 107).
-  { type: 'couch', x: 8, y: 198, w: 25, h: 39, label: 'Couch', solid: true },
-  { type: 'couch', x: 116, y: 198, w: 113, h: 39, label: 'Couch', solid: true },
-  { type: 'couch', x: 8, y: 237, w: 221, h: 116, label: 'Couch', solid: true },
-  // Couch 2 (mustard): art (8, 314, 261, 143) — v1 code art
-  // was (8, 281, 212, 176); the painted zone was (11, 341, 187, 116).
-  { type: 'couch', x: 8, y: 314, w: 261, h: 143, label: 'Couch', solid: true },
+  // Couch 1 (teal): back strip y198..258 — v2 solid was
+  // (8,198,221,155); the painted footprint is unchanged.
+  { type: 'couch', x: 8, y: 198, w: 25, h: 60, label: 'Couch', solid: true },
+  { type: 'couch', x: 116, y: 198, w: 113, h: 60, label: 'Couch', solid: true },
+  { type: 'couch', x: 8, y: 237, w: 221, h: 21, label: 'Couch', solid: true },
+  // Couch 2 (mustard): back strip y314..380 — v2 solid was
+  // (8,314,261,143); the painted footprint is unchanged.
+  { type: 'couch', x: 8, y: 314, w: 261, h: 66, label: 'Couch', solid: true },
   // Table 1: v1 x 700, y 540, w 280, h 170.
   { type: 'cafe_table', x: s(700), y: s(540), w: s(280), h: s(170), label: 'Table 1', solid: true },
   // Table 2: v1 x 620, y 680, w 280, h 150.
