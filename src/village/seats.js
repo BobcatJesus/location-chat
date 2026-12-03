@@ -52,6 +52,11 @@ export const MILO_SIT_MARKER = 'sq-milo-sit-v1';
 // moved ONTO the painted chairs (see below), and table seats
 // now use the upright chair pose instead of the cross-legged one.
 export const MILO_SIT_V12_MARKER = 'sq-milo-sit-v1.2';
+// Milo Sit v1.5 (`sq-milo-sit-v1.5`): practice Table 1 moved to
+// the upper table's WEST chair (407,347) — v1.2's (374,382) was
+// the lower table's chair, and its feet landed inside the lower
+// table, so the foreground overlay cut her legs mid-shin.
+export const MILO_SIT_V15_MARKER = 'sq-milo-sit-v1.5';
 
 // Tap the seat itself to sit (click/tap within this many px of the
 // seat's sit point, while already standing next to it).
@@ -72,13 +77,29 @@ const SEATS = [
   // painted chairs. The v1 seats sat on open floor EAST of the
   // tables — Table 2's (520,415) put her on the sleeping cat
   // (screenshot `image-4bc0a451.png`), and the cross-legged pose
-  // there read as sitting on the floor beside the chair. The
-  // chairs are the painted wooden chairs on the NORTH side of
-  // each table, facing the viewer: Table 1's north-west chair
-  // seat is (374,382), Table 2's north chair seat is (470,424)
-  // — both verified by compositing the chair pose onto the
-  // practice image at those points: she sits IN the chair, head
-  // above the chair back, feet on the floor, table to her side.
+  // there read as sitting on the floor beside the chair.
+  // v1.5 (`sq-milo-sit-v1.5`): v1.2's Table 1 seat (374,382) was
+  // NOT the upper table's chair — it is the top of the LOWER
+  // table's west chair, and her feet (y399) landed INSIDE the
+  // lower table's rect, so the v1.3/v1.4 foreground overlay cut
+  // her legs at its top edge (y374), mid-shin, feet gone
+  // (screenshot `image-2e9baae9.png`, user: "the legs are cut
+  // off weirdly as an attempt to hide them behind the table").
+  // The overlays are deleted in v1.5 (see agoraPractice.js) and
+  // the seats moved to REAL painted chairs, composite-verified
+  // (chair pose pasted onto the practice image at the seat):
+  //   * Table 1 — the WEST chair of the upper table, (407,347):
+  //     butt on the chair seat, head above the chair back, feet
+  //     y364 on open floor, 10px clear of the lower table's top
+  //     (374) — no table overlaps her legs at all.
+  //   * Table 2 — KEPT at (470,424), the EAST side of the lower
+  //     table: feet y441 on the floor east of the table, table
+  //     to her west. The north chair (432,402) reads well in a
+  //     composite but is nearly unreachable — only a 6-point
+  //     sliver of open floor within its 60px prompt radius —
+  //     and the east chair (495,440) puts her ON the sleeping
+  //     cat. (470,424) has 522 reachable open points, nearest
+  //     (496,424).
   // The seat points sit INSIDE the tables' zone rects (the rects
   // are bounding boxes that over-approximate the painted
   // tabletops, and a chair behind a table is inside its rect by
@@ -86,10 +107,10 @@ const SEATS = [
   // does not apply to practice table seats for that reason; the
   // renders are the proof. Table 1's north chairs have no clear
   // floor in front of them (the lower table is right there), so
-  // the north-west chair is the only seat for Table 1.
+  // the west chair is the only seat for Table 1.
   { id: 'practice-couch-teal', roomId: 'agora-practice', floor: 0, kind: 'couch', label: 'the teal couch', x: 99, y: 298, radius: 120 },
   { id: 'practice-couch-mustard', roomId: 'agora-practice', floor: 0, kind: 'couch', label: 'the mustard chair', x: 104, y: 399, radius: 120 },
-  { id: 'practice-table-1', roomId: 'agora-practice', floor: 0, kind: 'table', label: 'Table 1', x: 374, y: 382, radius: 60 },
+  { id: 'practice-table-1', roomId: 'agora-practice', floor: 0, kind: 'table', label: 'Table 1', x: 407, y: 347, radius: 60 },
   { id: 'practice-table-2', roomId: 'agora-practice', floor: 0, kind: 'table', label: 'Table 2', x: 470, y: 424, radius: 60 },
 ];
 

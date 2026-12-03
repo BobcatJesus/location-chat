@@ -64,7 +64,6 @@ import {
   PRACTICE_ROOM_W,
   PRACTICE_ROOM_H,
   PRACTICE_WEST_DOOR_EXIT_LABEL,
-  practiceTableOverlays,
 } from './layouts/agoraPractice.js';
 
 export const PRACTICE_ROOM_V1_MARKER = PRACTICE_ROOM_MARKER;
@@ -438,7 +437,6 @@ export class RoomLayout {
     this._westWallImage = null; // Agora image panel (sq-agora-west-wall-image-v1): an Image, not graphics — drawFloor destroys it on redraw
     this._northWallImage = null; // Agora north wall image panel (sq-agora-walls-image-v2): same pattern, placed in _drawAgoraWallItems
     this._practiceImage = null; // Agora Practice Room v1 (`sq-practice-room-v1`): the whole reference illustration as the ground-floor background — same pattern, destroyed on redraw
-    this._practiceTableOverlays = []; // Milo Sit v1.3 (`sq-milo-sit-v1.3`): foreground copies of the practice room's painted tables — destroyed on redraw, same pattern
     this._agoraCouchIndex = 0; // Agora reskin: alternates couch colours
   }
 
@@ -475,8 +473,6 @@ export class RoomLayout {
     this._northWallImage = null;
     this._practiceImage?.destroy?.();
     this._practiceImage = null;
-    this._practiceTableOverlays?.forEach((o) => o?.destroy?.());
-    this._practiceTableOverlays = [];
     this.escalatorZones = [];
     this.interactZones  = [];
     this.currentZones   = [];
@@ -559,6 +555,11 @@ export class RoomLayout {
     // Agora's patio and renders normally — no image there.
     // Guarded like the wall panels: missing texture, the carpet
     // fill shows instead — no crash, no blank room.
+    // Milo Sit v1.5 (`sq-milo-sit-v1.5`): NO table foreground
+    // overlays any more — v1.3/v1.4's rectangles cut a seated
+    // Milo's legs mid-shin (screenshot `image-2e9baae9.png`).
+    // The seats moved to real painted chairs instead (seats.js),
+    // so no occlusion is needed: her feet are on open floor.
     if (this._isPracticeRoom() && this.currentFloor === 0
       && this.scene?.textures?.exists?.(PRACTICE_ROOM_IMAGE_KEY)
       && typeof this.scene?.add?.image === 'function') {
@@ -568,51 +569,6 @@ export class RoomLayout {
       ).setOrigin(0.5, 0.5)
         .setDisplaySize(PRACTICE_ROOM_W, PRACTICE_ROOM_H)
         .setDepth(DEPTH.GROUND + 1);
-      // Milo Sit v1.3 (`sq-milo-sit-v1.3`) + v1.4 (`sq-milo-sit-v1.4`):
-      // foreground copies of the painted tables — each table's
-      // own rect, cropped out of the SAME illustration texture
-      // (setCrop, source px) and drawn again at depth
-      // ACTOR_MIN + its bottom y, the same depth rule avatars
-      // use (ACTOR_MIN + feet y). So a foreground table draws
-      // IN FRONT of a seated avatar's legs behind it (lower
-      // table, bottom 457, over the upper-table seat's feet at
-      // 399), while a seated avatar in front of a table draws
-      // over it (lower-table seat's feet at 441 over the upper
-      // table's bottom 391). The crop is pixel-identical to the
-      // background, so where no avatar overlaps it the overlay
-      // is invisible. Not interactive, so clicks still reach
-      // the scene. Tracked in _practiceTableOverlays, destroyed
-      // on redraw. Guarded like the background: the texture
-      // check above already passed, and add.image is checked too.
-      // v1.4 placement — READ THIS before touching it: v1.3
-      // placed each overlay at its table rect's centre at the
-      // rect's display size, and that rendered a ~34x15 sliver
-      // instead of the table (screenshot `image-e2c86982.png`:
-      // her shoes still on the lower table). `setCrop` does NOT
-      // resize the Game Object and `setDisplaySize` scales from
-      // the FULL frame (1280x854), so the overlay MUST be placed
-      // at the full background size/position (centre 352,235,
-      // display 704x470 — ov.centre / ov.display) and the crop
-      // does the cutting. practiceOverlayVisibleRect() in
-      // layouts/agoraPractice.js computes the rendered rect
-      // from Phaser's crop semantics; the tests assert it
-      // equals the table rect.
-      if (typeof this.scene?.add?.image === 'function') {
-        this._practiceTableOverlays = practiceTableOverlays().map((ov) => {
-          const img = this.scene.add.image(
-            ov.centre.x, ov.centre.y, PRACTICE_ROOM_IMAGE_KEY,
-          ).setOrigin(0.5, 0.5);
-          // setCrop is a real Phaser Image method (verified in
-          // phaser 4.2.1); guarded so a stand-in without it
-          // cannot crash the floor draw.
-          if (typeof img.setCrop === 'function') {
-            img.setCrop(ov.crop.x, ov.crop.y, ov.crop.w, ov.crop.h);
-          }
-          return img
-            .setDisplaySize(ov.display.w, ov.display.h)
-            .setDepth(DEPTH.ACTOR_MIN + ov.depthY);
-        });
-      }
       // The west door's label, under the painted door on the
       // wall — the generic 'door' floor drawing is skipped for
       // the exit zone (a lit rectangle on the floor would be a
@@ -3166,8 +3122,6 @@ export class RoomLayout {
     this._northWallImage = null;
     this._practiceImage?.destroy?.();
     this._practiceImage = null;
-    this._practiceTableOverlays?.forEach((o) => o?.destroy?.());
-    this._practiceTableOverlays = [];
     this.labels.forEach(l => l.destroy());
     this.labels = [];
   }

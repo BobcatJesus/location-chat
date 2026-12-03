@@ -252,137 +252,39 @@ const GROUND_ZONES = [
   { type: 'plant', x: s(285), y: s(400), w: s(75), h: s(35), label: 'Plant', solid: true },
 ];
 
-// Milo Sit v1.3 (`sq-milo-sit-v1.3`): TABLE FOREGROUND OVERLAYS —
-// the fix for "the sitting animation blocks the other table"
-// (screenshot `image-c2f201f9.png`). The practice room's whole
-// scene is ONE flat background image (drawn at DEPTH.GROUND + 1),
-// so nothing in it can ever occlude an avatar: a Milo seated at
-// the upper table (seat 374,382, feet at y399) draws ON TOP of
-// the lower table's painted top (rect 341..495, 374..457) — her
-// shoes land on the lower table's coffee cup, blocking the table
-// behind her. In a 3/4 dollhouse view the foreground table
-// should be IN FRONT of her legs: anything south of her (larger
-// y, closer to the viewer) occludes her.
-//
-// Milo Sit v1.4 (`sq-milo-sit-v1.4`): v1.3 did NOT fix it live
-// (screenshot `image-e2c86982.png` — her shoes still on the lower
-// table's coffee cup). ROOT CAUSE, measured from Phaser 4.2.1
-// itself: `setCrop` does NOT resize the Game Object — the Crop
-// docs say it "does not change its size, dimensions, physics
-// body or hit area, it just changes what is shown", and
-// `setDisplaySize` sets scale from the FULL frame's realWidth /
-// realHeight (1280x854), not from the crop. v1.3 placed the
-// overlay at the table rect's centre (418,415) at the table
-// rect's display size (154x83), so scale was 154/1280 = 0.120
-// x 83/854 = 0.097 — and the cropped region renders at
-// crop x scale = 280 x 0.120 = 34px wide, 151 x 0.097 = 15px
-// tall, offset from the frame centre, i.e. a ~34x15 sliver at
-// (416..449, 440..455), nowhere near her legs (x 351..397,
-// y 289..399). The overlay was effectively invisible where it
-// mattered — which is exactly what the live screenshot shows.
-// The depth was never the problem (lower overlay 457 > her
-// feet 399); the overlay's rendered size and position were.
-//
-// The v1.4 fix: place each overlay at the FULL background
-// size and position — centre (352,235), display 704x470, the
-// same as the background image — and let `setCrop` do the
-// cutting. Then scale is 704/1280 = 0.55 both ways, and the
-// cropped region renders at crop x 0.55, exactly on the table
-// rect: lower (620,680,280,151) -> (341,374,154,83), upper
-// (700,540,280,171) -> (385,297,154,94). Pixel-identical to
-// the background, so where no avatar overlaps it the overlay
-// is invisible. `practiceOverlayVisibleRect()` below computes
-// the rendered rect from Phaser's crop semantics, and the
-// tests assert it equals the table rect — v1.3's tests only
-// checked the crop/display numbers as written, which is why
-// they passed while the game showed nothing.
-// The fix is y-sorted foreground copies of the two painted
-// tables: each table's own rect, cropped out of the SAME
-// illustration texture and drawn again at depth
-// ACTOR_MIN + (table bottom y) — the same depth rule avatars
-// use (avatar depth = ACTOR_MIN + feet y), so whichever is
-// further south draws in front:
-//   * Lower table, bottom y457: depth 457 > the upper-table
-//     seat's feet y399, so it covers her legs below y374 (her
-//     head/torso, y272..374, stay visible above its top edge).
-//   * Upper table, bottom y391: depth 391 < the lower-table
-//     seat's feet y441, so a Milo seated at the lower table
-//     draws OVER the upper table — correct, she is in front
-//     of it.
-// The overlays are not interactive (no setInteractive), so clicks
-// still reach the scene's pointer handler. As a bonus, a
-// STANDING player walking behind a foreground table now gets
-// the same correct occlusion — previously they drew over it.
-// Couches get no overlay (the couch sit works as-is, and a
-// seated figure belongs ON the couch, in front of it).
-// The LIVE Agora needs no overlay: its tables are code-drawn
-// pedestals spaced ~180px apart vertically, and no seated
-// figure there overlaps any OTHER table (asserted in
-// tests/miloSitTableDepth.test.js) — a seated Milo there sits
-// SOUTH of her own table, in front of it, which is already
-// correct. Changing the live tables' single-graphics drawing
-// to y-sorted pieces would be a much bigger refactor for no
-// visible gain, so it is deliberately NOT done here.
-export const PRACTICE_TABLE_OVERLAY_MARKER = 'sq-milo-sit-v1.3';
-export const PRACTICE_TABLE_OVERLAY_V14_MARKER = 'sq-milo-sit-v1.4';
-
-/** The rect of a table overlay as Phaser actually renders it
- *  (v1.4, `sq-milo-sit-v1.4`). Phaser's `setCrop` does not
- *  resize the Game Object: the visible region is the crop
- *  rect, scaled by display / frame, positioned at the same
- *  offset from the Game Object's centre as the crop is from
- *  the frame's centre. With the overlay placed at the full
- *  background size/position (centre 352,235, display 704x470
- *  on a 1280x854 frame), scale is 0.55 both ways and the
- *  visible rect is simply crop x 0.55 — i.e. the table rect.
- *  Returns { x, y, w, h } in world px. */
-export function practiceOverlayVisibleRect(ov) {
-  const scaleX = ov.display.w / PRACTICE_IMAGE_W;
-  const scaleY = ov.display.h / PRACTICE_IMAGE_H;
-  // Top-left of the full frame in world px, then the crop's
-  // offset inside it, scaled.
-  const frameLeft = ov.centre.x - ov.display.w / 2;
-  const frameTop = ov.centre.y - ov.display.h / 2;
-  return {
-    x: frameLeft + ov.crop.x * scaleX,
-    y: frameTop + ov.crop.y * scaleY,
-    w: ov.crop.w * scaleX,
-    h: ov.crop.h * scaleY,
-  };
-}
-
-/** Foreground overlays for the practice room's painted tables.
- *  One entry per `cafe_table` zone in GROUND_ZONES: the rect to
- *  crop (source px), where to draw it, and the depth it draws
- *  at (its bottom y — the 3/4 sort key).
- *
- *  PLACEMENT (v1.4): `centre` / `display` are the FULL
- *  background's centre and size (352,235 / 704x470), NOT the
- *  table rect's — see the root-cause note above. Placing the
- *  overlay at the table rect's centre/size (v1.3) rendered a
- *  ~34x15 sliver instead of the table. */
-export function practiceTableOverlays() {
-  return GROUND_ZONES.filter((z) => z.type === 'cafe_table').map((z) => ({
-    label: z.label,
-    // Zone rect, world px.
-    rect: { x: z.x, y: z.y, w: z.w, h: z.h },
-    // Same rect in illustration source px (world / 0.55, ±1px).
-    crop: {
-      x: Math.round(z.x / PRACTICE_ROOM_SCALE),
-      y: Math.round(z.y / PRACTICE_ROOM_SCALE),
-      w: Math.round(z.w / PRACTICE_ROOM_SCALE),
-      h: Math.round(z.h / PRACTICE_ROOM_SCALE),
-    },
-    // Drawn at the FULL background size and position (v1.4):
-    // centre (352,235), display 704x470 — the crop does the
-    // cutting, so the rendered region lands exactly on the
-    // table rect. See practiceOverlayVisibleRect().
-    centre: { x: PRACTICE_ROOM_W / 2, y: PRACTICE_ROOM_H / 2 },
-    display: { w: PRACTICE_ROOM_W, h: PRACTICE_ROOM_H },
-    // Depth sort key: the table's bottom edge, world px.
-    depthY: z.y + z.h,
-  }));
-}
+// Milo Sit v1.5 (`sq-milo-sit-v1.5`): THE TABLE OVERLAYS ARE GONE —
+// v1.3/v1.4's foreground copies of the painted tables are deleted
+// here, in RoomLayout (creation + destroy), and in the tests.
+// WHY: the overlays were RECTANGLES (the tables' zone rects), and
+// a rectangle cannot occlude a seated figure naturally. The
+// upper-table seat put her feet inside the lower table's rect,
+// so the lower overlay cut her at its top edge (y374) — across
+// her SHINS, feet gone, legs ending in a flat horizontal line
+// (screenshot `image-2e9baae9.png`, user: "the legs are cut off
+// weirdly as an attempt to hide them behind the table").
+// The cut is wrong because the table is a PEDESTAL table, open
+// underneath: her shins are only ~44px long (knees ~y355 to feet
+// ~y399 at the 110px sit height) while the table rect is 83px
+// tall, so her feet can never reappear below the table's south
+// edge — any foreground rect amputates her. A diamond-shaped
+// tabletop overlay would cut her at a sloping edge instead, but
+// it still hides feet that sit under the tabletop.
+// The fix is to move the seats, not to hide the legs: the
+// practice table seats now sit in REAL painted chairs (seats.js)
+// where the seated figure's feet are on OPEN FLOOR, fully
+// visible — upper table's west chair (407,347), feet y364,
+// clear of the lower table's top (374); lower table's east
+// seat (470,424), feet y441 on the floor east of the table.
+// No seated figure overlaps any OTHER table, so no occlusion
+// is needed at all, and nothing gets cut. A standing player
+// walking behind a painted table draws over it — the same as
+// the rest of this flat picture room (players draw over the
+// couches, the bar front, everything); the overlay hack fixed
+// one seated case by breaking the figure, so it goes.
+// The LIVE Agora needs no overlay either (its tables are
+// pedestals spaced ~180px apart, no seated figure overlaps
+// any OTHER table — asserted in tests/miloSitTableDepth.test.js).
+export const PRACTICE_MILO_SIT_V15_MARKER = 'sq-milo-sit-v1.5';
 
 export const agoraPractice = {
   id: PRACTICE_ROOM_ID,

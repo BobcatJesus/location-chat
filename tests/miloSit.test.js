@@ -463,8 +463,15 @@ describe('seat map: practice room ground floor', () => {
     // on the cat (the cat sleeps around (520,415) — the old
     // Table 2 seat — and no seat is near it now), and no seat
     // is in the bar, the jukebox or the tree.
+    // v1.5 (`sq-milo-sit-v1.5`): Table 1 moved again — (374,382)
+    // was NOT the upper table's chair, it was the top of the
+    // LOWER table's west chair, and its feet landed inside the
+    // lower table, so the foreground overlay cut her legs
+    // mid-shin (screenshot `image-2e9baae9.png`). The seat is
+    // now the upper table's WEST chair, (407,347), feet on open
+    // floor; Table 2 stays (470,424).
     expect(MILO_SIT_V12_MARKER).toBe('sq-milo-sit-v1.2');
-    expect(nearestSeat('agora-practice', 0, 374, 382).id).toBe('practice-table-1');
+    expect(nearestSeat('agora-practice', 0, 407, 347).id).toBe('practice-table-1');
     expect(nearestSeat('agora-practice', 0, 470, 424).id).toBe('practice-table-2');
     expect(nearestSeat('agora-practice', 0, 150, 298).id).toBe('practice-couch-teal');
     expect(nearestSeat('agora-practice', 0, 150, 399).id).toBe('practice-couch-mustard');
@@ -476,7 +483,7 @@ describe('seat map: practice room ground floor', () => {
     // coordinates below are the proof of the move, not the radius.)
     const t1 = seatsForRoom('agora-practice', 0).find((s) => s.id === 'practice-table-1');
     const t2 = seatsForRoom('agora-practice', 0).find((s) => s.id === 'practice-table-2');
-    expect([t1.x, t1.y]).toEqual([374, 382]);
+    expect([t1.x, t1.y]).toEqual([407, 347]);
     expect([t2.x, t2.y]).toEqual([470, 424]);
     expect(Math.hypot(t2.x - 520, t2.y - 415)).toBeGreaterThan(50);
     // And the seats are clear of the bar / jukebox / tree zones.

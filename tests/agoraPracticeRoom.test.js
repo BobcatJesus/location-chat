@@ -397,8 +397,12 @@ describe('entry: picker, rooms list, open access', () => {
 describe('RoomLayout draws the picture, not code art', () => {
   it('places the full reference image once, centred, at ground depth, on the ground floor', () => {
     const { layout, images } = drawLayoutWithRecorder('agora-practice', 'Agora Practice', agoraPractice, 0);
-    // Background + 2 table foreground overlays (sq-milo-sit-v1.3).
-    expect(images).toHaveLength(3);
+    // v1.5 (`sq-milo-sit-v1.5`): background ONLY — the v1.3/v1.4
+    // table foreground overlays are deleted. Their rectangles
+    // cut a seated Milo's legs mid-shin (screenshot
+    // `image-2e9baae9.png`); the seats moved to real chairs
+    // instead, so no occlusion is needed.
+    expect(images).toHaveLength(1);
     const img = images[0];
     expect(img.key).toBe(PRACTICE_ROOM_IMAGE_KEY);
     expect(img.x).toBe(352);
@@ -408,32 +412,7 @@ describe('RoomLayout draws the picture, not code art', () => {
     expect(img.depth).toBe(DEPTH.GROUND + 1);
     expect(img.crop).toBeNull();
     expect(layout._practiceImage).not.toBeNull();
-  });
-
-  it('draws the two painted tables again in front, cropped from the same texture (sq-milo-sit-v1.3, placement v1.4)', () => {
-    const { layout, images } = drawLayoutWithRecorder('agora-practice', 'Agora Practice', agoraPractice, 0);
-    const overlays = images.slice(1);
-    expect(overlays).toHaveLength(2);
-    expect(layout._practiceTableOverlays).toHaveLength(2);
-    // v1.4 (`sq-milo-sit-v1.4`): each overlay is placed at the FULL
-    // background size/position — centre (352,235), display 704x470 —
-    // and the crop does the cutting. v1.3 placed them at the table
-    // rect's centre/size, which rendered a ~34x15 sliver instead of
-    // the table (screenshot `image-e2c86982.png`). The crop and the
-    // depth are unchanged from v1.3.
-    for (const ov of overlays) {
-      expect(ov.x).toBe(352);
-      expect(ov.y).toBe(235);
-      expect(ov.displayW).toBe(704);
-      expect(ov.displayH).toBe(470);
-    }
-    // Upper table: rect (385,297,154,94), crop (700,540,280,171 — 94/0.55 = 170.9), depth 391.
-    expect(overlays[0].key).toBe(PRACTICE_ROOM_IMAGE_KEY);
-    expect(overlays[0].crop).toEqual({ x: 700, y: 540, w: 280, h: 171 });
-    expect(overlays[0].depth).toBe(DEPTH.ACTOR_MIN + 391);
-    // Lower table: rect (341,374,154,83), crop (620,680,280,151 — 83/0.55 = 150.9), depth 457.
-    expect(overlays[1].crop).toEqual({ x: 620, y: 680, w: 280, h: 151 });
-    expect(overlays[1].depth).toBe(DEPTH.ACTOR_MIN + 457);
+    expect(layout._practiceTableOverlays).toBeUndefined();
   });
 
   it('registers the bar as interactable and the west door as an escalator, and nothing else', () => {
