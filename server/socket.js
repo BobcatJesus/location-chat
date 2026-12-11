@@ -1,6 +1,14 @@
 // server/socket.js
 import dotenv from 'dotenv';
 dotenv.config({ path: '.env.local' });
+// sq-unreal-payload-guard-v1: a bad socket message must never crash
+// the whole deploy. Log async handler failures instead of dying.
+process.on('unhandledRejection', (err) => {
+  console.error('⚠️ unhandledRejection (sq-unreal-payload-guard-v1):', err && err.stack || err);
+});
+process.on('uncaughtException', (err) => {
+  console.error('⚠️ uncaughtException (sq-unreal-payload-guard-v1):', err && err.stack || err);
+});
 import express from 'express';
 import http from 'http';
 import { Server } from 'socket.io';
@@ -3066,12 +3074,27 @@ setInterval(() => {
   try { refreshRoomHunger('agora-houston').catch(() => {}); } catch {}
 }, 30000);
 
+// sq-unreal-payload-guard-v1: some clients (Unreal SocketIO plugin)
+// may send a JSON string instead of an object. Accept both, and
+// never let a malformed payload reach socket.join(undefined).
+function normalizeSocketPayload(payload) {
+  if (typeof payload === 'string') {
+    try { return JSON.parse(payload); } catch { return {}; }
+  }
+  return payload && typeof payload === 'object' ? payload : {};
+}
+
 // 2. Real-Time Socket Event Handlers
 io.on('connection', (socket) => {
   console.log(`⚡ Client connected: ${socket.id}`);
 
   // JOIN ROOM
-  socket.on('join_room', async ({ roomId, user, lat, lng }) => {
+  socket.on('join_room', async (rawPayload) => {
+    const { roomId, user, lat, lng } = normalizeSocketPayload(rawPayload);
+    if (!roomId || typeof roomId !== 'string') {
+      console.warn('⚠️ join_room ignored, bad payload (sq-unreal-payload-guard-v1):', typeof rawPayload);
+      return;
+    }
     // Enforce GPS proximity for GPS-anchored locations; reject joins from outside the radius.
     const targetRoom = getAllRooms().find((r) => r.id === roomId);
     if (!isOpenAccessRoom(roomId) && targetRoom && Number.isFinite(targetRoom.lat) && Number.isFinite(targetRoom.lng)) {
@@ -4252,7 +4275,8 @@ io.on('connection', (socket) => {
   // 200 coins on 2D still has 200 after this kit. The daily +10
   // is paid here, server-side, once per day. The answer is
   // coins_state, which the client applies as the truth.
-  socket.on('get_coins', async ({ roomId, coins, lastCheckin } = {}) => {
+  socket.on('get_coins', async (rawPayload) => {
+    const { roomId, coins, lastCheckin } = normalizeSocketPayload(rawPayload);
     if (!roomId) return;
     if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
     const userId = socketUserMap[socket.id] || socket.id;
