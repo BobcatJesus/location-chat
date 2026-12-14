@@ -3070,8 +3070,12 @@ setInterval(() => {
 // the bubble + banner from the broadcast; players joining mid-window
 // get the state from get_cat_hunger; a sleeping cat's hunger waits
 // (refreshCatHunger does not activate while she is asleep).
+// sq-cat-cottonwood-v1: rooms with a cat. State is already
+// per-room keyed + persisted, so Cottonwood gets its own cat
+// without touching Agora's.
+const CAT_ROOMS = new Set(['agora-houston', 'cottonwood']);
 setInterval(() => {
-  try { refreshRoomHunger('agora-houston').catch(() => {}); } catch {}
+  try { for (const r of CAT_ROOMS) refreshRoomHunger(r).catch(() => {}); } catch {}
 }, 30000);
 
 // sq-unreal-payload-guard-v1: some clients (Unreal SocketIO plugin)
@@ -3287,7 +3291,7 @@ io.on('connection', (socket) => {
       // flips; the extra emit below covers the case where hunger
       // was already true while she slept (no flip, no broadcast)
       // and the room still needs to hear she is hungry again.
-      if (roomId === 'agora-houston') {
+      if (CAT_ROOMS.has(roomId)) { // sq-cat-cottonwood-v1
         const woken = await refreshRoomHunger(roomId);
         if (!woken.changed && woken.state.hungry) {
           io.to(roomId).emit('cat_hunger', serializeCatHunger(woken.state));
@@ -3414,8 +3418,9 @@ io.on('connection', (socket) => {
 
   // PET THE CAFE CAT (shared Agora interaction — petting is counted
   // per room; 3 pets puts the cat to sleep in a sunbeam for everyone)
-  socket.on('pet_cat', async ({ roomId, fed, petId } = {}) => {
-    if (!roomId || roomId !== 'agora-houston') return;
+  socket.on('pet_cat', async (rawPayload) => {
+    const { roomId, fed, petId } = normalizeSocketPayload(rawPayload);
+    if (!roomId || !CAT_ROOMS.has(roomId)) return; // sq-cat-cottonwood-v1
     if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
     const userId = socketUserMap[socket.id] || socket.id;
     const rate = checkRateLimit(userId);
@@ -3508,8 +3513,9 @@ io.on('connection', (socket) => {
     if (!pay.already) emitCoinsState(socket, userId);
   });
 
-  socket.on('get_cat', async ({ roomId } = {}) => {
-    if (!roomId || roomId !== 'agora-houston') return;
+  socket.on('get_cat', async (rawPayload) => {
+    const { roomId } = normalizeSocketPayload(rawPayload);
+    if (!roomId || !CAT_ROOMS.has(roomId)) return; // sq-cat-cottonwood-v1
     if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
     await ensureCatLoaded(roomId);
     const state = catState[roomId] || { pets: 0, asleep: false };
@@ -3521,8 +3527,9 @@ io.on('connection', (socket) => {
   // next to get_cat), and refreshed here so a window that opened
   // while nobody was around is live the moment someone asks. The
   // 30s tick covers players already in the room.
-  socket.on('get_cat_hunger', async ({ roomId } = {}) => {
-    if (!roomId || roomId !== 'agora-houston') return;
+  socket.on('get_cat_hunger', async (rawPayload) => {
+    const { roomId } = normalizeSocketPayload(rawPayload);
+    if (!roomId || !CAT_ROOMS.has(roomId)) return; // sq-cat-cottonwood-v1
     if (!rooms[roomId] || !rooms[roomId][socket.id]) return;
     // Cat State Persistence v1 (`sq-cat-persist-v1`): the refresh
     // loads the persisted row first, so a window that opened
